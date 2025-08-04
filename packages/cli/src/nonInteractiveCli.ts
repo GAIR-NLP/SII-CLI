@@ -5,18 +5,43 @@
  */
 
 import {
-  Config,
-  ToolCallRequestInfo,
-  executeToolCall,
-  ToolRegistry,
-  shutdownTelemetry,
-  isTelemetrySdkInitialized,
-  GeminiEventType,
-  ToolErrorType,
-} from '@google/gemini-cli-core';
-import { Content, Part, FunctionCall } from '@google/genai';
+    Content,
+    FunctionCall,
+    GenerateContentResponse,
+    Part,
+} from '@google/genai';
+import {
+    Config,
+    ToolCallRequestInfo,
+    ToolRegistry,
+    executeToolCall,
+    isTelemetrySdkInitialized,
+    shutdownTelemetry,
+} from '@sii-cli/sii-cli-core';
 
 import { parseAndFormatApiError } from './ui/utils/errorParsing.js';
+
+function getResponseText(response: GenerateContentResponse): string | null {
+  if (response.candidates && response.candidates.length > 0) {
+    const candidate = response.candidates[0];
+    if (
+      candidate.content &&
+      candidate.content.parts &&
+      candidate.content.parts.length > 0
+    ) {
+      // We are running in headless mode so we don't need to return thoughts to STDOUT.
+      const thoughtPart = candidate.content.parts[0];
+      if (thoughtPart?.thought) {
+        return null;
+      }
+      return candidate.content.parts
+        .filter((part) => part.text)
+        .map((part) => part.text)
+        .join('');
+    }
+  }
+  return null;
+}
 
 export async function runNonInteractive(
   config: Config,
@@ -35,6 +60,7 @@ export async function runNonInteractive(
   const geminiClient = config.getGeminiClient();
   const toolRegistry: ToolRegistry = await config.getToolRegistry();
 
+  const chat = await geminiClient.getChat();
   const abortController = new AbortController();
   let currentMessages: Content[] = [{ role: 'user', parts: [{ text: input }] }];
   let turnCount = 0;
@@ -42,7 +68,7 @@ export async function runNonInteractive(
     while (true) {
       turnCount++;
       if (
-        config.getMaxSessionTurns() >= 0 &&
+        config.getMaxSessionTurns() > 0 &&
         turnCount > config.getMaxSessionTurns()
       ) {
         console.error(
@@ -52,28 +78,30 @@ export async function runNonInteractive(
       }
       const functionCalls: FunctionCall[] = [];
 
-      const responseStream = geminiClient.sendMessageStream(
-        currentMessages[0]?.parts || [],
-        abortController.signal,
+      const responseStream = await chat.sendMessageStream(
+        {
+          message: currentMessages[0]?.parts || [], // Ensure parts are always provided
+          config: {
+            abortSignal: abortController.signal,
+            tools: [
+              { functionDeclarations: toolRegistry.getFunctionDeclarations() },
+            ],
+          },
+        },
         prompt_id,
       );
 
-      for await (const event of responseStream) {
+      for await (const resp of responseStream) {
         if (abortController.signal.aborted) {
           console.error('Operation cancelled.');
           return;
         }
-
-        if (event.type === GeminiEventType.Content) {
-          process.stdout.write(event.value);
-        } else if (event.type === GeminiEventType.ToolCallRequest) {
-          const toolCallRequest = event.value;
-          const fc: FunctionCall = {
-            name: toolCallRequest.name,
-            args: toolCallRequest.args,
-            id: toolCallRequest.callId,
-          };
-          functionCalls.push(fc);
+        const textPart = getResponseText(resp);
+        if (textPart) {
+          process.stdout.write(textPart);
+        }
+        if (resp.functionCalls) {
+          functionCalls.push(...resp.functionCalls);
         }
       }
 
@@ -98,11 +126,15 @@ export async function runNonInteractive(
           );
 
           if (toolResponse.error) {
+            const isToolNotFound = toolResponse.error.message.includes(
+              'not found in registry',
+            );
             console.error(
               `Error executing tool ${fc.name}: ${toolResponse.resultDisplay || toolResponse.error.message}`,
             );
-            if (toolResponse.errorType === ToolErrorType.UNHANDLED_EXCEPTION)
+            if (!isToolNotFound) {
               process.exit(1);
+            }
           }
 
           if (toolResponse.responseParts) {

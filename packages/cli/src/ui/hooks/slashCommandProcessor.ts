@@ -4,33 +4,31 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useCallback, useMemo, useEffect, useState } from 'react';
 import { type PartListUnion } from '@google/genai';
+import {
+    Config,
+    GitService,
+    Logger,
+    ToolConfirmationOutcome,
+} from '@sii-cli/sii-cli-core';
 import process from 'node:process';
-import { UseHistoryManagerReturn } from './useHistoryManager.js';
-import { useStateAndRef } from './useStateAndRef.js';
-import {
-  Config,
-  GitService,
-  Logger,
-  logSlashCommand,
-  SlashCommandEvent,
-  ToolConfirmationOutcome,
-} from '@google/gemini-cli-core';
-import { useSessionStats } from '../contexts/SessionContext.js';
-import {
-  Message,
-  MessageType,
-  HistoryItemWithoutId,
-  HistoryItem,
-  SlashCommandProcessorResult,
-} from '../types.js';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { LoadedSettings } from '../../config/settings.js';
-import { type CommandContext, type SlashCommand } from '../commands/types.js';
-import { CommandService } from '../../services/CommandService.js';
 import { BuiltinCommandLoader } from '../../services/BuiltinCommandLoader.js';
+import { CommandService } from '../../services/CommandService.js';
 import { FileCommandLoader } from '../../services/FileCommandLoader.js';
 import { McpPromptLoader } from '../../services/McpPromptLoader.js';
+import { type CommandContext, type SlashCommand } from '../commands/types.js';
+import { useSessionStats } from '../contexts/SessionContext.js';
+import {
+    HistoryItem,
+    HistoryItemWithoutId,
+    Message,
+    MessageType,
+    SlashCommandProcessorResult,
+} from '../types.js';
+import { UseHistoryManagerReturn } from './useHistoryManager.js';
+import { useStateAndRef } from './useStateAndRef.js';
 
 /**
  * Hook to define and process slash commands (e.g., /help, /clear).
@@ -164,6 +162,7 @@ export const useSlashCommandProcessor = (
       session: {
         stats: session.stats,
         sessionShellAllowlist,
+        resetSession: session.resetSession,
       },
     }),
     [
@@ -176,6 +175,7 @@ export const useSlashCommandProcessor = (
       clearItems,
       refreshStatic,
       session.stats,
+      session.resetSession,
       onDebugMessage,
       pendingCompressionItemRef,
       setPendingCompressionItem,
@@ -184,8 +184,6 @@ export const useSlashCommandProcessor = (
       sessionShellAllowlist,
     ],
   );
-
-  const ideMode = config?.getIdeMode();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -207,7 +205,7 @@ export const useSlashCommandProcessor = (
     return () => {
       controller.abort();
     };
-  }, [config, ideMode]);
+  }, [config]);
 
   const handleSlashCommand = useCallback(
     async (
@@ -237,7 +235,6 @@ export const useSlashCommandProcessor = (
         let currentCommands = commands;
         let commandToExecute: SlashCommand | undefined;
         let pathIndex = 0;
-        const canonicalPath: string[] = [];
 
         for (const part of commandPath) {
           // TODO: For better performance and architectural clarity, this two-pass
@@ -258,7 +255,6 @@ export const useSlashCommandProcessor = (
 
           if (foundCommand) {
             commandToExecute = foundCommand;
-            canonicalPath.push(foundCommand.name);
             pathIndex++;
             if (foundCommand.subCommands) {
               currentCommands = foundCommand.subCommands;
@@ -274,17 +270,6 @@ export const useSlashCommandProcessor = (
           const args = parts.slice(pathIndex).join(' ');
 
           if (commandToExecute.action) {
-            if (config) {
-              const resolvedCommandPath = canonicalPath;
-              const event = new SlashCommandEvent(
-                resolvedCommandPath[0],
-                resolvedCommandPath.length > 1
-                  ? resolvedCommandPath.slice(1).join(' ')
-                  : undefined,
-              );
-              logSlashCommand(config, event);
-            }
-
             const fullCommandContext: CommandContext = {
               ...commandContext,
               invocation: {

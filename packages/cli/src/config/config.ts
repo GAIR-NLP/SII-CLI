@@ -4,30 +4,27 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import * as fs from 'fs';
-import * as path from 'path';
-import { homedir } from 'node:os';
-import yargs from 'yargs/yargs';
-import { hideBin } from 'yargs/helpers';
-import process from 'node:process';
 import {
-  Config,
-  loadServerHierarchicalMemory,
-  setGeminiMdFilename as setServerGeminiMdFilename,
-  getCurrentGeminiMdFilename,
   ApprovalMode,
-  DEFAULT_GEMINI_MODEL,
+  Config,
   DEFAULT_GEMINI_EMBEDDING_MODEL,
+  DEFAULT_GEMINI_MODEL,
   DEFAULT_MEMORY_FILE_FILTERING_OPTIONS,
   FileDiscoveryService,
-  TelemetryTarget,
   FileFilteringOptions,
   IdeClient,
-} from '@google/gemini-cli-core';
+  TelemetryTarget,
+  getCurrentGeminiMdFilename,
+  loadServerHierarchicalMemory,
+  setGeminiMdFilename as setServerGeminiMdFilename,
+} from '@sii-cli/sii-cli-core';
+import process from 'node:process';
+import { hideBin } from 'yargs/helpers';
+import yargs from 'yargs/yargs';
 import { Settings } from './settings.js';
 
-import { Extension, annotateActiveExtensions } from './extension.js';
 import { getCliVersion } from '../utils/version.js';
+import { Extension, annotateActiveExtensions } from './extension.js';
 import { loadSandboxConfig } from './sandboxConfig.js';
 
 // Simple console logger for now - replace with actual logger if available
@@ -62,18 +59,19 @@ export interface CliArgs {
   experimentalAcp: boolean | undefined;
   extensions: string[] | undefined;
   listExtensions: boolean | undefined;
-  ideMode?: boolean | undefined;
-  ideModeFeature: boolean | undefined;
+  ideMode: boolean | undefined;
+  openaiLogging: boolean | undefined;
+  openaiApiKey: string | undefined;
+  openaiBaseUrl: string | undefined;
   proxy: string | undefined;
-  includeDirectories: string[] | undefined;
 }
 
 export async function parseArguments(): Promise<CliArgs> {
   const yargsInstance = yargs(hideBin(process.argv))
-    .scriptName('gemini')
+    .scriptName('sii')
     .usage(
       '$0 [options]',
-      'Gemini CLI - Launch an interactive CLI, use -p/--prompt for non-interactive mode',
+      'Sii Cli - Launch an interactive CLI, use -p/--prompt for non-interactive mode',
     )
     .option('model', {
       alias: 'm',
@@ -195,23 +193,27 @@ export async function parseArguments(): Promise<CliArgs> {
       type: 'boolean',
       description: 'List all available extensions and exit.',
     })
-    .option('ide-mode-feature', {
+    .option('ide-mode', {
       type: 'boolean',
       description: 'Run in IDE mode?',
+    })
+    .option('openai-logging', {
+      type: 'boolean',
+      description:
+        'Enable logging of OpenAI API calls for debugging and analysis',
+    })
+    .option('openai-api-key', {
+      type: 'string',
+      description: 'OpenAI API key to use for authentication',
+    })
+    .option('openai-base-url', {
+      type: 'string',
+      description: 'OpenAI base URL (for custom endpoints)',
     })
     .option('proxy', {
       type: 'string',
       description:
         'Proxy for gemini client, like schema://user:password@host:port',
-    })
-    .option('include-directories', {
-      type: 'array',
-      string: true,
-      description:
-        'Additional directories to include in the workspace (comma-separated or multiple --include-directories)',
-      coerce: (dirs: string[]) =>
-        // Handle comma-separated values
-        dirs.flatMap((dir) => dir.split(',').map((d) => d.trim())),
     })
     .version(await getCliVersion()) // This will enable the --version flag based on package.json
     .alias('v', 'version')
@@ -228,11 +230,7 @@ export async function parseArguments(): Promise<CliArgs> {
     });
 
   yargsInstance.wrap(yargsInstance.terminalWidth());
-  const result = yargsInstance.parseSync();
-
-  // The import format is now only controlled by settings.memoryImportFormat
-  // We no longer accept it as a CLI argument
-  return result as CliArgs;
+  return yargsInstance.argv;
 }
 
 // This function is now a thin wrapper around the server's implementation.
@@ -244,31 +242,21 @@ export async function loadHierarchicalGeminiMemory(
   fileService: FileDiscoveryService,
   settings: Settings,
   extensionContextFilePaths: string[] = [],
-  memoryImportFormat: 'flat' | 'tree' = 'tree',
   fileFilteringOptions?: FileFilteringOptions,
 ): Promise<{ memoryContent: string; fileCount: number }> {
-  // FIX: Use real, canonical paths for a reliable comparison to handle symlinks.
-  const realCwd = fs.realpathSync(path.resolve(currentWorkingDirectory));
-  const realHome = fs.realpathSync(path.resolve(homedir()));
-  const isHomeDirectory = realCwd === realHome;
-
-  // If it is the home directory, pass an empty string to the core memory
-  // function to signal that it should skip the workspace search.
-  const effectiveCwd = isHomeDirectory ? '' : currentWorkingDirectory;
-
   if (debugMode) {
     logger.debug(
-      `CLI: Delegating hierarchical memory load to server for CWD: ${currentWorkingDirectory} (memoryImportFormat: ${memoryImportFormat})`,
+      `CLI: Delegating hierarchical memory load to server for CWD: ${currentWorkingDirectory}`,
     );
   }
 
-  // Directly call the server function with the corrected path.
+  // Directly call the server function.
+  // The server function will use its own homedir() for the global path.
   return loadServerHierarchicalMemory(
-    effectiveCwd,
+    currentWorkingDirectory,
     debugMode,
     fileService,
     extensionContextFilePaths,
-    memoryImportFormat,
     fileFilteringOptions,
     settings.memoryDiscoveryMaxDirs,
   );
@@ -284,18 +272,17 @@ export async function loadCliConfig(
     argv.debug ||
     [process.env.DEBUG, process.env.DEBUG_MODE].some(
       (v) => v === 'true' || v === '1',
-    ) ||
-    false;
-  const memoryImportFormat = settings.memoryImportFormat || 'tree';
+    );
+
   const ideMode =
     (argv.ideMode ?? settings.ideMode ?? false) &&
-    process.env.TERM_PROGRAM === 'vscode';
-
-  const ideModeFeature =
-    (argv.ideModeFeature ?? settings.ideModeFeature ?? false) &&
+    process.env.TERM_PROGRAM === 'vscode' &&
     !process.env.SANDBOX;
 
-  const ideClient = IdeClient.getInstance(ideMode && ideModeFeature);
+  let ideClient: IdeClient | undefined;
+  if (ideMode) {
+    ideClient = new IdeClient();
+  }
 
   const allExtensions = annotateActiveExtensions(
     extensions,
@@ -305,6 +292,15 @@ export async function loadCliConfig(
   const activeExtensions = extensions.filter(
     (_, i) => allExtensions[i].isActive,
   );
+  // Handle OpenAI API key from command line
+  if (argv.openaiApiKey) {
+    process.env.OPENAI_API_KEY = argv.openaiApiKey;
+  }
+
+  // Handle OpenAI base URL from command line
+  if (argv.openaiBaseUrl) {
+    process.env.OPENAI_BASE_URL = argv.openaiBaseUrl;
+  }
 
   // Set the context filename in the server's memoryTool module BEFORE loading memory
   // TODO(b/343434939): This is a bit of a hack. The contextFileName should ideally be passed
@@ -335,7 +331,6 @@ export async function loadCliConfig(
     fileService,
     settings,
     extensionContextFilePaths,
-    memoryImportFormat,
     fileFiltering,
   );
 
@@ -396,7 +391,6 @@ export async function loadCliConfig(
     embeddingModel: DEFAULT_GEMINI_EMBEDDING_MODEL,
     sandbox: sandboxConfig,
     targetDir: process.cwd(),
-    includeDirectories: argv.includeDirectories,
     debugMode,
     question: argv.promptInteractive || argv.prompt || '',
     fullContext: argv.allFiles || argv.all_files || false,
@@ -447,6 +441,8 @@ export async function loadCliConfig(
     model: argv.model!,
     extensionContextFilePaths,
     maxSessionTurns: settings.maxSessionTurns ?? -1,
+    sessionTokenLimit: settings.sessionTokenLimit ?? 32000,
+    maxFolderItems: settings.maxFolderItems ?? 20,
     experimentalAcp: argv.experimentalAcp || false,
     listExtensions: argv.listExtensions || false,
     extensions: allExtensions,
@@ -454,8 +450,24 @@ export async function loadCliConfig(
     noBrowser: !!process.env.NO_BROWSER,
     summarizeToolOutput: settings.summarizeToolOutput,
     ideMode,
-    ideModeFeature,
     ideClient,
+    enableOpenAILogging:
+      (typeof argv.openaiLogging === 'undefined'
+        ? settings.enableOpenAILogging
+        : argv.openaiLogging) ?? false,
+    sampling_params: settings.sampling_params,
+    systemPromptMappings: settings.systemPromptMappings ?? [
+      {
+        baseUrls: [
+          'https://dashscope.aliyuncs.com/compatible-mode/v1/',
+          'https://dashscope-intl.aliyuncs.com/compatible-mode/v1/',
+        ],
+        modelNames: ['qwen3-coder-plus'],
+        template:
+          'SYSTEM_TEMPLATE:{"name":"qwen3_coder","params":{"is_git_repository":{RUNTIME_VARS_IS_GIT_REPO},"sandbox":"{RUNTIME_VARS_SANDBOX}"}}',
+      },
+    ],
+    contentGenerator: settings.contentGenerator,
   });
 }
 

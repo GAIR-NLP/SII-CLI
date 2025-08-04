@@ -15,9 +15,8 @@ import {
   EVENT_TOOL_CALL,
   EVENT_USER_PROMPT,
   EVENT_FLASH_FALLBACK,
-  EVENT_NEXT_SPEAKER_CHECK,
+  EVENT_FLASH_DECIDED_TO_CONTINUE,
   SERVICE_NAME,
-  EVENT_SLASH_COMMAND,
 } from './constants.js';
 import {
   ApiErrorEvent,
@@ -27,9 +26,8 @@ import {
   ToolCallEvent,
   UserPromptEvent,
   FlashFallbackEvent,
-  NextSpeakerCheckEvent,
+  FlashDecidedToContinueEvent,
   LoopDetectedEvent,
-  SlashCommandEvent,
 } from './types.js';
 import {
   recordApiErrorMetrics,
@@ -314,43 +312,22 @@ export function logLoopDetected(
   logger.emit(logRecord);
 }
 
-export function logNextSpeakerCheck(
+export function logFlashDecidedToContinue(
   config: Config,
-  event: NextSpeakerCheckEvent,
+  event: FlashDecidedToContinueEvent,
 ): void {
-  ClearcutLogger.getInstance(config)?.logNextSpeakerCheck(event);
+  ClearcutLogger.getInstance(config)?.logFlashDecidedToContinueEvent(event);
   if (!isTelemetrySdkInitialized()) return;
 
   const attributes: LogAttributes = {
     ...getCommonAttributes(config),
     ...event,
-    'event.name': EVENT_NEXT_SPEAKER_CHECK,
+    'event.name': EVENT_FLASH_DECIDED_TO_CONTINUE,
   };
 
   const logger = logs.getLogger(SERVICE_NAME);
   const logRecord: LogRecord = {
-    body: `Next speaker check.`,
-    attributes,
-  };
-  logger.emit(logRecord);
-}
-
-export function logSlashCommand(
-  config: Config,
-  event: SlashCommandEvent,
-): void {
-  ClearcutLogger.getInstance(config)?.logSlashCommandEvent(event);
-  if (!isTelemetrySdkInitialized()) return;
-
-  const attributes: LogAttributes = {
-    ...getCommonAttributes(config),
-    ...event,
-    'event.name': EVENT_SLASH_COMMAND,
-  };
-
-  const logger = logs.getLogger(SERVICE_NAME);
-  const logRecord: LogRecord = {
-    body: `Slash command: ${event.command}.`,
+    body: `Flash decided to continue.`,
     attributes,
   };
   logger.emit(logRecord);

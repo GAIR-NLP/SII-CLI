@@ -4,27 +4,27 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import {
-  HistoryItemWithoutId,
-  IndividualToolCallDisplay,
-  ToolCallStatus,
-} from '../types.js';
-import { useCallback } from 'react';
-import {
-  Config,
-  GeminiClient,
-  isBinary,
-  ShellExecutionResult,
-  ShellExecutionService,
-} from '@google/gemini-cli-core';
 import { type PartListUnion } from '@google/genai';
-import { UseHistoryManagerReturn } from './useHistoryManager.js';
-import { SHELL_COMMAND_NAME } from '../constants.js';
-import { formatMemoryUsage } from '../utils/formatters.js';
+import {
+    Config,
+    GeminiClient,
+    isBinary,
+    ShellExecutionResult,
+    ShellExecutionService,
+} from '@sii-cli/sii-cli-core';
 import crypto from 'crypto';
-import path from 'path';
-import os from 'os';
 import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { useCallback } from 'react';
+import { SHELL_COMMAND_NAME } from '../constants.js';
+import {
+    HistoryItemWithoutId,
+    IndividualToolCallDisplay,
+    ToolCallStatus,
+} from '../types.js';
+import { formatMemoryUsage } from '../utils/formatters.js';
+import { UseHistoryManagerReturn } from './useHistoryManager.js';
 
 export const OUTPUT_UPDATE_INTERVAL_MS = 1000;
 const MAX_OUTPUT_LENGTH = 10000;

@@ -4,17 +4,17 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { type MutableRefObject } from 'react';
-import { render } from 'ink-testing-library';
+import { uiTelemetryService } from '@sii-cli/sii-cli-core';
 import { renderHook } from '@testing-library/react';
+import { render } from 'ink-testing-library';
+import { type MutableRefObject } from 'react';
 import { act } from 'react-dom/test-utils';
+import { describe, expect, it, vi } from 'vitest';
 import {
-  SessionStatsProvider,
-  useSessionStats,
-  SessionMetrics,
+    SessionMetrics,
+    SessionStatsProvider,
+    useSessionStats,
 } from './SessionContext.js';
-import { describe, it, expect, vi } from 'vitest';
-import { uiTelemetryService } from '@google/gemini-cli-core';
 
 /**
  * A test harness component that uses the hook and exposes the context value

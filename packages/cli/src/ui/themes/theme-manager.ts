@@ -4,28 +4,30 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { AyuDark } from './ayu.js';
-import { AyuLight } from './ayu-light.js';
+import process from 'node:process';
+import { ANSILight } from './ansi-light.js';
+import { ANSI } from './ansi.js';
 import { AtomOneDark } from './atom-one-dark.js';
+import { AyuLight } from './ayu-light.js';
+import { AyuDark } from './ayu.js';
+import { DefaultLight } from './default-light.js';
+import { DefaultDark } from './default.js';
 import { Dracula } from './dracula.js';
 import { GitHubDark } from './github-dark.js';
 import { GitHubLight } from './github-light.js';
 import { GoogleCode } from './googlecode.js';
-import { DefaultLight } from './default-light.js';
-import { DefaultDark } from './default.js';
-import { ShadesOfPurple } from './shades-of-purple.js';
-import { XCode } from './xcode.js';
-import {
-  Theme,
-  ThemeType,
-  CustomTheme,
-  createCustomTheme,
-  validateCustomTheme,
-} from './theme.js';
-import { ANSI } from './ansi.js';
-import { ANSILight } from './ansi-light.js';
 import { NoColorTheme } from './no-color.js';
-import process from 'node:process';
+import { ShadesOfPurple } from './shades-of-purple.js';
+import { SiiDark } from './sii-dark.js';
+import { SiiLight } from './sii-light.js';
+import {
+    CustomTheme,
+    Theme,
+    ThemeType,
+    createCustomTheme,
+    validateCustomTheme,
+} from './theme.js';
+import { XCode } from './xcode.js';
 
 export interface ThemeDisplay {
   name: string;
@@ -33,7 +35,7 @@ export interface ThemeDisplay {
   isCustom?: boolean;
 }
 
-export const DEFAULT_THEME: Theme = DefaultDark;
+export const DEFAULT_THEME: Theme = SiiDark;
 
 class ThemeManager {
   private readonly availableThemes: Theme[];
@@ -51,6 +53,8 @@ class ThemeManager {
       GitHubDark,
       GitHubLight,
       GoogleCode,
+      SiiLight,
+      SiiDark,
       ShadesOfPurple,
       XCode,
       ANSI,
@@ -169,32 +173,42 @@ class ThemeManager {
       }),
     );
 
-    const allThemes = [...builtInThemes, ...customThemes];
+    // Separate Sii themes
+    const siiThemes = builtInThemes.filter(
+      (theme) => theme.name === SiiLight.name || theme.name === SiiDark.name,
+    );
+    const otherBuiltInThemes = builtInThemes.filter(
+      (theme) => theme.name !== SiiLight.name && theme.name !== SiiDark.name,
+    );
 
-    const sortedThemes = allThemes.sort((a, b) => {
-      const typeOrder = (type: ThemeType): number => {
-        switch (type) {
-          case 'dark':
-            return 1;
-          case 'light':
-            return 2;
-          case 'ansi':
-            return 3;
-          case 'custom':
-            return 4; // Custom themes at the end
-          default:
-            return 5;
+    // Sort other themes by type and then name
+    const sortedOtherThemes = [...otherBuiltInThemes, ...customThemes].sort(
+      (a, b) => {
+        const typeOrder = (type: ThemeType): number => {
+          switch (type) {
+            case 'dark':
+              return 1;
+            case 'light':
+              return 2;
+            case 'ansi':
+              return 3;
+            case 'custom':
+              return 4; // Custom themes at the end
+            default:
+              return 5;
+          }
+        };
+
+        const typeComparison = typeOrder(a.type) - typeOrder(b.type);
+        if (typeComparison !== 0) {
+          return typeComparison;
         }
-      };
+        return a.name.localeCompare(b.name);
+      },
+    );
 
-      const typeComparison = typeOrder(a.type) - typeOrder(b.type);
-      if (typeComparison !== 0) {
-        return typeComparison;
-      }
-      return a.name.localeCompare(b.name);
-    });
-
-    return sortedThemes;
+    // Combine Sii themes first, then sorted others
+    return [...siiThemes, ...sortedOtherThemes];
   }
 
   /**

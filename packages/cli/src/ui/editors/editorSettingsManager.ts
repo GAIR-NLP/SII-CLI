@@ -5,10 +5,10 @@
  */
 
 import {
-  allowEditorTypeInSandbox,
-  checkHasEditorType,
-  type EditorType,
-} from '@google/gemini-cli-core';
+    allowEditorTypeInSandbox,
+    checkHasEditorType,
+    type EditorType,
+} from '@sii-cli/sii-cli-core';
 
 export interface EditorDisplay {
   name: string;
@@ -17,23 +17,28 @@ export interface EditorDisplay {
 }
 
 export const EDITOR_DISPLAY_NAMES: Record<EditorType, string> = {
-  cursor: 'Cursor',
-  emacs: 'Emacs',
-  neovim: 'Neovim',
-  vim: 'Vim',
+  zed: 'Zed',
   vscode: 'VS Code',
   vscodium: 'VSCodium',
   windsurf: 'Windsurf',
-  zed: 'Zed',
+  cursor: 'Cursor',
+  vim: 'Vim',
+  neovim: 'Neovim',
 };
 
 class EditorSettingsManager {
   private readonly availableEditors: EditorDisplay[];
 
   constructor() {
-    const editorTypes = Object.keys(
-      EDITOR_DISPLAY_NAMES,
-    ).sort() as EditorType[];
+    const editorTypes: EditorType[] = [
+      'zed',
+      'vscode',
+      'vscodium',
+      'windsurf',
+      'cursor',
+      'vim',
+      'neovim',
+    ];
     this.availableEditors = [
       {
         name: 'None',

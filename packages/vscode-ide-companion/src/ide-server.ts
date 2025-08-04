@@ -14,25 +14,49 @@ import {
   type JSONRPCNotification,
 } from '@modelcontextprotocol/sdk/types.js';
 import { Server as HTTPServer } from 'node:http';
-import { OpenFilesManager } from './open-files-manager.js';
+import { RecentFilesManager } from './recent-files-manager.js';
 
 const MCP_SESSION_ID_HEADER = 'mcp-session-id';
 const IDE_SERVER_PORT_ENV_VAR = 'GEMINI_CLI_IDE_SERVER_PORT';
+const MAX_SELECTED_TEXT_LENGTH = 16384; // 16 KiB limit
 
-function sendIdeContextUpdateNotification(
+function sendOpenFilesChangedNotification(
   transport: StreamableHTTPServerTransport,
   log: (message: string) => void,
-  openFilesManager: OpenFilesManager,
+  recentFilesManager: RecentFilesManager,
 ) {
-  const ideContext = openFilesManager.state;
-
+  const editor = vscode.window.activeTextEditor;
+  const filePath =
+    editor && editor.document.uri.scheme === 'file'
+      ? editor.document.uri.fsPath
+      : '';
+  const selection = editor?.selection;
+  const cursor = selection
+    ? {
+        // This value is a zero-based index, but the vscode IDE is one-based.
+        line: selection.active.line + 1,
+        character: selection.active.character,
+      }
+    : undefined;
+  let selectedText = editor?.document.getText(selection) ?? undefined;
+  if (selectedText && selectedText.length > MAX_SELECTED_TEXT_LENGTH) {
+    selectedText =
+      selectedText.substring(0, MAX_SELECTED_TEXT_LENGTH) + '... [TRUNCATED]';
+  }
   const notification: JSONRPCNotification = {
     jsonrpc: '2.0',
-    method: 'ide/contextUpdate',
-    params: ideContext,
+    method: 'ide/openFilesChanged',
+    params: {
+      activeFile: filePath,
+      recentOpenFiles: recentFilesManager.recentFiles.filter(
+        (file) => file.filePath !== filePath,
+      ),
+      cursor,
+      selectedText,
+    },
   };
   log(
-    `Sending IDE context update notification: ${JSON.stringify(
+    `Sending active file changed notification: ${JSON.stringify(
       notification,
       null,
       2,
@@ -60,13 +84,13 @@ export class IDEServer {
     app.use(express.json());
     const mcpServer = createMcpServer();
 
-    const openFilesManager = new OpenFilesManager(context);
-    const onDidChangeSubscription = openFilesManager.onDidChange(() => {
+    const recentFilesManager = new RecentFilesManager(context);
+    const onDidChangeSubscription = recentFilesManager.onDidChange(() => {
       for (const transport of Object.values(transports)) {
-        sendIdeContextUpdateNotification(
+        sendOpenFilesChangedNotification(
           transport,
           this.log.bind(this),
-          openFilesManager,
+          recentFilesManager,
         );
       }
     });
@@ -167,10 +191,10 @@ export class IDEServer {
       }
 
       if (!sessionsWithInitialNotification.has(sessionId)) {
-        sendIdeContextUpdateNotification(
+        sendOpenFilesChangedNotification(
           transport,
           this.log.bind(this),
-          openFilesManager,
+          recentFilesManager,
         );
         sessionsWithInitialNotification.add(sessionId);
       }

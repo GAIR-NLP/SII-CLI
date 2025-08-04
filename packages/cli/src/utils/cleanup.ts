@@ -4,9 +4,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { getProjectTempDir } from '@sii-cli/sii-cli-core';
 import { promises as fs } from 'fs';
 import { join } from 'path';
-import { getProjectTempDir } from '@google/gemini-cli-core';
 
 const cleanupFunctions: Array<() => void> = [];
 

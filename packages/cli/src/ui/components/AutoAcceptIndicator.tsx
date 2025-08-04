@@ -4,10 +4,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
+import { ApprovalMode } from '@sii-cli/sii-cli-core';
 import { Box, Text } from 'ink';
+import React from 'react';
 import { Colors } from '../colors.js';
-import { ApprovalMode } from '@google/gemini-cli-core';
 
 interface AutoAcceptIndicatorProps {
   approvalMode: ApprovalMode;

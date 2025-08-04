@@ -4,57 +4,57 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
-import { useInput } from 'ink';
-import {
-  Config,
-  GeminiClient,
-  GeminiEventType as ServerGeminiEventType,
-  ServerGeminiStreamEvent as GeminiEvent,
-  ServerGeminiContentEvent as ContentEvent,
-  ServerGeminiErrorEvent as ErrorEvent,
-  ServerGeminiChatCompressedEvent,
-  ServerGeminiFinishedEvent,
-  getErrorMessage,
-  isNodeError,
-  MessageSenderType,
-  ToolCallRequestInfo,
-  logUserPrompt,
-  GitService,
-  EditorType,
-  ThoughtSummary,
-  UnauthorizedError,
-  UserPromptEvent,
-  DEFAULT_GEMINI_FLASH_MODEL,
-} from '@google/gemini-cli-core';
 import { type Part, type PartListUnion, FinishReason } from '@google/genai';
 import {
-  StreamingState,
-  HistoryItem,
-  HistoryItemWithoutId,
-  HistoryItemToolGroup,
-  MessageType,
-  SlashCommandProcessorResult,
-  ToolCallStatus,
+    Config,
+    ServerGeminiContentEvent as ContentEvent,
+    DEFAULT_GEMINI_FLASH_MODEL,
+    EditorType,
+    ServerGeminiErrorEvent as ErrorEvent,
+    GeminiClient,
+    ServerGeminiStreamEvent as GeminiEvent,
+    getErrorMessage,
+    GitService,
+    isNodeError,
+    logUserPrompt,
+    MessageSenderType,
+    ServerGeminiChatCompressedEvent,
+    GeminiEventType as ServerGeminiEventType,
+    ServerGeminiFinishedEvent,
+    ThoughtSummary,
+    ToolCallRequestInfo,
+    UnauthorizedError,
+    UserPromptEvent,
+} from '@sii-cli/sii-cli-core';
+import { promises as fs } from 'fs';
+import { useInput } from 'ink';
+import path from 'path';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSessionStats } from '../contexts/SessionContext.js';
+import {
+    HistoryItem,
+    HistoryItemToolGroup,
+    HistoryItemWithoutId,
+    MessageType,
+    SlashCommandProcessorResult,
+    StreamingState,
+    ToolCallStatus,
 } from '../types.js';
 import { isAtCommand } from '../utils/commandUtils.js';
 import { parseAndFormatApiError } from '../utils/errorParsing.js';
-import { useShellCommandProcessor } from './shellCommandProcessor.js';
-import { handleAtCommand } from './atCommandProcessor.js';
 import { findLastSafeSplitPoint } from '../utils/markdownUtilities.js';
-import { useStateAndRef } from './useStateAndRef.js';
+import { handleAtCommand } from './atCommandProcessor.js';
+import { useShellCommandProcessor } from './shellCommandProcessor.js';
 import { UseHistoryManagerReturn } from './useHistoryManager.js';
 import { useLogger } from './useLogger.js';
-import { promises as fs } from 'fs';
-import path from 'path';
 import {
-  useReactToolScheduler,
-  mapToDisplay as mapTrackedToolCallsToDisplay,
-  TrackedToolCall,
-  TrackedCompletedToolCall,
-  TrackedCancelledToolCall,
+    mapToDisplay as mapTrackedToolCallsToDisplay,
+    TrackedCancelledToolCall,
+    TrackedCompletedToolCall,
+    TrackedToolCall,
+    useReactToolScheduler,
 } from './useReactToolScheduler.js';
-import { useSessionStats } from '../contexts/SessionContext.js';
+import { useStateAndRef } from './useStateAndRef.js';
 
 export function mergePartListUnions(list: PartListUnion[]): PartListUnion {
   const resultParts: PartListUnion = [];
@@ -414,9 +414,8 @@ export const useGeminiStream = (
         userMessageTimestamp,
       );
       setIsResponding(false);
-      setThought(null); // Reset thought when user cancels
     },
-    [addItem, pendingHistoryItemRef, setPendingHistoryItem, setThought],
+    [addItem, pendingHistoryItemRef, setPendingHistoryItem],
   );
 
   const handleErrorEvent = useCallback(
@@ -438,9 +437,8 @@ export const useGeminiStream = (
         },
         userMessageTimestamp,
       );
-      setThought(null); // Reset thought when there's an error
     },
-    [addItem, pendingHistoryItemRef, setPendingHistoryItem, config, setThought],
+    [addItem, pendingHistoryItemRef, setPendingHistoryItem, config],
   );
 
   const handleFinishedEvent = useCallback(
@@ -513,6 +511,23 @@ export const useGeminiStream = (
     [addItem, config],
   );
 
+  const handleSessionTokenLimitExceededEvent = useCallback(
+    (value: { currentTokens: number; limit: number; message: string }) =>
+      addItem(
+        {
+          type: 'error',
+          text:
+            `🚫 Session token limit exceeded: ${value.currentTokens.toLocaleString()} tokens > ${value.limit.toLocaleString()} limit.\n\n` +
+            `💡 Solutions:\n` +
+            `   • Start a new session: Use /clear command\n` +
+            `   • Increase limit: Add "sessionTokenLimit": (e.g., 128000) to your settings.json\n` +
+            `   • Compress history: Use /compress command to compress history`,
+        },
+        Date.now(),
+      ),
+    [addItem],
+  );
+
   const handleLoopDetectedEvent = useCallback(() => {
     addItem(
       {
@@ -562,6 +577,9 @@ export const useGeminiStream = (
           case ServerGeminiEventType.MaxSessionTurns:
             handleMaxSessionTurnsEvent();
             break;
+          case ServerGeminiEventType.SessionTokenLimitExceeded:
+            handleSessionTokenLimitExceededEvent(event.value);
+            break;
           case ServerGeminiEventType.Finished:
             handleFinishedEvent(
               event as ServerGeminiFinishedEvent,
@@ -593,6 +611,7 @@ export const useGeminiStream = (
       handleChatCompressionEvent,
       handleFinishedEvent,
       handleMaxSessionTurnsEvent,
+      handleSessionTokenLimitExceededEvent,
     ],
   );
 
@@ -639,7 +658,6 @@ export const useGeminiStream = (
 
       if (!options?.isContinuation) {
         startNewPrompt();
-        setThought(null); // Reset thought when starting a new prompt
       }
 
       setIsResponding(true);

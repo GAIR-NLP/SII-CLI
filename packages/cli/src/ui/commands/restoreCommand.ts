@@ -4,15 +4,15 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { Config } from '@sii-cli/sii-cli-core';
 import * as fs from 'fs/promises';
 import path from 'path';
 import {
-  type CommandContext,
-  type SlashCommand,
-  type SlashCommandActionReturn,
-  CommandKind,
+    type CommandContext,
+    type SlashCommand,
+    type SlashCommandActionReturn,
+    CommandKind,
 } from './types.js';
-import { Config } from '@google/gemini-cli-core';
 
 async function restoreAction(
   context: CommandContext,

@@ -5,12 +5,12 @@
  */
 
 import { Content } from '@google/genai';
-import { HistoryItemWithoutId } from '../types.js';
-import { Config, GitService, Logger } from '@google/gemini-cli-core';
+import { Config, GitService, Logger } from '@sii-cli/sii-cli-core';
 import { LoadedSettings } from '../../config/settings.js';
+import { SessionStatsState } from '../contexts/SessionContext.js';
 import { UseHistoryManagerReturn } from '../hooks/useHistoryManager.js';
 import type { HistoryItem } from '../types.js';
-import { SessionStatsState } from '../contexts/SessionContext.js';
+import { HistoryItemWithoutId } from '../types.js';
 
 // Grouped dependencies for clarity and easier mocking
 export interface CommandContext {
@@ -63,6 +63,7 @@ export interface CommandContext {
   // Session-specific data
   session: {
     stats: SessionStatsState;
+    resetSession: () => void;
     /** A transient list of shell commands the user has approved for this session. */
     sessionShellAllowlist: Set<string>;
   };
@@ -156,9 +157,6 @@ export interface SlashCommand {
   description: string;
 
   kind: CommandKind;
-
-  // Optional metadata for extension commands
-  extensionName?: string;
 
   // The action to run. Optional for parent commands that only group sub-commands.
   action?: (

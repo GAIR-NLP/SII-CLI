@@ -4,9 +4,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import path from 'node:path';
-import { promises as fs } from 'node:fs';
 import { Content } from '@google/genai';
+import { promises as fs } from 'node:fs';
+import path from 'node:path';
 import { getProjectTempDir } from '../utils/paths.js';
 
 const LOG_FILE_NAME = 'logs.json';
@@ -24,7 +24,7 @@ export interface LogEntry {
 }
 
 export class Logger {
-  private geminiDir: string | undefined;
+  private siiDir: string | undefined;
   private logFilePath: string | undefined;
   private sessionId: string | undefined;
   private messageId = 0; // Instance-specific counter for the next messageId
@@ -94,11 +94,11 @@ export class Logger {
       return;
     }
 
-    this.geminiDir = getProjectTempDir(process.cwd());
-    this.logFilePath = path.join(this.geminiDir, LOG_FILE_NAME);
+    this.siiDir = getProjectTempDir(process.cwd());
+    this.logFilePath = path.join(this.siiDir, LOG_FILE_NAME);
 
     try {
-      await fs.mkdir(this.geminiDir, { recursive: true });
+      await fs.mkdir(this.siiDir, { recursive: true });
       let fileExisted = true;
       try {
         await fs.access(this.logFilePath);
@@ -235,15 +235,16 @@ export class Logger {
     if (!tag.length) {
       throw new Error('No checkpoint tag specified.');
     }
-    if (!this.geminiDir) {
+    if (!this.siiDir) {
       throw new Error('Checkpoint file path not set.');
     }
     // Sanitize tag to prevent directory traversal attacks
-    let sanitizedTag = tag.replace(/[^a-zA-Z0-9-_]/g, '');
-    if (!sanitizedTag) {
-      sanitizedTag = 'default';
+    tag = tag.replace(/[^a-zA-Z0-9-_]/g, '');
+    if (!tag) {
+      console.error('Sanitized tag is empty setting to "default".');
+      tag = 'default';
     }
-    return path.join(this.geminiDir, `checkpoint-${sanitizedTag}.json`);
+    return path.join(this.siiDir, `checkpoint-${tag}.json`);
   }
 
   async saveCheckpoint(conversation: Content[], tag: string): Promise<void> {
@@ -282,31 +283,12 @@ export class Logger {
       return parsedContent as Content[];
     } catch (error) {
       console.error(`Failed to read or parse checkpoint file ${path}:`, error);
-      return [];
-    }
-  }
-
-  async deleteCheckpoint(tag: string): Promise<boolean> {
-    if (!this.initialized || !this.geminiDir) {
-      console.error(
-        'Logger not initialized or checkpoint file path not set. Cannot delete checkpoint.',
-      );
-      return false;
-    }
-
-    const path = this._checkpointPath(tag);
-
-    try {
-      await fs.unlink(path);
-      return true;
-    } catch (error) {
       const nodeError = error as NodeJS.ErrnoException;
       if (nodeError.code === 'ENOENT') {
-        // File doesn't exist, which is fine.
-        return false;
+        // File doesn't exist, which is fine. Return empty array.
+        return [];
       }
-      console.error(`Failed to delete checkpoint file ${path}:`, error);
-      throw error;
+      return [];
     }
   }
 

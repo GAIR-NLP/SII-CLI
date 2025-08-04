@@ -5,15 +5,15 @@
  */
 
 import {
-  AuthType,
-  UserTierId,
-  DEFAULT_GEMINI_FLASH_MODEL,
-  DEFAULT_GEMINI_MODEL,
-  isProQuotaExceededError,
-  isGenericQuotaExceededError,
-  isApiError,
-  isStructuredError,
-} from '@google/gemini-cli-core';
+    AuthType,
+    DEFAULT_GEMINI_FLASH_MODEL,
+    DEFAULT_GEMINI_MODEL,
+    isApiError,
+    isGenericQuotaExceededError,
+    isProQuotaExceededError,
+    isStructuredError,
+    UserTierId,
+} from '@sii-cli/sii-cli-core';
 
 // Free Tier message functions
 const getRateLimitErrorMessageGoogleFree = (

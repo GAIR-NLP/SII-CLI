@@ -6,18 +6,18 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import path from 'path';
+import { execSync, spawn } from 'child_process';
 import fs from 'fs';
-import { spawn, execSync } from 'child_process';
+import path from 'path';
 import { fileURLToPath } from 'url';
 import {
-  BIN_DIR,
-  OTEL_DIR,
-  ensureBinary,
-  fileExists,
-  manageTelemetrySettings,
-  registerCleanup,
-  waitForPort,
+    BIN_DIR,
+    OTEL_DIR,
+    ensureBinary,
+    fileExists,
+    manageTelemetrySettings,
+    registerCleanup,
+    waitForPort,
 } from './telemetry_utils.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -70,7 +70,7 @@ service:
 
 async function main() {
   // 1. Ensure binaries are available, downloading if necessary.
-  // Binaries are stored in the project's .gemini/otel/bin directory
+  // Binaries are stored in the project's .sii/otel/bin directory
   // to avoid modifying the user's system.
   if (!fileExists(BIN_DIR)) fs.mkdirSync(BIN_DIR, { recursive: true });
 

@@ -4,10 +4,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
+import { type Config } from '@sii-cli/sii-cli-core';
 import { Box, Text } from 'ink';
+import React from 'react';
 import { Colors } from '../colors.js';
-import { type Config } from '@google/gemini-cli-core';
 
 interface TipsProps {
   config: Config;
@@ -28,9 +28,9 @@ export const Tips: React.FC<TipsProps> = ({ config }) => {
         <Text color={Colors.Foreground}>
           3. Create{' '}
           <Text bold color={Colors.AccentPurple}>
-            GEMINI.md
+            SII.md
           </Text>{' '}
-          files to customize your interactions with Gemini.
+          files to customize your interactions with Sii Cli.
         </Text>
       )}
       <Text color={Colors.Foreground}>

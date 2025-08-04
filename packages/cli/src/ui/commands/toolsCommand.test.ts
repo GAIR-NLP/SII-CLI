@@ -4,11 +4,11 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { describe, it, expect, vi } from 'vitest';
-import { toolsCommand } from './toolsCommand.js';
+import { Tool } from '@sii-cli/sii-cli-core';
+import { describe, expect, it } from 'vitest';
 import { createMockCommandContext } from '../../test-utils/mockCommandContext.js';
 import { MessageType } from '../types.js';
-import { Tool } from '@google/gemini-cli-core';
+import { toolsCommand } from './toolsCommand.js';
 
 // Mock tools for testing
 const mockTools = [

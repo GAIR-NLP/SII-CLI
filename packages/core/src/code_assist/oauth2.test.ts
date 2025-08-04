@@ -6,7 +6,11 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach, Mock } from 'vitest';
 import { getOauthClient } from './oauth2.js';
-import { getCachedGoogleAccount } from '../utils/user_account.js';
+import {
+  getCachedGoogleAccount,
+  cacheGoogleAccount,
+  clearCachedGoogleAccount,
+} from '../utils/user_account.js';
 import { OAuth2Client, Compute } from 'google-auth-library';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -35,6 +39,12 @@ vi.mock('../utils/browser.js', () => ({
   shouldAttemptBrowserLaunch: () => true,
 }));
 
+vi.mock('../utils/user_account.js', () => ({
+  getCachedGoogleAccount: vi.fn(),
+  cacheGoogleAccount: vi.fn(),
+  clearCachedGoogleAccount: vi.fn(),
+}));
+
 const mockConfig = {
   getNoBrowser: () => false,
   getProxy: () => 'http://test.proxy.com:8080',
@@ -52,6 +62,11 @@ describe('oauth2', () => {
       path.join(os.tmpdir(), 'gemini-cli-test-home-'),
     );
     (os.homedir as Mock).mockReturnValue(tempHomeDir);
+
+    // Reset user account mocks
+    (getCachedGoogleAccount as Mock).mockReset();
+    (cacheGoogleAccount as Mock).mockReset();
+    (clearCachedGoogleAccount as Mock).mockReset();
   });
   afterEach(() => {
     fs.rmSync(tempHomeDir, { recursive: true, force: true });
@@ -98,6 +113,28 @@ describe('oauth2', () => {
         .fn()
         .mockResolvedValue({ email: 'test-google-account@gmail.com' }),
     } as unknown as Response);
+
+    // Mock getCachedGoogleAccount to return null initially
+    (getCachedGoogleAccount as Mock).mockReturnValue(null);
+
+    // Mock cacheGoogleAccount to simulate storing the email
+    (cacheGoogleAccount as Mock).mockImplementation(async (email: string) => {
+      // Create the google_accounts.json file in the test directory
+      const googleAccountPath = path.join(
+        tempHomeDir,
+        '.gemini',
+        'google_accounts.json',
+      );
+      await fs.promises.mkdir(path.dirname(googleAccountPath), {
+        recursive: true,
+      });
+      await fs.promises.writeFile(
+        googleAccountPath,
+        JSON.stringify({ active: email, old: [] }, null, 2),
+      );
+      // Update the mock to return the email
+      (getCachedGoogleAccount as Mock).mockReturnValue(email);
+    });
 
     let requestCallback!: http.RequestListener<
       typeof http.IncomingMessage,
@@ -350,6 +387,23 @@ describe('oauth2', () => {
           .fn()
           .mockResolvedValue({ email: 'test-gcp-account@gmail.com' }),
       } as unknown as Response);
+
+      // Mock cacheGoogleAccount to simulate storing the email
+      (cacheGoogleAccount as Mock).mockImplementation(async (email: string) => {
+        // Create the google_accounts.json file in the test directory
+        const googleAccountPath = path.join(
+          tempHomeDir,
+          '.gemini',
+          'google_accounts.json',
+        );
+        await fs.promises.mkdir(path.dirname(googleAccountPath), {
+          recursive: true,
+        });
+        await fs.promises.writeFile(
+          googleAccountPath,
+          JSON.stringify({ active: email, old: [] }, null, 2),
+        );
+      });
 
       const client = await getOauthClient(
         AuthType.LOGIN_WITH_GOOGLE,

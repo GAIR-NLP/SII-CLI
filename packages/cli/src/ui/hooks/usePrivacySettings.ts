@@ -4,8 +4,12 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useState, useEffect, useCallback } from 'react';
-import { Config, CodeAssistServer, UserTierId } from '@google/gemini-cli-core';
+import {
+    CodeAssistServer,
+    Config,
+    UserTierId,
+} from '@sii-cli/sii-cli-core';
+import { useCallback, useEffect, useState } from 'react';
 
 export interface PrivacyState {
   isLoading: boolean;

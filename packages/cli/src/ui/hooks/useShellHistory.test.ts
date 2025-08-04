@@ -4,12 +4,12 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { renderHook, act, waitFor } from '@testing-library/react';
-import { useShellHistory } from './useShellHistory.js';
-import * as fs from 'fs/promises';
-import * as path from 'path';
-import * as os from 'os';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import * as crypto from 'crypto';
+import * as fs from 'fs/promises';
+import * as os from 'os';
+import * as path from 'path';
+import { useShellHistory } from './useShellHistory.js';
 
 vi.mock('fs/promises');
 vi.mock('os');
@@ -21,7 +21,7 @@ const MOCKED_PROJECT_HASH = 'mocked_hash';
 
 const MOCKED_HISTORY_DIR = path.join(
   MOCKED_HOME_DIR,
-  '.gemini',
+  '.sii',
   'tmp',
   MOCKED_PROJECT_HASH,
 );

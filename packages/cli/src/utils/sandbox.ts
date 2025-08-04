@@ -4,18 +4,18 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { SandboxConfig } from '@sii-cli/sii-cli-core';
 import { exec, execSync, spawn, type ChildProcess } from 'node:child_process';
-import os from 'node:os';
-import path from 'node:path';
 import fs from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { quote, parse } from 'shell-quote';
-import {
-  USER_SETTINGS_DIR,
-  SETTINGS_DIRECTORY_NAME,
-} from '../config/settings.js';
+import os from 'node:os';
+import path from 'node:path';
+import { quote } from 'shell-quote';
 import { promisify } from 'util';
-import { Config, SandboxConfig } from '@google/gemini-cli-core';
+import {
+    SETTINGS_DIRECTORY_NAME,
+    USER_SETTINGS_DIR,
+} from '../config/settings.js';
 
 const execAsync = promisify(exec);
 
@@ -31,9 +31,9 @@ function getContainerPath(hostPath: string): string {
   return hostPath;
 }
 
-const LOCAL_DEV_SANDBOX_IMAGE_NAME = 'gemini-cli-sandbox';
-const SANDBOX_NETWORK_NAME = 'gemini-cli-sandbox';
-const SANDBOX_PROXY_NAME = 'gemini-cli-sandbox-proxy';
+const LOCAL_DEV_SANDBOX_IMAGE_NAME = 'sii-cli-sandbox';
+const SANDBOX_NETWORK_NAME = 'sii-cli-sandbox';
+const SANDBOX_PROXY_NAME = 'sii-cli-sandbox-proxy';
 const BUILTIN_SEATBELT_PROFILES = [
   'permissive-open',
   'permissive-closed',
@@ -172,8 +172,8 @@ function entrypoint(workdir: string): string[] {
         ? 'npm run debug --'
         : 'npm rebuild && npm run start --'
       : process.env.DEBUG
-        ? `node --inspect-brk=0.0.0.0:${process.env.DEBUG_PORT || '9229'} $(which gemini)`
-        : 'gemini';
+        ? `node --inspect-brk=0.0.0.0:${process.env.DEBUG_PORT || '9229'} $(which sii)`
+        : 'sii';
 
   const args = [...shellCmds, cliCmd, ...cliArgs];
 
@@ -183,7 +183,6 @@ function entrypoint(workdir: string): string[] {
 export async function start_sandbox(
   config: SandboxConfig,
   nodeArgs: string[] = [],
-  cliConfig?: Config,
 ) {
   if (config.command === 'sandbox-exec') {
     // disallow BUILD_SANDBOX
@@ -224,38 +223,6 @@ export async function start_sandbox(
       `HOME_DIR=${fs.realpathSync(os.homedir())}`,
       '-D',
       `CACHE_DIR=${fs.realpathSync(execSync(`getconf DARWIN_USER_CACHE_DIR`).toString().trim())}`,
-    ];
-
-    // Add included directories from the workspace context
-    // Always add 5 INCLUDE_DIR parameters to ensure .sb files can reference them
-    const MAX_INCLUDE_DIRS = 5;
-    const targetDir = fs.realpathSync(cliConfig?.getTargetDir() || '');
-    const includedDirs: string[] = [];
-
-    if (cliConfig) {
-      const workspaceContext = cliConfig.getWorkspaceContext();
-      const directories = workspaceContext.getDirectories();
-
-      // Filter out TARGET_DIR
-      for (const dir of directories) {
-        const realDir = fs.realpathSync(dir);
-        if (realDir !== targetDir) {
-          includedDirs.push(realDir);
-        }
-      }
-    }
-
-    for (let i = 0; i < MAX_INCLUDE_DIRS; i++) {
-      let dirPath = '/dev/null'; // Default to a safe path that won't cause issues
-
-      if (i < includedDirs.length) {
-        dirPath = includedDirs[i];
-      }
-
-      args.push('-D', `INCLUDE_DIR_${i}=${dirPath}`);
-    }
-
-    args.push(
       '-f',
       profileFile,
       'sh',
@@ -265,7 +232,7 @@ export async function start_sandbox(
         `NODE_OPTIONS="${nodeOptions}"`,
         ...process.argv.map((arg) => quote([arg])),
       ].join(' '),
-    );
+    ];
     // start and set up proxy if GEMINI_SANDBOX_PROXY_COMMAND is set
     const proxyCommand = process.env.GEMINI_SANDBOX_PROXY_COMMAND;
     let proxyProcess: ChildProcess | undefined = undefined;
@@ -398,14 +365,6 @@ export async function start_sandbox(
   // use interactive mode and auto-remove container on exit
   // run init binary inside container to forward signals & reap zombies
   const args = ['run', '-i', '--rm', '--init', '--workdir', containerWorkdir];
-
-  // add custom flags from SANDBOX_FLAGS
-  if (process.env.SANDBOX_FLAGS) {
-    const flags = parse(process.env.SANDBOX_FLAGS, process.env).filter(
-      (f): f is string => typeof f === 'string',
-    );
-    args.push(...flags);
-  }
 
   // add TTY only if stdin is TTY as well, i.e. for piped input don't init TTY in container
   if (process.stdin.isTTY) {
@@ -556,6 +515,17 @@ export async function start_sandbox(
   }
   if (process.env.GOOGLE_API_KEY) {
     args.push('--env', `GOOGLE_API_KEY=${process.env.GOOGLE_API_KEY}`);
+  }
+
+  // copy OPENAI_API_KEY and related env vars for Sii
+  if (process.env.OPENAI_API_KEY) {
+    args.push('--env', `OPENAI_API_KEY=${process.env.OPENAI_API_KEY}`);
+  }
+  if (process.env.OPENAI_BASE_URL) {
+    args.push('--env', `OPENAI_BASE_URL=${process.env.OPENAI_BASE_URL}`);
+  }
+  if (process.env.OPENAI_MODEL) {
+    args.push('--env', `OPENAI_MODEL=${process.env.OPENAI_MODEL}`);
   }
 
   // copy GOOGLE_GENAI_USE_VERTEXAI

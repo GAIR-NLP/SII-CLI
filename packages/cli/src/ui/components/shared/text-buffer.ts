@@ -4,15 +4,15 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import stripAnsi from 'strip-ansi';
+import { unescapePath } from '@sii-cli/sii-cli-core';
 import { spawnSync } from 'child_process';
 import fs from 'fs';
 import os from 'os';
 import pathMod from 'path';
-import { useState, useCallback, useEffect, useMemo, useReducer } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useState } from 'react';
 import stringWidth from 'string-width';
-import { unescapePath } from '@google/gemini-cli-core';
-import { toCodePoints, cpLen, cpSlice } from '../../utils/textUtils.js';
+import stripAnsi from 'strip-ansi';
+import { cpLen, cpSlice, toCodePoints } from '../../utils/textUtils.js';
 import { handleVimAction, VimAction } from './vim-buffer-actions.js';
 
 export type Direction =
@@ -271,23 +271,26 @@ export const replaceRangeInternal = (
     .replace(/\r/g, '\n');
   const replacementParts = normalisedReplacement.split('\n');
 
-  // The combined first line of the new text
-  const firstLine = prefix + replacementParts[0];
-
-  if (replacementParts.length === 1) {
-    // No newlines in replacement: combine prefix, replacement, and suffix on one line.
-    newLines.splice(startRow, endRow - startRow + 1, firstLine + suffix);
+  // Replace the content
+  if (startRow === endRow) {
+    newLines[startRow] = prefix + normalisedReplacement + suffix;
   } else {
-    // Newlines in replacement: create new lines.
-    const lastLine = replacementParts[replacementParts.length - 1] + suffix;
-    const middleLines = replacementParts.slice(1, -1);
-    newLines.splice(
-      startRow,
-      endRow - startRow + 1,
-      firstLine,
-      ...middleLines,
-      lastLine,
-    );
+    const firstLine = prefix + replacementParts[0];
+    if (replacementParts.length === 1) {
+      // Single line of replacement text, but spanning multiple original lines
+      newLines.splice(startRow, endRow - startRow + 1, firstLine + suffix);
+    } else {
+      // Multi-line replacement text
+      const lastLine = replacementParts[replacementParts.length - 1] + suffix;
+      const middleLines = replacementParts.slice(1, -1);
+      newLines.splice(
+        startRow,
+        endRow - startRow + 1,
+        firstLine,
+        ...middleLines,
+        lastLine,
+      );
+    }
   }
 
   const finalCursorRow = startRow + replacementParts.length - 1;

@@ -4,9 +4,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useState, useEffect } from 'react';
+import { ApprovalMode, type Config } from '@sii-cli/sii-cli-core';
 import { useInput } from 'ink';
-import { ApprovalMode, type Config } from '@google/gemini-cli-core';
+import { useEffect, useState } from 'react';
 
 export interface UseAutoAcceptIndicatorArgs {
   config: Config;

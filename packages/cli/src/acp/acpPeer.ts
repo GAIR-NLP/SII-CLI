@@ -4,31 +4,31 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { WritableStream, ReadableStream } from 'node:stream/web';
+import { ReadableStream, WritableStream } from 'node:stream/web';
 
+import { Content, FunctionCall, Part, PartListUnion } from '@google/genai';
 import {
-  AuthType,
-  Config,
-  GeminiChat,
-  ToolRegistry,
-  logToolCall,
-  ToolResult,
-  convertToFunctionResponse,
-  ToolCallConfirmationDetails,
-  ToolConfirmationOutcome,
-  clearCachedCredentialFile,
-  isNodeError,
-  getErrorMessage,
-  isWithinRoot,
-  getErrorStatus,
-} from '@google/gemini-cli-core';
+    AuthType,
+    Config,
+    GeminiChat,
+    ToolCallConfirmationDetails,
+    ToolConfirmationOutcome,
+    ToolRegistry,
+    ToolResult,
+    clearCachedCredentialFile,
+    convertToFunctionResponse,
+    getErrorMessage,
+    getErrorStatus,
+    isNodeError,
+    isWithinRoot,
+    logToolCall,
+} from '@sii-cli/sii-cli-core';
+import * as fs from 'fs/promises';
+import { Readable, Writable } from 'node:stream';
+import * as path from 'path';
+import { LoadedSettings, SettingScope } from '../config/settings.js';
 import * as acp from './acp.js';
 import { Agent } from './acp.js';
-import { Readable, Writable } from 'node:stream';
-import { Content, Part, FunctionCall, PartListUnion } from '@google/genai';
-import { LoadedSettings, SettingScope } from '../config/settings.js';
-import * as fs from 'fs/promises';
-import * as path from 'path';
 
 export async function runAcpPeer(config: Config, settings: LoadedSettings) {
   const stdout = Writable.toWeb(process.stdout) as WritableStream;

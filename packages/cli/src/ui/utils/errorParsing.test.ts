@@ -4,14 +4,14 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { describe, it, expect } from 'vitest';
-import { parseAndFormatApiError } from './errorParsing.js';
 import {
-  AuthType,
-  UserTierId,
-  DEFAULT_GEMINI_FLASH_MODEL,
-  isProQuotaExceededError,
-} from '@google/gemini-cli-core';
+    AuthType,
+    DEFAULT_GEMINI_FLASH_MODEL,
+    isProQuotaExceededError,
+    UserTierId,
+} from '@sii-cli/sii-cli-core';
+import { describe, expect, it } from 'vitest';
+import { parseAndFormatApiError } from './errorParsing.js';
 
 describe('parseAndFormatApiError', () => {
   const _enterpriseMessage =

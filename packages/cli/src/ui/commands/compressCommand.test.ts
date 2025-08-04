@@ -4,11 +4,11 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { GeminiClient } from '@google/gemini-cli-core';
-import { vi, describe, it, expect, beforeEach } from 'vitest';
-import { compressCommand } from './compressCommand.js';
+import { GeminiClient } from '@sii-cli/sii-cli-core';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMockCommandContext } from '../../test-utils/mockCommandContext.js';
 import { MessageType } from '../types.js';
+import { compressCommand } from './compressCommand.js';
 
 describe('compressCommand', () => {
   let context: ReturnType<typeof createMockCommandContext>;

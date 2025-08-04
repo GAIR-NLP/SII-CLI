@@ -4,19 +4,19 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { PromptArgument } from '@modelcontextprotocol/sdk/types.js';
 import {
-  Config,
-  getErrorMessage,
-  getMCPServerPrompts,
-} from '@google/gemini-cli-core';
+    Config,
+    getErrorMessage,
+    getMCPServerPrompts,
+} from '@sii-cli/sii-cli-core';
 import {
-  CommandContext,
-  CommandKind,
-  SlashCommand,
-  SlashCommandActionReturn,
+    CommandContext,
+    CommandKind,
+    SlashCommand,
+    SlashCommandActionReturn,
 } from '../ui/commands/types.js';
 import { ICommandLoader } from './types.js';
-import { PromptArgument } from '@modelcontextprotocol/sdk/types.js';
 
 /**
  * Discovers and loads executable slash commands from prompts exposed by

@@ -4,92 +4,89 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import {
-  Box,
-  DOMElement,
-  measureElement,
-  Static,
-  Text,
-  useStdin,
-  useStdout,
-  useInput,
-  type Key as InkKeyType,
+    ApprovalMode,
+    AuthType,
+    EditorType,
+    FlashFallbackEvent,
+    getAllGeminiMdFilenames,
+    getErrorMessage,
+    ideContext,
+    isEditorAvailable,
+    isGenericQuotaExceededError,
+    isProQuotaExceededError,
+    logFlashFallback,
+    UserTierId,
+    type Config,
+    type OpenFiles,
+} from '@sii-cli/sii-cli-core';
+import ansiEscapes from 'ansi-escapes';
+import * as fs from 'fs';
+import {
+    Box,
+    DOMElement,
+    measureElement,
+    Static,
+    Text,
+    useInput,
+    useStdin,
+    useStdout,
+    type Key as InkKeyType,
 } from 'ink';
-import { StreamingState, type HistoryItem, MessageType } from './types.js';
-import { useTerminalSize } from './hooks/useTerminalSize.js';
-import { useGeminiStream } from './hooks/useGeminiStream.js';
-import { useLoadingIndicator } from './hooks/useLoadingIndicator.js';
-import { useThemeCommand } from './hooks/useThemeCommand.js';
-import { useAuthCommand } from './hooks/useAuthCommand.js';
-import { useEditorSettings } from './hooks/useEditorSettings.js';
-import { useSlashCommandProcessor } from './hooks/slashCommandProcessor.js';
-import { useAutoAcceptIndicator } from './hooks/useAutoAcceptIndicator.js';
-import { useConsoleMessages } from './hooks/useConsoleMessages.js';
-import { Header } from './components/Header.js';
-import { LoadingIndicator } from './components/LoadingIndicator.js';
-import { AutoAcceptIndicator } from './components/AutoAcceptIndicator.js';
-import { ShellModeIndicator } from './components/ShellModeIndicator.js';
-import { InputPrompt } from './components/InputPrompt.js';
-import { Footer } from './components/Footer.js';
-import { ThemeDialog } from './components/ThemeDialog.js';
-import { AuthDialog } from './components/AuthDialog.js';
-import { AuthInProgress } from './components/AuthInProgress.js';
-import { EditorSettingsDialog } from './components/EditorSettingsDialog.js';
-import { ShellConfirmationDialog } from './components/ShellConfirmationDialog.js';
-import { Colors } from './colors.js';
-import { Help } from './components/Help.js';
+import process from 'node:process';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { validateAuthMethod } from '../config/auth.js';
 import { loadHierarchicalGeminiMemory } from '../config/config.js';
 import { LoadedSettings } from '../config/settings.js';
-import { Tips } from './components/Tips.js';
-import { ConsolePatcher } from './utils/ConsolePatcher.js';
 import { registerCleanup } from '../utils/cleanup.js';
-import { DetailedMessagesDisplay } from './components/DetailedMessagesDisplay.js';
-import { HistoryItemDisplay } from './components/HistoryItemDisplay.js';
+import { AppEvent, appEvents } from '../utils/events.js';
+import { Colors } from './colors.js';
+import { AuthDialog } from './components/AuthDialog.js';
+import { AuthInProgress } from './components/AuthInProgress.js';
+import { AutoAcceptIndicator } from './components/AutoAcceptIndicator.js';
 import { ContextSummaryDisplay } from './components/ContextSummaryDisplay.js';
+import { DetailedMessagesDisplay } from './components/DetailedMessagesDisplay.js';
+import { EditorSettingsDialog } from './components/EditorSettingsDialog.js';
+import { Footer } from './components/Footer.js';
+import { Header } from './components/Header.js';
+import { Help } from './components/Help.js';
+import { HistoryItemDisplay } from './components/HistoryItemDisplay.js';
 import { IDEContextDetailDisplay } from './components/IDEContextDetailDisplay.js';
-import { useHistory } from './hooks/useHistoryManager.js';
-import process from 'node:process';
-import {
-  getErrorMessage,
-  type Config,
-  getAllGeminiMdFilenames,
-  ApprovalMode,
-  isEditorAvailable,
-  EditorType,
-  FlashFallbackEvent,
-  logFlashFallback,
-  AuthType,
-  type IdeContext,
-  ideContext,
-} from '@google/gemini-cli-core';
-import { validateAuthMethod } from '../config/auth.js';
-import { useLogger } from './hooks/useLogger.js';
-import { StreamingContext } from './contexts/StreamingContext.js';
-import {
-  SessionStatsProvider,
-  useSessionStats,
-} from './contexts/SessionContext.js';
-import { useGitBranchName } from './hooks/useGitBranchName.js';
-import { useFocus } from './hooks/useFocus.js';
-import { useBracketedPaste } from './hooks/useBracketedPaste.js';
+import { InputPrompt } from './components/InputPrompt.js';
+import { LoadingIndicator } from './components/LoadingIndicator.js';
 import { useTextBuffer } from './components/shared/text-buffer.js';
-import { useVimMode, VimModeProvider } from './contexts/VimModeContext.js';
-import { useVim } from './hooks/vim.js';
-import * as fs from 'fs';
-import { UpdateNotification } from './components/UpdateNotification.js';
-import {
-  isProQuotaExceededError,
-  isGenericQuotaExceededError,
-  UserTierId,
-} from '@google/gemini-cli-core';
-import { UpdateObject } from './utils/updateCheck.js';
-import ansiEscapes from 'ansi-escapes';
-import { OverflowProvider } from './contexts/OverflowContext.js';
+import { ShellConfirmationDialog } from './components/ShellConfirmationDialog.js';
+import { ShellModeIndicator } from './components/ShellModeIndicator.js';
 import { ShowMoreLines } from './components/ShowMoreLines.js';
+import { ThemeDialog } from './components/ThemeDialog.js';
+import { Tips } from './components/Tips.js';
+import { UpdateNotification } from './components/UpdateNotification.js';
+import { OverflowProvider } from './contexts/OverflowContext.js';
+import {
+    SessionStatsProvider,
+    useSessionStats,
+} from './contexts/SessionContext.js';
+import { StreamingContext } from './contexts/StreamingContext.js';
+import { useVimMode, VimModeProvider } from './contexts/VimModeContext.js';
+import { useSlashCommandProcessor } from './hooks/slashCommandProcessor.js';
+import { useAuthCommand } from './hooks/useAuthCommand.js';
+import { useAutoAcceptIndicator } from './hooks/useAutoAcceptIndicator.js';
+import { useBracketedPaste } from './hooks/useBracketedPaste.js';
+import { useConsoleMessages } from './hooks/useConsoleMessages.js';
+import { useEditorSettings } from './hooks/useEditorSettings.js';
+import { useFocus } from './hooks/useFocus.js';
+import { useGeminiStream } from './hooks/useGeminiStream.js';
+import { useGitBranchName } from './hooks/useGitBranchName.js';
+import { useHistory } from './hooks/useHistoryManager.js';
+import { useLoadingIndicator } from './hooks/useLoadingIndicator.js';
+import { useLogger } from './hooks/useLogger.js';
+import { useTerminalSize } from './hooks/useTerminalSize.js';
+import { useThemeCommand } from './hooks/useThemeCommand.js';
+import { useVim } from './hooks/vim.js';
 import { PrivacyNotice } from './privacy/PrivacyNotice.js';
-import { setUpdateHandler } from '../utils/handleAutoUpdate.js';
-import { appEvents, AppEvent } from '../utils/events.js';
+import { MessageType, StreamingState, type HistoryItem } from './types.js';
+import { ConsolePatcher } from './utils/ConsolePatcher.js';
+import { checkForUpdates } from './utils/updateCheck.js';
 
 const CTRL_EXIT_PROMPT_DURATION_MS = 1000;
 
@@ -111,16 +108,15 @@ export const AppWrapper = (props: AppProps) => (
 const App = ({ config, settings, startupWarnings = [], version }: AppProps) => {
   const isFocused = useFocus();
   useBracketedPaste();
-  const [updateInfo, setUpdateInfo] = useState<UpdateObject | null>(null);
+  const [updateMessage, setUpdateMessage] = useState<string | null>(null);
   const { stdout } = useStdout();
   const nightly = version.includes('nightly');
-  const { history, addItem, clearItems, loadHistory } = useHistory();
 
   useEffect(() => {
-    const cleanup = setUpdateHandler(addItem, setUpdateInfo);
-    return cleanup;
-  }, [addItem]);
+    checkForUpdates().then(setUpdateMessage);
+  }, []);
 
+  const { history, addItem, clearItems, loadHistory } = useHistory();
   const {
     consoleMessages,
     handleNewMessage,
@@ -171,15 +167,13 @@ const App = ({ config, settings, startupWarnings = [], version }: AppProps) => {
   const [modelSwitchedFromQuotaError, setModelSwitchedFromQuotaError] =
     useState<boolean>(false);
   const [userTier, setUserTier] = useState<UserTierId | undefined>(undefined);
-  const [ideContextState, setIdeContextState] = useState<
-    IdeContext | undefined
-  >();
+  const [openFiles, setOpenFiles] = useState<OpenFiles | undefined>();
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
 
   useEffect(() => {
-    const unsubscribe = ideContext.subscribeToIdeContext(setIdeContextState);
+    const unsubscribe = ideContext.subscribeToOpenFiles(setOpenFiles);
     // Set the initial value
-    setIdeContextState(ideContext.getIdeContext());
+    setOpenFiles(ideContext.getOpenFilesContext());
     return unsubscribe;
   }, []);
 
@@ -234,19 +228,14 @@ const App = ({ config, settings, startupWarnings = [], version }: AppProps) => {
   } = useAuthCommand(settings, setAuthError, config);
 
   useEffect(() => {
-    if (settings.merged.selectedAuthType && !settings.merged.useExternalAuth) {
+    if (settings.merged.selectedAuthType) {
       const error = validateAuthMethod(settings.merged.selectedAuthType);
       if (error) {
         setAuthError(error);
         openAuthDialog();
       }
     }
-  }, [
-    settings.merged.selectedAuthType,
-    settings.merged.useExternalAuth,
-    openAuthDialog,
-    setAuthError,
-  ]);
+  }, [settings.merged.selectedAuthType, openAuthDialog, setAuthError]);
 
   // Sync user tier from config when authentication changes
   useEffect(() => {
@@ -271,7 +260,7 @@ const App = ({ config, settings, startupWarnings = [], version }: AppProps) => {
     addItem(
       {
         type: MessageType.INFO,
-        text: 'Refreshing hierarchical memory (GEMINI.md or other context files)...',
+        text: 'Refreshing hierarchical memory (SII.md or other context files)...',
       },
       Date.now(),
     );
@@ -282,7 +271,6 @@ const App = ({ config, settings, startupWarnings = [], version }: AppProps) => {
         config.getFileService(),
         settings.merged,
         config.getExtensionContextFilePaths(),
-        settings.merged.memoryImportFormat || 'tree', // Use setting or default to 'tree'
         config.getFileFilteringOptions(),
       );
 
@@ -406,7 +394,6 @@ const App = ({ config, settings, startupWarnings = [], version }: AppProps) => {
 
       // Switch model for future use but return false to stop current retry
       config.setModel(fallbackModel);
-      config.setFallbackMode(true);
       logFlashFallback(
         config,
         new FlashFallbackEvent(config.getContentGeneratorConfig().authType!),
@@ -579,12 +566,7 @@ const App = ({ config, settings, startupWarnings = [], version }: AppProps) => {
       if (Object.keys(mcpServers || {}).length > 0) {
         handleSlashCommand(newValue ? '/mcp desc' : '/mcp nodesc');
       }
-    } else if (
-      key.ctrl &&
-      input === 'e' &&
-      config.getIdeMode() &&
-      ideContextState
-    ) {
+    } else if (key.ctrl && input === 'e' && ideContext) {
       setShowIDEContextDetail((prev) => !prev);
     } else if (key.ctrl && (input === 'c' || input === 'C')) {
       handleExit(ctrlCPressedOnce, setCtrlCPressedOnce, ctrlCTimerRef);
@@ -770,6 +752,9 @@ const App = ({ config, settings, startupWarnings = [], version }: AppProps) => {
   return (
     <StreamingContext.Provider value={streamingState}>
       <Box flexDirection="column" width="90%">
+        {/* Move UpdateNotification outside Static so it can re-render when updateMessage changes */}
+        {updateMessage && <UpdateNotification message={updateMessage} />}
+
         {/*
          * The Static component is an Ink intrinsic in which there can only be 1 per application.
          * Because of this restriction we're hacking it slightly by having a 'header' item here to
@@ -832,8 +817,6 @@ const App = ({ config, settings, startupWarnings = [], version }: AppProps) => {
         {showHelp && <Help commands={slashCommands} />}
 
         <Box flexDirection="column" ref={mainControlsRef}>
-          {/* Move UpdateNotification to render update notification above input area */}
-          {updateInfo && <UpdateNotification message={updateInfo.message} />}
           {startupWarnings.length > 0 && (
             <Box
               borderStyle="round"
@@ -958,7 +941,7 @@ const App = ({ config, settings, startupWarnings = [], version }: AppProps) => {
                     </Text>
                   ) : (
                     <ContextSummaryDisplay
-                      ideContext={ideContextState}
+                      openFiles={openFiles}
                       geminiMdFileCount={geminiMdFileCount}
                       contextFileNames={contextFileNames}
                       mcpServers={config.getMcpServers()}
@@ -978,12 +961,7 @@ const App = ({ config, settings, startupWarnings = [], version }: AppProps) => {
                 </Box>
               </Box>
               {showIDEContextDetail && (
-                <IDEContextDetailDisplay
-                  ideContext={ideContextState}
-                  detectedIdeDisplay={config
-                    .getIdeClient()
-                    .getDetectedIdeDisplayName()}
-                />
+                <IDEContextDetailDisplay openFiles={openFiles} />
               )}
               {showErrorDetails && (
                 <OverflowProvider>

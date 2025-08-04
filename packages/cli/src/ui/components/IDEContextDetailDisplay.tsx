@@ -4,24 +4,26 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { type File, type IdeContext } from '@google/gemini-cli-core';
+import { type OpenFiles } from '@sii-cli/sii-cli-core';
 import { Box, Text } from 'ink';
 import path from 'node:path';
 import { Colors } from '../colors.js';
 
 interface IDEContextDetailDisplayProps {
-  ideContext: IdeContext | undefined;
-  detectedIdeDisplay: string | undefined;
+  openFiles: OpenFiles | undefined;
 }
 
 export function IDEContextDetailDisplay({
-  ideContext,
-  detectedIdeDisplay,
+  openFiles,
 }: IDEContextDetailDisplayProps) {
-  const openFiles = ideContext?.workspaceState?.openFiles;
-  if (!openFiles || openFiles.length === 0) {
+  if (
+    !openFiles ||
+    !openFiles.recentOpenFiles ||
+    openFiles.recentOpenFiles.length === 0
+  ) {
     return null;
   }
+  const recentFiles = openFiles.recentOpenFiles || [];
 
   return (
     <Box
@@ -32,16 +34,15 @@ export function IDEContextDetailDisplay({
       paddingX={1}
     >
       <Text color={Colors.AccentCyan} bold>
-        {detectedIdeDisplay ? detectedIdeDisplay : 'IDE'} Context (ctrl+e to
-        toggle)
+        IDE Context (ctrl+e to toggle)
       </Text>
-      {openFiles.length > 0 && (
+      {recentFiles.length > 0 && (
         <Box flexDirection="column" marginTop={1}>
-          <Text bold>Open files:</Text>
-          {openFiles.map((file: File) => (
-            <Text key={file.path}>
-              - {path.basename(file.path)}
-              {file.isActive ? ' (active)' : ''}
+          <Text bold>Recent files:</Text>
+          {recentFiles.map((file) => (
+            <Text key={file.filePath}>
+              - {path.basename(file.filePath)}
+              {file.filePath === openFiles.activeFile ? ' (active)' : ''}
             </Text>
           ))}
         </Box>

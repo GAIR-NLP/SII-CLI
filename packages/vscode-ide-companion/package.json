@@ -1,13 +1,13 @@
 {
-  "name": "gemini-cli-vscode-ide-companion",
-  "displayName": "Gemini CLI Companion",
-  "description": "Enable Gemini CLI with direct access to your VS Code workspace.",
-  "version": "0.0.1",
-  "publisher": "google",
+  "name": "sii-cli-vscode-ide-companion",
+  "displayName": "Sii Cli Companion",
+  "description": "Enable Sii Cli with direct access to your VS Code workspace.",
+  "version": "0.0.4",
+  "publisher": "GAIR-NLP",
   "icon": "assets/icon.png",
   "repository": {
     "type": "git",
-    "url": "https://github.com/google-gemini/gemini-cli.git",
+    "url": "https://github.com/GAIR-NLP/sii-cli.git",
     "directory": "packages/vscode-ide-companion"
   },
   "engines": {
@@ -19,10 +19,10 @@
     "AI"
   ],
   "keywords": [
-    "gemini-cli",
-    "gemini cli",
-    "gemini",
-    "gemini code",
+    "sii-cli",
+    "sii code",
+    "sii",
+    "sii code",
     "cli",
     "ide integration",
     "ide companion"
@@ -33,26 +33,20 @@
   "contributes": {
     "commands": [
       {
-        "command": "gemini-cli.runGeminiCLI",
-        "title": "Gemini CLI: Run"
-      },
-      {
-        "command": "gemini-cli.showNotices",
-        "title": "Gemini CLI: View Third-Party Notices"
+        "command": "sii-cli.runSiiCli",
+        "title": "Sii Cli: Run"
       }
     ]
   },
-  "main": "./dist/extension.cjs",
-  "type": "module",
+  "main": "./dist/extension.js",
   "scripts": {
-    "vscode:prepublish": "npm run generate:notices && npm run check-types && npm run lint && node esbuild.js --production",
+    "vscode:prepublish": "npm run check-types && npm run lint && node esbuild.js --production",
     "build": "npm run compile",
     "compile": "npm run check-types && npm run lint && node esbuild.js",
     "watch": "npm-run-all -p watch:*",
     "watch:esbuild": "node esbuild.js --watch",
     "watch:tsc": "tsc --noEmit --watch --project tsconfig.json",
     "package": "vsce package --no-dependencies",
-    "generate:notices": "node ./scripts/generate-notices.js",
     "check-types": "tsc --noEmit",
     "lint": "eslint src",
     "test": "vitest run",

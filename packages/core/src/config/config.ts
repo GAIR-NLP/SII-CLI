@@ -47,11 +47,9 @@ import { ClearcutLogger } from '../telemetry/clearcut-logger/clearcut-logger.js'
 import { shouldAttemptBrowserLaunch } from '../utils/browser.js';
 import { MCPOAuthConfig } from '../mcp/oauth-provider.js';
 import { IdeClient } from '../ide/ide-client.js';
-import type { Content } from '@google/genai';
 
 // Re-export OAuth config type
 export type { MCPOAuthConfig };
-import { WorkspaceContext } from '../utils/workspaceContext.js';
 
 export enum ApprovalMode {
   DEFAULT = 'default',
@@ -83,7 +81,6 @@ export interface GeminiCLIExtension {
   name: string;
   version: string;
   isActive: boolean;
-  path: string;
 }
 export interface FileFilteringOptions {
   respectGitIgnore: boolean;
@@ -174,20 +171,31 @@ export interface ConfigParameters {
   proxy?: string;
   cwd: string;
   fileDiscoveryService?: FileDiscoveryService;
-  includeDirectories?: string[];
   bugCommand?: BugCommandSettings;
   model: string;
   extensionContextFilePaths?: string[];
   maxSessionTurns?: number;
+  sessionTokenLimit?: number;
+  maxFolderItems?: number;
   experimentalAcp?: boolean;
   listExtensions?: boolean;
   extensions?: GeminiCLIExtension[];
   blockedMcpServers?: Array<{ name: string; extensionName: string }>;
   noBrowser?: boolean;
   summarizeToolOutput?: Record<string, SummarizeToolOutputSettings>;
-  ideModeFeature?: boolean;
   ideMode?: boolean;
-  ideClient: IdeClient;
+  ideClient?: IdeClient;
+  enableOpenAILogging?: boolean;
+  sampling_params?: Record<string, unknown>;
+  systemPromptMappings?: Array<{
+    baseUrls: string[];
+    modelNames: string[];
+    template: string;
+  }>;
+  contentGenerator?: {
+    timeout?: number;
+    maxRetries?: number;
+  };
 }
 
 export class Config {
@@ -198,7 +206,6 @@ export class Config {
   private readonly embeddingModel: string;
   private readonly sandbox: SandboxConfig | undefined;
   private readonly targetDir: string;
-  private workspaceContext: WorkspaceContext;
   private readonly debugMode: boolean;
   private readonly question: string | undefined;
   private readonly fullContext: boolean;
@@ -230,11 +237,17 @@ export class Config {
   private readonly model: string;
   private readonly extensionContextFilePaths: string[];
   private readonly noBrowser: boolean;
-  private readonly ideModeFeature: boolean;
-  private ideMode: boolean;
-  private ideClient: IdeClient;
-  private inFallbackMode = false;
+  private readonly ideMode: boolean;
+  private readonly ideClient: IdeClient | undefined;
+  private readonly systemPromptMappings?: Array<{
+    baseUrls?: string[];
+    modelNames?: string[];
+    template?: string;
+  }>;
+  private modelSwitchedDuringSession: boolean = false;
   private readonly maxSessionTurns: number;
+  private readonly sessionTokenLimit: number;
+  private readonly maxFolderItems: number;
   private readonly listExtensions: boolean;
   private readonly _extensions: GeminiCLIExtension[];
   private readonly _blockedMcpServers: Array<{
@@ -247,17 +260,18 @@ export class Config {
     | Record<string, SummarizeToolOutputSettings>
     | undefined;
   private readonly experimentalAcp: boolean = false;
-
+  private readonly enableOpenAILogging: boolean;
+  private readonly sampling_params?: Record<string, unknown>;
+  private readonly contentGenerator?: {
+    timeout?: number;
+    maxRetries?: number;
+  };
   constructor(params: ConfigParameters) {
     this.sessionId = params.sessionId;
     this.embeddingModel =
       params.embeddingModel ?? DEFAULT_GEMINI_EMBEDDING_MODEL;
     this.sandbox = params.sandbox;
     this.targetDir = path.resolve(params.targetDir);
-    this.workspaceContext = new WorkspaceContext(
-      this.targetDir,
-      params.includeDirectories ?? [],
-    );
     this.debugMode = params.debugMode;
     this.question = params.question;
     this.fullContext = params.fullContext ?? false;
@@ -295,15 +309,20 @@ export class Config {
     this.model = params.model;
     this.extensionContextFilePaths = params.extensionContextFilePaths ?? [];
     this.maxSessionTurns = params.maxSessionTurns ?? -1;
+    this.sessionTokenLimit = params.sessionTokenLimit ?? 32000;
+    this.maxFolderItems = params.maxFolderItems ?? 20;
     this.experimentalAcp = params.experimentalAcp ?? false;
     this.listExtensions = params.listExtensions ?? false;
     this._extensions = params.extensions ?? [];
     this._blockedMcpServers = params.blockedMcpServers ?? [];
     this.noBrowser = params.noBrowser ?? false;
     this.summarizeToolOutput = params.summarizeToolOutput;
-    this.ideModeFeature = params.ideModeFeature ?? false;
-    this.ideMode = params.ideMode ?? true;
+    this.ideMode = params.ideMode ?? false;
     this.ideClient = params.ideClient;
+    this.systemPromptMappings = params.systemPromptMappings;
+    this.enableOpenAILogging = params.enableOpenAILogging ?? false;
+    this.sampling_params = params.sampling_params;
+    this.contentGenerator = params.contentGenerator;
 
     if (params.contextFileName) {
       setGeminiMdFilename(params.contextFileName);
@@ -333,33 +352,16 @@ export class Config {
   }
 
   async refreshAuth(authMethod: AuthType) {
-    // Save the current conversation history before creating a new client
-    let existingHistory: Content[] = [];
-    if (this.geminiClient && this.geminiClient.isInitialized()) {
-      existingHistory = this.geminiClient.getHistory();
-    }
-
-    // Create new content generator config
-    const newContentGeneratorConfig = createContentGeneratorConfig(
+    this.contentGeneratorConfig = createContentGeneratorConfig(
       this,
       authMethod,
     );
 
-    // Create and initialize new client in local variable first
-    const newGeminiClient = new GeminiClient(this);
-    await newGeminiClient.initialize(newContentGeneratorConfig);
-
-    // Only assign to instance properties after successful initialization
-    this.contentGeneratorConfig = newContentGeneratorConfig;
-    this.geminiClient = newGeminiClient;
-
-    // Restore the conversation history to the new client
-    if (existingHistory.length > 0) {
-      this.geminiClient.setHistory(existingHistory);
-    }
+    this.geminiClient = new GeminiClient(this);
+    await this.geminiClient.initialize(this.contentGeneratorConfig);
 
     // Reset the session flag since we're explicitly changing auth and using default model
-    this.inFallbackMode = false;
+    this.modelSwitchedDuringSession = false;
   }
 
   getSessionId(): string {
@@ -377,15 +379,19 @@ export class Config {
   setModel(newModel: string): void {
     if (this.contentGeneratorConfig) {
       this.contentGeneratorConfig.model = newModel;
+      this.modelSwitchedDuringSession = true;
     }
   }
 
-  isInFallbackMode(): boolean {
-    return this.inFallbackMode;
+  isModelSwitchedDuringSession(): boolean {
+    return this.modelSwitchedDuringSession;
   }
 
-  setFallbackMode(active: boolean): void {
-    this.inFallbackMode = active;
+  resetModelToDefault(): void {
+    if (this.contentGeneratorConfig) {
+      this.contentGeneratorConfig.model = this.model; // Reset to the original default model
+      this.modelSwitchedDuringSession = false;
+    }
   }
 
   setFlashFallbackHandler(handler: FlashFallbackHandler): void {
@@ -394,6 +400,14 @@ export class Config {
 
   getMaxSessionTurns(): number {
     return this.maxSessionTurns;
+  }
+
+  getSessionTokenLimit(): number {
+    return this.sessionTokenLimit;
+  }
+
+  getMaxFolderItems(): number {
+    return this.maxFolderItems;
   }
 
   setQuotaErrorOccurred(value: boolean): void {
@@ -412,27 +426,12 @@ export class Config {
     return this.sandbox;
   }
 
-  isRestrictiveSandbox(): boolean {
-    const sandboxConfig = this.getSandbox();
-    const seatbeltProfile = process.env.SEATBELT_PROFILE;
-    return (
-      !!sandboxConfig &&
-      sandboxConfig.command === 'sandbox-exec' &&
-      !!seatbeltProfile &&
-      seatbeltProfile.startsWith('restrictive-')
-    );
-  }
-
   getTargetDir(): string {
     return this.targetDir;
   }
 
   getProjectRoot(): string {
     return this.targetDir;
-  }
-
-  getWorkspaceContext(): WorkspaceContext {
-    return this.workspaceContext;
   }
 
   getToolRegistry(): Promise<ToolRegistry> {
@@ -621,28 +620,38 @@ export class Config {
     return this.summarizeToolOutput;
   }
 
-  getIdeModeFeature(): boolean {
-    return this.ideModeFeature;
-  }
-
-  getIdeClient(): IdeClient {
-    return this.ideClient;
-  }
-
   getIdeMode(): boolean {
     return this.ideMode;
   }
 
-  setIdeMode(value: boolean): void {
-    this.ideMode = value;
+  getIdeClient(): IdeClient | undefined {
+    return this.ideClient;
   }
 
-  setIdeClientDisconnected(): void {
-    this.ideClient.setDisconnected();
+  getEnableOpenAILogging(): boolean {
+    return this.enableOpenAILogging;
   }
 
-  setIdeClientConnected(): void {
-    this.ideClient.reconnect(this.ideMode && this.ideModeFeature);
+  getSamplingParams(): Record<string, unknown> | undefined {
+    return this.sampling_params;
+  }
+
+  getContentGeneratorTimeout(): number | undefined {
+    return this.contentGenerator?.timeout;
+  }
+
+  getContentGeneratorMaxRetries(): number | undefined {
+    return this.contentGenerator?.maxRetries;
+  }
+
+  getSystemPromptMappings():
+    | Array<{
+        baseUrls?: string[];
+        modelNames?: string[];
+        template?: string;
+      }>
+    | undefined {
+    return this.systemPromptMappings;
   }
 
   async getGitService(): Promise<GitService> {

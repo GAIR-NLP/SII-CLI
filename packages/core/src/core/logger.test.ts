@@ -4,24 +4,24 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import {
-  describe,
-  it,
-  expect,
-  vi,
-  beforeEach,
-  afterEach,
-  afterAll,
-} from 'vitest';
-import { Logger, MessageSenderType, LogEntry } from './logger.js';
+import { Content } from '@google/genai';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { Content } from '@google/genai';
+import {
+    afterAll,
+    afterEach,
+    beforeEach,
+    describe,
+    expect,
+    it,
+    vi,
+} from 'vitest';
+import { LogEntry, Logger, MessageSenderType } from './logger.js';
 
 import crypto from 'node:crypto';
 import os from 'node:os';
 
-const GEMINI_DIR_NAME = '.gemini';
+const GEMINI_DIR_NAME = '.sii';
 const TMP_DIR_NAME = 'tmp';
 const LOG_FILE_NAME = 'logs.json';
 const CHECKPOINT_FILE_NAME = 'checkpoint.json';
@@ -393,16 +393,12 @@ describe('Logger', () => {
       { role: 'model', parts: [{ text: 'Hi there' }] },
     ];
 
-    it.each([
-      { tag: 'test-tag', sanitizedTag: 'test-tag' },
-      { tag: 'invalid/?*!', sanitizedTag: 'invalid' },
-      { tag: '/?*!', sanitizedTag: 'default' },
-      { tag: '../../secret', sanitizedTag: 'secret' },
-    ])('should save a checkpoint', async ({ tag, sanitizedTag }) => {
+    it('should save a checkpoint to a tagged file when a tag is provided', async () => {
+      const tag = 'my-test-tag';
       await logger.saveCheckpoint(conversation, tag);
       const taggedFilePath = path.join(
         TEST_GEMINI_DIR,
-        `checkpoint-${sanitizedTag}.json`,
+        `${CHECKPOINT_FILE_NAME.replace('.json', '')}-${tag}.json`,
       );
       const fileContent = await fs.readFile(taggedFilePath, 'utf-8');
       expect(JSON.parse(fileContent)).toEqual(conversation);
@@ -437,19 +433,15 @@ describe('Logger', () => {
       );
     });
 
-    it.each([
-      { tag: 'load-tag', sanitizedTag: 'load-tag' },
-      { tag: 'inv/load?*!', sanitizedTag: 'invload' },
-      { tag: '/?*!', sanitizedTag: 'default' },
-      { tag: '../../secret', sanitizedTag: 'secret' },
-    ])('should load from a checkpoint', async ({ tag, sanitizedTag }) => {
+    it('should load from a tagged checkpoint file when a tag is provided', async () => {
+      const tag = 'my-load-tag';
       const taggedConversation = [
         ...conversation,
-        { role: 'user', parts: [{ text: 'hello' }] },
+        { role: 'user', parts: [{ text: 'Another message' }] },
       ];
       const taggedFilePath = path.join(
         TEST_GEMINI_DIR,
-        `checkpoint-${sanitizedTag}.json`,
+        `${CHECKPOINT_FILE_NAME.replace('.json', '')}-${tag}.json`,
       );
       await fs.writeFile(
         taggedFilePath,
@@ -472,16 +464,11 @@ describe('Logger', () => {
     });
 
     it('should return an empty array if the file contains invalid JSON', async () => {
-      const tag = 'invalid-json-tag';
-      const taggedFilePath = path.join(
-        TEST_GEMINI_DIR,
-        `checkpoint-${tag}.json`,
-      );
-      await fs.writeFile(taggedFilePath, 'invalid json');
+      await fs.writeFile(TEST_CHECKPOINT_FILE_PATH, 'invalid json');
       const consoleErrorSpy = vi
         .spyOn(console, 'error')
         .mockImplementation(() => {});
-      const loadedCheckpoint = await logger.loadCheckpoint(tag);
+      const loadedCheckpoint = await logger.loadCheckpoint('missing');
       expect(loadedCheckpoint).toEqual([]);
       expect(consoleErrorSpy).toHaveBeenCalledWith(
         expect.stringContaining('Failed to read or parse checkpoint file'),
@@ -499,68 +486,6 @@ describe('Logger', () => {
       expect(loadedCheckpoint).toEqual([]);
       expect(consoleErrorSpy).toHaveBeenCalledWith(
         'Logger not initialized or checkpoint file path not set. Cannot load checkpoint.',
-      );
-    });
-  });
-
-  describe('deleteCheckpoint', () => {
-    const conversation: Content[] = [
-      { role: 'user', parts: [{ text: 'Content to be deleted' }] },
-    ];
-    const tag = 'delete-me';
-    let taggedFilePath: string;
-
-    beforeEach(async () => {
-      taggedFilePath = path.join(
-        TEST_GEMINI_DIR,
-        `${CHECKPOINT_FILE_NAME.replace('.json', '')}-${tag}.json`,
-      );
-      // Create a file to be deleted
-      await fs.writeFile(taggedFilePath, JSON.stringify(conversation));
-    });
-
-    it('should delete the specified checkpoint file and return true', async () => {
-      const result = await logger.deleteCheckpoint(tag);
-      expect(result).toBe(true);
-
-      // Verify the file is actually gone
-      await expect(fs.access(taggedFilePath)).rejects.toThrow(/ENOENT/);
-    });
-
-    it('should return false if the checkpoint file does not exist', async () => {
-      const result = await logger.deleteCheckpoint('non-existent-tag');
-      expect(result).toBe(false);
-    });
-
-    it('should re-throw an error if file deletion fails for reasons other than not existing', async () => {
-      // Simulate a different error (e.g., permission denied)
-      vi.spyOn(fs, 'unlink').mockRejectedValueOnce(
-        new Error('EACCES: permission denied'),
-      );
-      const consoleErrorSpy = vi
-        .spyOn(console, 'error')
-        .mockImplementation(() => {});
-
-      await expect(logger.deleteCheckpoint(tag)).rejects.toThrow(
-        'EACCES: permission denied',
-      );
-      expect(consoleErrorSpy).toHaveBeenCalledWith(
-        `Failed to delete checkpoint file ${taggedFilePath}:`,
-        expect.any(Error),
-      );
-    });
-
-    it('should return false if logger is not initialized', async () => {
-      const uninitializedLogger = new Logger(testSessionId);
-      uninitializedLogger.close();
-      const consoleErrorSpy = vi
-        .spyOn(console, 'error')
-        .mockImplementation(() => {});
-
-      const result = await uninitializedLogger.deleteCheckpoint(tag);
-      expect(result).toBe(false);
-      expect(consoleErrorSpy).toHaveBeenCalledWith(
-        'Logger not initialized or checkpoint file path not set. Cannot delete checkpoint.',
       );
     });
   });

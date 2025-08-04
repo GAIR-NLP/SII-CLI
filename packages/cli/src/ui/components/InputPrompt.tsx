@@ -4,27 +4,26 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useCallback, useEffect, useState } from 'react';
-import { Box, Text } from 'ink';
-import { Colors } from '../colors.js';
-import { SuggestionsDisplay } from './SuggestionsDisplay.js';
-import { useInputHistory } from '../hooks/useInputHistory.js';
-import { TextBuffer, logicalPosToOffset } from './shared/text-buffer.js';
-import { cpSlice, cpLen } from '../utils/textUtils.js';
+import { Config } from '@sii-cli/sii-cli-core';
 import chalk from 'chalk';
-import stringWidth from 'string-width';
-import { useShellHistory } from '../hooks/useShellHistory.js';
-import { useReverseSearchCompletion } from '../hooks/useReverseSearchCompletion.js';
-import { useSlashCompletion } from '../hooks/useSlashCompletion.js';
-import { useKeypress, Key } from '../hooks/useKeypress.js';
-import { CommandContext, SlashCommand } from '../commands/types.js';
-import { Config } from '@google/gemini-cli-core';
-import {
-  clipboardHasImage,
-  saveClipboardImage,
-  cleanupOldClipboardImages,
-} from '../utils/clipboardUtils.js';
+import { Box, Text } from 'ink';
 import * as path from 'path';
+import React, { useCallback, useEffect, useState } from 'react';
+import stringWidth from 'string-width';
+import { Colors } from '../colors.js';
+import { CommandContext, SlashCommand } from '../commands/types.js';
+import { useCompletion } from '../hooks/useCompletion.js';
+import { useInputHistory } from '../hooks/useInputHistory.js';
+import { Key, useKeypress } from '../hooks/useKeypress.js';
+import { useShellHistory } from '../hooks/useShellHistory.js';
+import {
+    cleanupOldClipboardImages,
+    clipboardHasImage,
+    saveClipboardImage,
+} from '../utils/clipboardUtils.js';
+import { cpLen, cpSlice } from '../utils/textUtils.js';
+import { TextBuffer } from './shared/text-buffer.js';
+import { SuggestionsDisplay } from './SuggestionsDisplay.js';
 
 export interface InputPromptProps {
   buffer: TextBuffer;
@@ -61,41 +60,16 @@ export const InputPrompt: React.FC<InputPromptProps> = ({
 }) => {
   const [justNavigatedHistory, setJustNavigatedHistory] = useState(false);
 
-  const [dirs, setDirs] = useState<readonly string[]>(
-    config.getWorkspaceContext().getDirectories(),
-  );
-  const dirsChanged = config.getWorkspaceContext().getDirectories();
-  useEffect(() => {
-    if (dirs.length !== dirsChanged.length) {
-      setDirs(dirsChanged);
-    }
-  }, [dirs.length, dirsChanged]);
-  const [reverseSearchActive, setReverseSearchActive] = useState(false);
-  const [textBeforeReverseSearch, setTextBeforeReverseSearch] = useState('');
-  const [cursorPosition, setCursorPosition] = useState<[number, number]>([
-    0, 0,
-  ]);
-  const shellHistory = useShellHistory(config.getProjectRoot());
-  const historyData = shellHistory.history;
-
-  const completion = useSlashCompletion(
+  const completion = useCompletion(
     buffer,
-    dirs,
     config.getTargetDir(),
     slashCommands,
     commandContext,
-    reverseSearchActive,
     config,
   );
 
-  const reverseSearchCompletion = useReverseSearchCompletion(
-    buffer,
-    historyData,
-    reverseSearchActive,
-  );
   const resetCompletionState = completion.resetCompletionState;
-  const resetReverseSearchCompletionState =
-    reverseSearchCompletion.resetCompletionState;
+  const shellHistory = useShellHistory(config.getProjectRoot());
 
   const handleSubmitAndClear = useCallback(
     (submittedValue: string) => {
@@ -107,16 +81,8 @@ export const InputPrompt: React.FC<InputPromptProps> = ({
       buffer.setText('');
       onSubmit(submittedValue);
       resetCompletionState();
-      resetReverseSearchCompletionState();
     },
-    [
-      onSubmit,
-      buffer,
-      resetCompletionState,
-      shellModeActive,
-      shellHistory,
-      resetReverseSearchCompletionState,
-    ],
+    [onSubmit, buffer, resetCompletionState, shellModeActive, shellHistory],
   );
 
   const customSetTextAndResetCompletionSignal = useCallback(
@@ -141,7 +107,6 @@ export const InputPrompt: React.FC<InputPromptProps> = ({
   useEffect(() => {
     if (justNavigatedHistory) {
       resetCompletionState();
-      resetReverseSearchCompletionState();
       setJustNavigatedHistory(false);
     }
   }, [
@@ -149,7 +114,6 @@ export const InputPrompt: React.FC<InputPromptProps> = ({
     buffer.text,
     resetCompletionState,
     setJustNavigatedHistory,
-    resetReverseSearchCompletionState,
   ]);
 
   // Handle clipboard image pasting with Ctrl+V
@@ -222,19 +186,6 @@ export const InputPrompt: React.FC<InputPromptProps> = ({
       }
 
       if (key.name === 'escape') {
-        if (reverseSearchActive) {
-          setReverseSearchActive(false);
-          reverseSearchCompletion.resetCompletionState();
-          buffer.setText(textBeforeReverseSearch);
-          const offset = logicalPosToOffset(
-            buffer.lines,
-            cursorPosition[0],
-            cursorPosition[1],
-          );
-          buffer.moveToOffset(offset);
-          return;
-        }
-
         if (shellModeActive) {
           setShellModeActive(false);
           return;
@@ -246,59 +197,9 @@ export const InputPrompt: React.FC<InputPromptProps> = ({
         }
       }
 
-      if (shellModeActive && key.ctrl && key.name === 'r') {
-        setReverseSearchActive(true);
-        setTextBeforeReverseSearch(buffer.text);
-        setCursorPosition(buffer.cursor);
-        return;
-      }
-
       if (key.ctrl && key.name === 'l') {
         onClearScreen();
         return;
-      }
-
-      if (reverseSearchActive) {
-        const {
-          activeSuggestionIndex,
-          navigateUp,
-          navigateDown,
-          showSuggestions,
-          suggestions,
-        } = reverseSearchCompletion;
-
-        if (showSuggestions) {
-          if (key.name === 'up') {
-            navigateUp();
-            return;
-          }
-          if (key.name === 'down') {
-            navigateDown();
-            return;
-          }
-          if (key.name === 'tab') {
-            reverseSearchCompletion.handleAutocomplete(activeSuggestionIndex);
-            reverseSearchCompletion.resetCompletionState();
-            setReverseSearchActive(false);
-            return;
-          }
-        }
-
-        if (key.name === 'return' && !key.ctrl) {
-          const textToSubmit =
-            showSuggestions && activeSuggestionIndex > -1
-              ? suggestions[activeSuggestionIndex].value
-              : buffer.text;
-          handleSubmitAndClear(textToSubmit);
-          reverseSearchCompletion.resetCompletionState();
-          setReverseSearchActive(false);
-          return;
-        }
-
-        // Prevent up/down from falling through to regular history navigation
-        if (key.name === 'up' || key.name === 'down') {
-          return;
-        }
       }
 
       // If the command is a perfect match, pressing enter should execute it.
@@ -360,6 +261,7 @@ export const InputPrompt: React.FC<InputPromptProps> = ({
           return;
         }
       } else {
+        // Shell History Navigation
         if (key.name === 'up') {
           const prevCommand = shellHistory.getPreviousCommand();
           if (prevCommand !== null) buffer.setText(prevCommand);
@@ -371,6 +273,7 @@ export const InputPrompt: React.FC<InputPromptProps> = ({
           return;
         }
       }
+
       if (key.name === 'return' && !key.ctrl && !key.meta && !key.paste) {
         if (buffer.text.trim()) {
           const [row, col] = buffer.cursor;
@@ -448,13 +351,9 @@ export const InputPrompt: React.FC<InputPromptProps> = ({
       inputHistory,
       handleSubmitAndClear,
       shellHistory,
-      reverseSearchCompletion,
       handleClipboardImage,
       resetCompletionState,
       vimHandleInput,
-      reverseSearchActive,
-      textBeforeReverseSearch,
-      cursorPosition,
     ],
   );
 
@@ -475,15 +374,7 @@ export const InputPrompt: React.FC<InputPromptProps> = ({
         <Text
           color={shellModeActive ? Colors.AccentYellow : Colors.AccentPurple}
         >
-          {shellModeActive ? (
-            reverseSearchActive ? (
-              <Text color={Colors.AccentCyan}>(r:) </Text>
-            ) : (
-              '! '
-            )
-          ) : (
-            '> '
-          )}
+          {shellModeActive ? '! ' : '> '}
         </Text>
         <Box flexGrow={1} flexDirection="column">
           {buffer.text.length === 0 && placeholder ? (
@@ -543,18 +434,6 @@ export const InputPrompt: React.FC<InputPromptProps> = ({
             isLoading={completion.isLoadingSuggestions}
             width={suggestionsWidth}
             scrollOffset={completion.visibleStartIndex}
-            userInput={buffer.text}
-          />
-        </Box>
-      )}
-      {reverseSearchActive && (
-        <Box>
-          <SuggestionsDisplay
-            suggestions={reverseSearchCompletion.suggestions}
-            activeIndex={reverseSearchCompletion.activeSuggestionIndex}
-            isLoading={reverseSearchCompletion.isLoadingSuggestions}
-            width={suggestionsWidth}
-            scrollOffset={reverseSearchCompletion.visibleStartIndex}
             userInput={buffer.text}
           />
         </Box>

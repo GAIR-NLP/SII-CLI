@@ -5,9 +5,9 @@
  */
 
 import {
-  checkCommandPermissions,
-  ShellExecutionService,
-} from '@google/gemini-cli-core';
+    checkCommandPermissions,
+    ShellExecutionService,
+} from '@sii-cli/sii-cli-core';
 
 import { CommandContext } from '../../ui/commands/types.js';
 import { IPromptProcessor } from './types.js';

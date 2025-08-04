@@ -4,10 +4,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
 import { Box, Text } from 'ink';
-import { Colors } from '../colors.js';
+import React from 'react';
 import { GIT_COMMIT_INFO } from '../../generated/git-commit.js';
+import { Colors } from '../colors.js';
 
 interface AboutBoxProps {
   cliVersion: string;
@@ -36,7 +36,7 @@ export const AboutBox: React.FC<AboutBoxProps> = ({
   >
     <Box marginBottom={1}>
       <Text bold color={Colors.AccentPurple}>
-        About Gemini CLI
+        About Sii Cli
       </Text>
     </Box>
     <Box flexDirection="row">

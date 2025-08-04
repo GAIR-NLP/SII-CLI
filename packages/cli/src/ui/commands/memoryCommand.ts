@@ -5,14 +5,14 @@
  */
 
 import {
-  getErrorMessage,
-  loadServerHierarchicalMemory,
-} from '@google/gemini-cli-core';
+    getErrorMessage,
+    loadServerHierarchicalMemory,
+} from '@sii-cli/sii-cli-core';
 import { MessageType } from '../types.js';
 import {
-  CommandKind,
-  SlashCommand,
-  SlashCommandActionReturn,
+    CommandKind,
+    SlashCommand,
+    SlashCommandActionReturn,
 } from './types.js';
 
 export const memoryCommand: SlashCommand = {
@@ -92,7 +92,6 @@ export const memoryCommand: SlashCommand = {
                 config.getDebugMode(),
                 config.getFileService(),
                 config.getExtensionContextFilePaths(),
-                context.services.settings.merged.memoryImportFormat || 'tree', // Use setting or default to 'tree'
                 config.getFileFilteringOptions(),
                 context.services.settings.merged.memoryDiscoveryMaxDirs,
               );

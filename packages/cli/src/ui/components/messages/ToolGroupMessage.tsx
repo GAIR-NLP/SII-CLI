@@ -4,14 +4,14 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useMemo } from 'react';
+import { Config } from '@sii-cli/sii-cli-core';
 import { Box } from 'ink';
-import { IndividualToolCallDisplay, ToolCallStatus } from '../../types.js';
-import { ToolMessage } from './ToolMessage.js';
-import { ToolConfirmationMessage } from './ToolConfirmationMessage.js';
+import React, { useMemo } from 'react';
 import { Colors } from '../../colors.js';
-import { Config } from '@google/gemini-cli-core';
 import { SHELL_COMMAND_NAME } from '../../constants.js';
+import { IndividualToolCallDisplay, ToolCallStatus } from '../../types.js';
+import { ToolConfirmationMessage } from './ToolConfirmationMessage.js';
+import { ToolMessage } from './ToolMessage.js';
 
 interface ToolGroupMessageProps {
   groupId: number;

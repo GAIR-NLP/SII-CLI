@@ -6,20 +6,20 @@
 
 import { act, renderHook } from '@testing-library/react';
 import {
-  vi,
-  describe,
-  it,
-  expect,
-  beforeEach,
-  afterEach,
-  type Mock,
+    afterEach,
+    beforeEach,
+    describe,
+    expect,
+    it,
+    vi,
+    type Mock,
 } from 'vitest';
 
 const mockIsBinary = vi.hoisted(() => vi.fn());
 const mockShellExecutionService = vi.hoisted(() => vi.fn());
-vi.mock('@google/gemini-cli-core', async (importOriginal) => {
+vi.mock('@sii-cli/sii-cli-core', async (importOriginal) => {
   const original =
-    await importOriginal<typeof import('@google/gemini-cli-core')>();
+    await importOriginal<typeof import('@sii-cli/sii-cli-core')>();
   return {
     ...original,
     ShellExecutionService: { execute: mockShellExecutionService },
@@ -32,20 +32,20 @@ vi.mock('crypto');
 vi.mock('../utils/textUtils.js');
 
 import {
-  useShellCommandProcessor,
-  OUTPUT_UPDATE_INTERVAL_MS,
-} from './shellCommandProcessor.js';
-import {
-  type Config,
-  type GeminiClient,
-  type ShellExecutionResult,
-  type ShellOutputEvent,
-} from '@google/gemini-cli-core';
+    type Config,
+    type GeminiClient,
+    type ShellExecutionResult,
+    type ShellOutputEvent,
+} from '@sii-cli/sii-cli-core';
+import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import * as crypto from 'crypto';
 import { ToolCallStatus } from '../types.js';
+import {
+    OUTPUT_UPDATE_INTERVAL_MS,
+    useShellCommandProcessor,
+} from './shellCommandProcessor.js';
 
 describe('useShellCommandProcessor', () => {
   let addItemToHistoryMock: Mock;

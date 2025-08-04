@@ -5,9 +5,9 @@
  */
 
 import {
-  ToolCallConfirmationDetails,
-  ToolResultDisplay,
-} from '@google/gemini-cli-core';
+    ToolCallConfirmationDetails,
+    ToolResultDisplay,
+} from '@sii-cli/sii-cli-core';
 
 // Only defining the state enum needed by the UI
 export enum StreamingState {

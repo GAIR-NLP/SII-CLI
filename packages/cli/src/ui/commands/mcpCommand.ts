@@ -5,23 +5,23 @@
  */
 
 import {
-  SlashCommand,
-  SlashCommandActionReturn,
-  CommandContext,
-  CommandKind,
-  MessageActionReturn,
-} from './types.js';
-import {
-  DiscoveredMCPPrompt,
-  DiscoveredMCPTool,
-  getMCPDiscoveryState,
-  getMCPServerStatus,
-  MCPDiscoveryState,
-  MCPServerStatus,
-  mcpServerRequiresOAuth,
-  getErrorMessage,
-} from '@google/gemini-cli-core';
+    DiscoveredMCPPrompt,
+    DiscoveredMCPTool,
+    getErrorMessage,
+    getMCPDiscoveryState,
+    getMCPServerStatus,
+    MCPDiscoveryState,
+    mcpServerRequiresOAuth,
+    MCPServerStatus,
+} from '@sii-cli/sii-cli-core';
 import open from 'open';
+import {
+    CommandContext,
+    CommandKind,
+    MessageActionReturn,
+    SlashCommand,
+    SlashCommandActionReturn,
+} from './types.js';
 
 const COLOR_GREEN = '\u001b[32m';
 const COLOR_YELLOW = '\u001b[33m';
@@ -142,7 +142,7 @@ const getMcpStatus = async (
       needsAuthHint = true;
       try {
         const { MCPOAuthTokenStorage } = await import(
-          '@google/gemini-cli-core'
+          '@sii-cli/sii-cli-core'
         );
         const hasToken = await MCPOAuthTokenStorage.getToken(serverName);
         if (hasToken) {
@@ -376,7 +376,7 @@ const authCommand: SlashCommand = {
       );
 
       // Import dynamically to avoid circular dependencies
-      const { MCPOAuthProvider } = await import('@google/gemini-cli-core');
+      const { MCPOAuthProvider } = await import('@sii-cli/sii-cli-core');
 
       let oauthConfig = server.oauth;
       if (!oauthConfig) {

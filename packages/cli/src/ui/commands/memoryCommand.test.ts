@@ -4,21 +4,21 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { vi, describe, it, expect, beforeEach, Mock } from 'vitest';
-import { memoryCommand } from './memoryCommand.js';
-import { type CommandContext, SlashCommand } from './types.js';
+import {
+    getErrorMessage,
+    loadServerHierarchicalMemory,
+    type FileDiscoveryService,
+} from '@sii-cli/sii-cli-core';
+import { beforeEach, describe, expect, it, Mock, vi } from 'vitest';
+import { LoadedSettings } from '../../config/settings.js';
 import { createMockCommandContext } from '../../test-utils/mockCommandContext.js';
 import { MessageType } from '../types.js';
-import { LoadedSettings } from '../../config/settings.js';
-import {
-  getErrorMessage,
-  loadServerHierarchicalMemory,
-  type FileDiscoveryService,
-} from '@google/gemini-cli-core';
+import { memoryCommand } from './memoryCommand.js';
+import { SlashCommand, type CommandContext } from './types.js';
 
-vi.mock('@google/gemini-cli-core', async (importOriginal) => {
+vi.mock('@sii-cli/sii-cli-core', async (importOriginal) => {
   const original =
-    await importOriginal<typeof import('@google/gemini-cli-core')>();
+    await importOriginal<typeof import('@sii-cli/sii-cli-core')>();
   return {
     ...original,
     getErrorMessage: vi.fn((error: unknown) => {

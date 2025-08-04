@@ -4,19 +4,19 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import * as fs from 'fs/promises';
-import * as path from 'path';
 import { PartListUnion, PartUnion } from '@google/genai';
 import {
-  Config,
-  getErrorMessage,
-  isNodeError,
-  unescapePath,
-} from '@google/gemini-cli-core';
+    Config,
+    getErrorMessage,
+    isNodeError,
+    unescapePath,
+} from '@sii-cli/sii-cli-core';
+import * as fs from 'fs/promises';
+import * as path from 'path';
 import {
-  HistoryItem,
-  IndividualToolCallDisplay,
-  ToolCallStatus,
+    HistoryItem,
+    IndividualToolCallDisplay,
+    ToolCallStatus,
 } from '../types.js';
 import { UseHistoryManagerReturn } from './useHistoryManager.js';
 
@@ -188,14 +188,6 @@ export async function handleAtCommand({
 
     // Check if path should be ignored based on filtering options
 
-    const workspaceContext = config.getWorkspaceContext();
-    if (!workspaceContext.isPathWithinWorkspace(pathName)) {
-      onDebugMessage(
-        `Path ${pathName} is not in the workspace and will be skipped.`,
-      );
-      continue;
-    }
-
     const gitIgnored =
       respectFileIgnore.respectGitIgnore &&
       fileDiscovery.shouldIgnoreFile(pathName, {
@@ -223,88 +215,90 @@ export async function handleAtCommand({
       continue;
     }
 
-    for (const dir of config.getWorkspaceContext().getDirectories()) {
-      let currentPathSpec = pathName;
-      let resolvedSuccessfully = false;
-      try {
-        const absolutePath = path.resolve(dir, pathName);
-        const stats = await fs.stat(absolutePath);
-        if (stats.isDirectory()) {
-          currentPathSpec =
-            pathName + (pathName.endsWith(path.sep) ? `**` : `/**`);
+    let currentPathSpec = pathName;
+    let resolvedSuccessfully = false;
+
+    try {
+      const absolutePath = path.resolve(config.getTargetDir(), pathName);
+      const stats = await fs.stat(absolutePath);
+      if (stats.isDirectory()) {
+        currentPathSpec =
+          pathName + (pathName.endsWith(path.sep) ? `**` : `/**`);
+        onDebugMessage(
+          `Path ${pathName} resolved to directory, using glob: ${currentPathSpec}`,
+        );
+      } else {
+        onDebugMessage(`Path ${pathName} resolved to file: ${absolutePath}`);
+      }
+      resolvedSuccessfully = true;
+    } catch (error) {
+      if (isNodeError(error) && error.code === 'ENOENT') {
+        if (config.getEnableRecursiveFileSearch() && globTool) {
           onDebugMessage(
-            `Path ${pathName} resolved to directory, using glob: ${currentPathSpec}`,
+            `Path ${pathName} not found directly, attempting glob search.`,
           );
-        } else {
-          onDebugMessage(`Path ${pathName} resolved to file: ${absolutePath}`);
-        }
-        resolvedSuccessfully = true;
-      } catch (error) {
-        if (isNodeError(error) && error.code === 'ENOENT') {
-          if (config.getEnableRecursiveFileSearch() && globTool) {
-            onDebugMessage(
-              `Path ${pathName} not found directly, attempting glob search.`,
+          try {
+            const globResult = await globTool.execute(
+              {
+                pattern: `**/*${pathName}*`,
+                path: config.getTargetDir(),
+              },
+              signal,
             );
-            try {
-              const globResult = await globTool.execute(
-                {
-                  pattern: `**/*${pathName}*`,
-                  path: dir,
-                },
-                signal,
-              );
-              if (
-                globResult.llmContent &&
-                typeof globResult.llmContent === 'string' &&
-                !globResult.llmContent.startsWith('No files found') &&
-                !globResult.llmContent.startsWith('Error:')
-              ) {
-                const lines = globResult.llmContent.split('\n');
-                if (lines.length > 1 && lines[1]) {
-                  const firstMatchAbsolute = lines[1].trim();
-                  currentPathSpec = path.relative(dir, firstMatchAbsolute);
-                  onDebugMessage(
-                    `Glob search for ${pathName} found ${firstMatchAbsolute}, using relative path: ${currentPathSpec}`,
-                  );
-                  resolvedSuccessfully = true;
-                } else {
-                  onDebugMessage(
-                    `Glob search for '**/*${pathName}*' did not return a usable path. Path ${pathName} will be skipped.`,
-                  );
-                }
+            if (
+              globResult.llmContent &&
+              typeof globResult.llmContent === 'string' &&
+              !globResult.llmContent.startsWith('No files found') &&
+              !globResult.llmContent.startsWith('Error:')
+            ) {
+              const lines = globResult.llmContent.split('\n');
+              if (lines.length > 1 && lines[1]) {
+                const firstMatchAbsolute = lines[1].trim();
+                currentPathSpec = path.relative(
+                  config.getTargetDir(),
+                  firstMatchAbsolute,
+                );
+                onDebugMessage(
+                  `Glob search for ${pathName} found ${firstMatchAbsolute}, using relative path: ${currentPathSpec}`,
+                );
+                resolvedSuccessfully = true;
               } else {
                 onDebugMessage(
-                  `Glob search for '**/*${pathName}*' found no files or an error. Path ${pathName} will be skipped.`,
+                  `Glob search for '**/*${pathName}*' did not return a usable path. Path ${pathName} will be skipped.`,
                 );
               }
-            } catch (globError) {
-              console.error(
-                `Error during glob search for ${pathName}: ${getErrorMessage(globError)}`,
-              );
+            } else {
               onDebugMessage(
-                `Error during glob search for ${pathName}. Path ${pathName} will be skipped.`,
+                `Glob search for '**/*${pathName}*' found no files or an error. Path ${pathName} will be skipped.`,
               );
             }
-          } else {
+          } catch (globError) {
+            console.error(
+              `Error during glob search for ${pathName}: ${getErrorMessage(globError)}`,
+            );
             onDebugMessage(
-              `Glob tool not found. Path ${pathName} will be skipped.`,
+              `Error during glob search for ${pathName}. Path ${pathName} will be skipped.`,
             );
           }
         } else {
-          console.error(
-            `Error stating path ${pathName}: ${getErrorMessage(error)}`,
-          );
           onDebugMessage(
-            `Error stating path ${pathName}. Path ${pathName} will be skipped.`,
+            `Glob tool not found. Path ${pathName} will be skipped.`,
           );
         }
+      } else {
+        console.error(
+          `Error stating path ${pathName}: ${getErrorMessage(error)}`,
+        );
+        onDebugMessage(
+          `Error stating path ${pathName}. Path ${pathName} will be skipped.`,
+        );
       }
-      if (resolvedSuccessfully) {
-        pathSpecsToRead.push(currentPathSpec);
-        atPathToResolvedSpecMap.set(originalAtPath, currentPathSpec);
-        contentLabelsForDisplay.push(pathName);
-        break;
-      }
+    }
+
+    if (resolvedSuccessfully) {
+      pathSpecsToRead.push(currentPathSpec);
+      atPathToResolvedSpecMap.set(originalAtPath, currentPathSpec);
+      contentLabelsForDisplay.push(pathName);
     }
   }
 

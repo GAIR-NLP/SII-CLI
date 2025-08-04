@@ -4,17 +4,17 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import open from 'open';
 import process from 'node:process';
-import {
-  type CommandContext,
-  type SlashCommand,
-  CommandKind,
-} from './types.js';
-import { MessageType } from '../types.js';
+import open from 'open';
 import { GIT_COMMIT_INFO } from '../../generated/git-commit.js';
-import { formatMemoryUsage } from '../utils/formatters.js';
 import { getCliVersion } from '../../utils/version.js';
+import { MessageType } from '../types.js';
+import { formatMemoryUsage } from '../utils/formatters.js';
+import {
+    type CommandContext,
+    type SlashCommand,
+    CommandKind,
+} from './types.js';
 
 export const bugCommand: SlashCommand = {
   name: 'bug',
@@ -27,7 +27,7 @@ export const bugCommand: SlashCommand = {
     const osVersion = `${process.platform} ${process.version}`;
     let sandboxEnv = 'no sandbox';
     if (process.env.SANDBOX && process.env.SANDBOX !== 'sandbox-exec') {
-      sandboxEnv = process.env.SANDBOX.replace(/^gemini-(?:code-)?/, '');
+      sandboxEnv = process.env.SANDBOX.replace(/^sii-(?:code-)?/, '');
     } else if (process.env.SANDBOX === 'sandbox-exec') {
       sandboxEnv = `sandbox-exec (${
         process.env.SEATBELT_PROFILE || 'unknown'
@@ -47,7 +47,7 @@ export const bugCommand: SlashCommand = {
 `;
 
     let bugReportUrl =
-      'https://github.com/google-gemini/gemini-cli/issues/new?template=bug_report.yml&title={title}&info={info}';
+      'https://github.com/GAIR-NLP/sii-cli/issues/new?template=bug_report.yml&title={title}&info={info}';
 
     const bugCommandSettings = config?.getBugCommand();
     if (bugCommandSettings?.urlTemplate) {

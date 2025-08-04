@@ -4,16 +4,18 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
+import {
+    shortenPath,
+    tildeifyPath,
+    tokenLimit,
+} from '@sii-cli/sii-cli-core';
 import { Box, Text } from 'ink';
-import { Colors } from '../colors.js';
-import { shortenPath, tildeifyPath, tokenLimit } from '@google/gemini-cli-core';
-import { ConsoleSummaryDisplay } from './ConsoleSummaryDisplay.js';
-import process from 'node:process';
 import Gradient from 'ink-gradient';
+import process from 'node:process';
+import React from 'react';
+import { Colors } from '../colors.js';
+import { ConsoleSummaryDisplay } from './ConsoleSummaryDisplay.js';
 import { MemoryUsageDisplay } from './MemoryUsageDisplay.js';
-
-import { DebugProfiler } from './DebugProfiler.js';
 
 interface FooterProps {
   model: string;
@@ -50,7 +52,6 @@ export const Footer: React.FC<FooterProps> = ({
   return (
     <Box justifyContent="space-between" width="100%">
       <Box>
-        {debugMode && <DebugProfiler />}
         {vimMode && <Text color={Colors.Gray}>[{vimMode}] </Text>}
         {nightly ? (
           <Gradient colors={Colors.GradientColors}>

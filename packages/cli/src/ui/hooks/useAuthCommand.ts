@@ -4,14 +4,14 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useState, useCallback, useEffect } from 'react';
-import { LoadedSettings, SettingScope } from '../../config/settings.js';
 import {
-  AuthType,
-  Config,
-  clearCachedCredentialFile,
-  getErrorMessage,
-} from '@google/gemini-cli-core';
+    AuthType,
+    Config,
+    clearCachedCredentialFile,
+    getErrorMessage,
+} from '@sii-cli/sii-cli-core';
+import { useCallback, useEffect, useState } from 'react';
+import { LoadedSettings, SettingScope } from '../../config/settings.js';
 import { runExitCleanup } from '../../utils/cleanup.js';
 
 export const useAuthCommand = (

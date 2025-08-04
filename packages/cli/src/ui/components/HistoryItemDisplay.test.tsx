@@ -5,10 +5,10 @@
  */
 
 import { render } from 'ink-testing-library';
-import { describe, it, expect, vi } from 'vitest';
-import { HistoryItemDisplay } from './HistoryItemDisplay.js';
-import { HistoryItem, MessageType } from '../types.js';
+import { describe, expect, it, vi } from 'vitest';
 import { SessionStatsProvider } from '../contexts/SessionContext.js';
+import { HistoryItem, MessageType } from '../types.js';
+import { HistoryItemDisplay } from './HistoryItemDisplay.js';
 
 // Mock child components
 vi.mock('./messages/ToolGroupMessage.js', () => ({
@@ -33,18 +33,6 @@ describe('<HistoryItemDisplay />', () => {
       <HistoryItemDisplay {...baseItem} item={item} />,
     );
     expect(lastFrame()).toContain('Hello');
-  });
-
-  it('renders UserMessage for "user" type with slash command', () => {
-    const item: HistoryItem = {
-      ...baseItem,
-      type: MessageType.USER,
-      text: '/theme',
-    };
-    const { lastFrame } = render(
-      <HistoryItemDisplay {...baseItem} item={item} />,
-    );
-    expect(lastFrame()).toContain('/theme');
   });
 
   it('renders StatsDisplay for "stats" type', () => {
@@ -75,7 +63,7 @@ describe('<HistoryItemDisplay />', () => {
     const { lastFrame } = render(
       <HistoryItemDisplay {...baseItem} item={item} />,
     );
-    expect(lastFrame()).toContain('About Gemini CLI');
+    expect(lastFrame()).toContain('About Sii Cli');
   });
 
   it('renders ModelStatsDisplay for "model_stats" type', () => {

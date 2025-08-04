@@ -4,13 +4,13 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import open from 'open';
-import { bugCommand } from './bugCommand.js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { GIT_COMMIT_INFO } from '../../generated/git-commit.js';
 import { createMockCommandContext } from '../../test-utils/mockCommandContext.js';
 import { getCliVersion } from '../../utils/version.js';
-import { GIT_COMMIT_INFO } from '../../generated/git-commit.js';
 import { formatMemoryUsage } from '../utils/formatters.js';
+import { bugCommand } from './bugCommand.js';
 
 // Mock dependencies
 vi.mock('open');
@@ -30,7 +30,7 @@ describe('bugCommand', () => {
   beforeEach(() => {
     vi.mocked(getCliVersion).mockResolvedValue('0.1.0');
     vi.mocked(formatMemoryUsage).mockReturnValue('100 MB');
-    vi.stubEnv('SANDBOX', 'gemini-test');
+    vi.stubEnv('SANDBOX', 'sii-test');
   });
 
   afterEach(() => {
@@ -42,7 +42,7 @@ describe('bugCommand', () => {
     const mockContext = createMockCommandContext({
       services: {
         config: {
-          getModel: () => 'gemini-pro',
+          getModel: () => 'qwen3-coder-plus',
           getBugCommand: () => undefined,
         },
       },
@@ -56,11 +56,11 @@ describe('bugCommand', () => {
 * **Git Commit:** ${GIT_COMMIT_INFO}
 * **Operating System:** test-platform v20.0.0
 * **Sandbox Environment:** test
-* **Model Version:** gemini-pro
+* **Model Version:** qwen3-coder-plus
 * **Memory Usage:** 100 MB
 `;
     const expectedUrl =
-      'https://github.com/google-gemini/gemini-cli/issues/new?template=bug_report.yml&title=A%20test%20bug&info=' +
+      'https://github.com/GAIR-NLP/sii-cli/issues/new?template=bug_report.yml&title=A%20test%20bug&info=' +
       encodeURIComponent(expectedInfo);
 
     expect(open).toHaveBeenCalledWith(expectedUrl);
@@ -72,7 +72,7 @@ describe('bugCommand', () => {
     const mockContext = createMockCommandContext({
       services: {
         config: {
-          getModel: () => 'gemini-pro',
+          getModel: () => 'qwen3-coder-plus',
           getBugCommand: () => ({ urlTemplate: customTemplate }),
         },
       },
@@ -86,7 +86,7 @@ describe('bugCommand', () => {
 * **Git Commit:** ${GIT_COMMIT_INFO}
 * **Operating System:** test-platform v20.0.0
 * **Sandbox Environment:** test
-* **Model Version:** gemini-pro
+* **Model Version:** qwen3-coder-plus
 * **Memory Usage:** 100 MB
 `;
     const expectedUrl = customTemplate

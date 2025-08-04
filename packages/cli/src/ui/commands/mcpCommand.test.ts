@@ -4,28 +4,28 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { vi, describe, it, expect, beforeEach } from 'vitest';
-import { mcpCommand } from './mcpCommand.js';
-import { createMockCommandContext } from '../../test-utils/mockCommandContext.js';
+import { CallableTool, Type } from '@google/genai';
 import {
-  MCPServerStatus,
-  MCPDiscoveryState,
-  getMCPServerStatus,
-  getMCPDiscoveryState,
-  DiscoveredMCPTool,
-} from '@google/gemini-cli-core';
+    DiscoveredMCPTool,
+    MCPDiscoveryState,
+    MCPServerStatus,
+    getMCPDiscoveryState,
+    getMCPServerStatus,
+} from '@sii-cli/sii-cli-core';
 import open from 'open';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createMockCommandContext } from '../../test-utils/mockCommandContext.js';
+import { mcpCommand } from './mcpCommand.js';
 import { MessageActionReturn } from './types.js';
-import { Type, CallableTool } from '@google/genai';
 
 // Mock external dependencies
 vi.mock('open', () => ({
   default: vi.fn(),
 }));
 
-vi.mock('@google/gemini-cli-core', async (importOriginal) => {
+vi.mock('@sii-cli/sii-cli-core', async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import('@google/gemini-cli-core')>();
+    await importOriginal<typeof import('@sii-cli/sii-cli-core')>();
   return {
     ...actual,
     getMCPServerStatus: vi.fn(),
@@ -905,7 +905,7 @@ describe('mcpCommand', () => {
         },
       });
 
-      const { MCPOAuthProvider } = await import('@google/gemini-cli-core');
+      const { MCPOAuthProvider } = await import('@sii-cli/sii-cli-core');
 
       const authCommand = mcpCommand.subCommands?.find(
         (cmd) => cmd.name === 'auth',
@@ -940,7 +940,7 @@ describe('mcpCommand', () => {
         },
       });
 
-      const { MCPOAuthProvider } = await import('@google/gemini-cli-core');
+      const { MCPOAuthProvider } = await import('@sii-cli/sii-cli-core');
       (
         MCPOAuthProvider.authenticate as ReturnType<typeof vi.fn>
       ).mockRejectedValue(new Error('Auth failed'));
