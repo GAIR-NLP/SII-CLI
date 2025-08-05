@@ -4,48 +4,48 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import {
-  AuthType,
-  CompletedToolCall,
-  ContentGeneratorConfig,
-  EditTool,
-  ErroredToolCall,
-  GeminiClient,
-  ToolConfirmationOutcome,
-  ToolRegistry,
-} from '../index.js';
+import { GenerateContentResponseUsageMetadata } from '@google/genai';
 import { logs } from '@opentelemetry/api-logs';
 import { SemanticAttributes } from '@opentelemetry/semantic-conventions';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Config } from '../config/config.js';
 import {
-  EVENT_API_REQUEST,
-  EVENT_API_RESPONSE,
-  EVENT_CLI_CONFIG,
-  EVENT_TOOL_CALL,
-  EVENT_USER_PROMPT,
-  EVENT_FLASH_FALLBACK,
+    AuthType,
+    CompletedToolCall,
+    ContentGeneratorConfig,
+    EditTool,
+    ErroredToolCall,
+    GeminiClient,
+    ToolConfirmationOutcome,
+    ToolRegistry,
+} from '../index.js';
+import {
+    EVENT_API_REQUEST,
+    EVENT_API_RESPONSE,
+    EVENT_CLI_CONFIG,
+    EVENT_FLASH_FALLBACK,
+    EVENT_TOOL_CALL,
+    EVENT_USER_PROMPT,
 } from './constants.js';
 import {
-  logApiRequest,
-  logApiResponse,
-  logCliConfiguration,
-  logUserPrompt,
-  logToolCall,
-  logFlashFallback,
+    logApiRequest,
+    logApiResponse,
+    logCliConfiguration,
+    logFlashFallback,
+    logToolCall,
+    logUserPrompt,
 } from './loggers.js';
-import {
-  ApiRequestEvent,
-  ApiResponseEvent,
-  StartSessionEvent,
-  ToolCallDecision,
-  ToolCallEvent,
-  UserPromptEvent,
-  FlashFallbackEvent,
-} from './types.js';
 import * as metrics from './metrics.js';
 import * as sdk from './sdk.js';
-import { vi, describe, beforeEach, it, expect } from 'vitest';
-import { GenerateContentResponseUsageMetadata } from '@google/genai';
+import {
+    ApiRequestEvent,
+    ApiResponseEvent,
+    FlashFallbackEvent,
+    StartSessionEvent,
+    ToolCallDecision,
+    ToolCallEvent,
+    UserPromptEvent,
+} from './types.js';
 import * as uiTelemetry from './uiTelemetry.js';
 
 describe('loggers', () => {
@@ -126,6 +126,7 @@ describe('loggers', () => {
       getSessionId: () => 'test-session-id',
       getTelemetryEnabled: () => true,
       getTelemetryLogPromptsEnabled: () => true,
+      getTelemetryCentralizedLogging: () => true,
       getUsageStatisticsEnabled: () => true,
     } as unknown as Config;
 
@@ -156,6 +157,7 @@ describe('loggers', () => {
         getSessionId: () => 'test-session-id',
         getTelemetryEnabled: () => true,
         getTelemetryLogPromptsEnabled: () => false,
+        getTelemetryCentralizedLogging: () => true,
         getTargetDir: () => 'target-dir',
         getUsageStatisticsEnabled: () => true,
       } as unknown as Config;

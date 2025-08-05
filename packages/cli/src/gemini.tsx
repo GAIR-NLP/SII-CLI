@@ -5,15 +5,16 @@
  */
 
 import {
-  ApprovalMode,
-  AuthType,
-  Config,
-  EditTool,
-  getOauthClient,
-  logUserPrompt,
-  sessionId,
-  ShellTool,
-  WriteFileTool,
+    ApprovalMode,
+    AuthType,
+    Config,
+    EditTool,
+    getOauthClient,
+    initializeTelemetry,
+    logUserPrompt,
+    sessionId,
+    ShellTool,
+    WriteFileTool
 } from '@sii-cli/sii-cli-core';
 import { render } from 'ink';
 import { spawn } from 'node:child_process';
@@ -26,9 +27,9 @@ import { validateAuthMethod } from './config/auth.js';
 import { CliArgs, loadCliConfig, parseArguments } from './config/config.js';
 import { Extension, loadExtensions } from './config/extension.js';
 import {
-  LoadedSettings,
-  loadSettings,
-  SettingScope,
+    LoadedSettings,
+    loadSettings,
+    SettingScope,
 } from './config/settings.js';
 import { runNonInteractive } from './nonInteractiveCli.js';
 import { AppWrapper } from './ui/App.js';
@@ -135,6 +136,28 @@ export async function main() {
     sessionId,
     argv,
   );
+
+  // 使用新的配置管理系统获取遥测设置
+  try {
+    const { getGlobalConfigAdapter } = await import('@sii-cli/sii-cli-core');
+    const configAdapter = getGlobalConfigAdapter(workspaceRoot);
+    const configManager = configAdapter.getConfigManager();
+    const telemetrySettings = configManager.get('telemetry');
+
+    // 如果新配置系统中启用了遥测，记录日志
+    if (telemetrySettings && telemetrySettings.enabled) {
+      console.log('Enhanced telemetry configuration detected:', {
+        enabled: telemetrySettings.enabled,
+        centralizedLogging: telemetrySettings.centralizedLogging,
+        logFilePrefix: telemetrySettings.logFilePrefix,
+      });
+    }
+  } catch (error) {
+    console.warn('Failed to load enhanced telemetry configuration:', error);
+  }
+
+  // 初始化遥测系统
+  initializeTelemetry(config);
 
   if (argv.promptInteractive && !process.stdin.isTTY) {
     console.error(

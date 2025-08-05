@@ -1,0 +1,252 @@
+/**
+ * @license
+ * Copyright 2025 Google LLC
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/**
+ * 新的统一配置管理系统的类型定义
+ * 这个文件定义了新配置系统的结构，与现有的Settings接口兼容
+ */
+
+import { TelemetryTarget } from '../telemetry/index.js';
+import { AuthType, MCPServerConfig, TelemetrySettings } from './config.js';
+
+/**
+ * 配置作用域枚举 - 优化后的三级作用域
+ */
+export enum ConfigScope {
+  GLOBAL = 'global',    // ~/.sii/config.json - 用户默认设置
+  PROJECT = 'project',  // ./.sii/config.json - 项目特定设置
+  SESSION = 'session',  // ./.sii/session.json - 会话持久化设置
+}
+
+/**
+ * 配置类别枚举
+ */
+export enum ConfigCategory {
+  GENERAL = 'general',
+  TELEMETRY = 'telemetry',
+  TOOLS = 'tools',
+  UI = 'ui',
+  MEMORY = 'memory',
+  CONVERSATION = 'conversation',
+  LOGGING = 'logging',
+}
+
+/**
+ * 统一配置接口
+ * 扩展现有的Settings接口，添加新的配置管理功能
+ */
+export interface UnifiedConfig {
+  // === 现有配置项 (向后兼容) ===
+  theme?: string;
+  selectedAuthType?: AuthType;
+  sandbox?: boolean | string;
+  coreTools?: string[];
+  excludeTools?: string[];
+  telemetry?: TelemetrySettings;
+  mcpServers?: Record<string, MCPServerConfig>;
+  
+  // === 新增配置项 ===
+  
+  // 通用配置
+  general?: {
+    defaultModel?: string;
+    autoSave?: boolean;
+    confirmBeforeExit?: boolean;
+    maxHistoryItems?: number;
+  };
+  
+  // 记忆文件配置
+  memory?: {
+    globalMemoryFile?: string;      // 全局SII.md路径
+    projectMemoryFile?: string;     // 项目SII.md路径
+    autoLoadMemory?: boolean;       // 自动加载记忆
+    memoryMergeStrategy?: 'replace' | 'merge' | 'append';
+    maxMemorySize?: number | null;  // 记忆文件最大大小(KB)，null表示无限制
+  };
+  
+  // 对话历史配置
+  conversation?: {
+    saveConversations?: boolean;    // 是否保存对话历史
+    conversationDir?: string;       // 对话保存目录
+    retentionDays?: number;         // 保留天数 (-1 = 永久)
+    autoCleanup?: boolean;          // 自动清理过期对话
+    indexConversations?: boolean;   // 是否建立对话索引
+  };
+  
+  // 日志配置
+  logging?: {
+    level?: 'debug' | 'info' | 'warn' | 'error';
+    logFile?: string;               // 日志文件路径
+    maxLogSize?: number;            // 最大日志文件大小(MB)
+    rotateCount?: number;           // 日志轮转保留数量
+  };
+  
+  // UI配置
+  ui?: {
+    showWelcomeMessage?: boolean;
+    showTips?: boolean;
+    showProgressBar?: boolean;
+    compactMode?: boolean;
+    fontSize?: number;
+    lineHeight?: number;
+    theme?: string;                 // UI主题
+  };
+  
+  // 工具配置
+  tools?: {
+    toolTimeout?: number;           // 工具执行超时(秒)
+    parallelExecution?: boolean;    // 是否允许并行执行工具
+    confirmDangerousTools?: boolean; // 确认危险工具执行
+    toolOutputLimit?: number;       // 工具输出限制(字符)
+  };
+}
+
+/**
+ * 配置项元数据
+ */
+export interface ConfigMetadata {
+  key: string;
+  category: ConfigCategory;
+  type: 'string' | 'number' | 'boolean' | 'object' | 'array';
+  defaultValue?: any;
+  description: string;
+  validation?: (value: any) => boolean | string;
+  scope?: ConfigScope[];  // 允许的作用域
+  deprecated?: boolean;
+  since?: string;         // 引入版本
+}
+
+/**
+ * 配置变更事件
+ */
+export interface ConfigChangeEvent {
+  scope: ConfigScope;
+  key: string;
+  oldValue: any;
+  newValue: any;
+  timestamp: Date;
+}
+
+/**
+ * 配置验证结果
+ */
+export interface ConfigValidationResult {
+  valid: boolean;
+  errors: Array<{
+    key: string;
+    message: string;
+    value: any;
+  }>;
+  warnings: Array<{
+    key: string;
+    message: string;
+    value: any;
+  }>;
+}
+
+/**
+ * 配置文件信息
+ */
+export interface ConfigFileInfo {
+  path: string;
+  exists: boolean;
+  readable: boolean;
+  writable: boolean;
+  size?: number;
+  lastModified?: Date;
+  scope: ConfigScope;
+}
+
+/**
+ * 配置管理器接口
+ */
+export interface IConfigManager {
+  // 基本操作
+  get<T = any>(key: string, scope?: ConfigScope): T | undefined;
+  set<T = any>(key: string, value: T, scope?: ConfigScope): Promise<void>;
+  has(key: string, scope?: ConfigScope): boolean;
+  delete(key: string, scope?: ConfigScope): Promise<void>;
+  
+  // 批量操作
+  getAll(scope?: ConfigScope): UnifiedConfig;
+  setAll(config: Partial<UnifiedConfig>, scope?: ConfigScope): Promise<void>;
+  reset(scope?: ConfigScope): Promise<void>;
+  
+  // 文件操作
+  load(scope?: ConfigScope): Promise<void>;
+  save(scope?: ConfigScope): Promise<void>;
+  reload(): Promise<void>;
+  
+  // 验证和元数据
+  validate(config?: Partial<UnifiedConfig>): ConfigValidationResult;
+  getMetadata(key?: string): ConfigMetadata | ConfigMetadata[];
+  getDefaults(): UnifiedConfig;
+  
+  // 路径和信息
+  getConfigPaths(): Record<ConfigScope, string>;
+  getConfigInfo(): ConfigFileInfo[];
+  
+  // 事件监听
+  onChange(callback: (event: ConfigChangeEvent) => void): void;
+  offChange(callback: (event: ConfigChangeEvent) => void): void;
+}
+
+/**
+ * 默认配置值
+ */
+export const DEFAULT_CONFIG: UnifiedConfig = {
+  general: {
+    defaultModel: 'qwen3-coder-plus',
+    autoSave: true,
+    confirmBeforeExit: false,
+    maxHistoryItems: 100,
+  },
+  memory: {
+    globalMemoryFile: 'SII.md',
+    projectMemoryFile: 'SII.md',
+    autoLoadMemory: true,
+    memoryMergeStrategy: 'merge',
+    maxMemorySize: 8196,
+  },
+  conversation: {
+    saveConversations: true,     // 默认启用对话保存
+    conversationDir: 'conversations',
+    retentionDays: 30,          // 30天保留期
+    autoCleanup: true,          // 自动清理过期对话
+    indexConversations: true,
+  },
+  logging: {
+    level: 'info',
+    logFile: 'logs/sii-cli.log',
+    maxLogSize: 10, // 10MB
+    rotateCount: 5,
+  },
+  ui: {
+    showWelcomeMessage: true,
+    showTips: true,
+    showProgressBar: true,
+    compactMode: false,
+    fontSize: 14,
+    lineHeight: 1.5,
+  },
+  tools: {
+    toolTimeout: 30,
+    parallelExecution: false,
+    confirmDangerousTools: true,
+    toolOutputLimit: 10000,
+  },
+  telemetry: {
+    enabled: false,
+    target: 'local' as TelemetryTarget,
+    otlpEndpoint: '',
+    logPrompts: false,
+    centralizedLogging: false,  // 默认禁用，用户可通过配置启用
+    logDirectory: 'telemetry/logs',  // 相对于 ~/.sii/
+    logFilePrefix: 'sii-telemetry',
+    sessionContinuation: true,  // 默认启用会话续写，避免每次交互产生新文件
+    timestampFormat: 'YYYY-MM-DD-HH-mm-ss',  // 移除毫秒，减少文件名冲突
+  },
+};

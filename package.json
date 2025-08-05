@@ -1,6 +1,6 @@
 {
   "name": "@sii-cli/sii-cli",
-  "version": "0.0.4",
+  "version": "0.0.1",
   "engines": {
     "node": ">=20.0.0"
   },
@@ -13,7 +13,7 @@
     "url": "git+https://github.com/GAIR-NLP/sii-cli.git"
   },
   "config": {
-    "sandboxImageUri": "ghcr.io/GAIR-NLP/sii-cli:0.0.4"
+    "sandboxImageUri": "ghcr.io/GAIR-NLP/sii-cli:0.0.1"
   },
   "scripts": {
     "start": "node scripts/start.js",
@@ -86,6 +86,7 @@
     "yargs": "^17.7.2"
   },
   "dependencies": {
+    "fast-uri": "^3.0.6",
     "tiktoken": "^1.0.21"
   }
 }

@@ -268,6 +268,16 @@ export async function loadCliConfig(
   sessionId: string,
   argv: CliArgs,
 ): Promise<Config> {
+  // 尝试从新的配置管理系统获取增强的遥测设置
+  let enhancedTelemetrySettings: any = null;
+  try {
+    const { getGlobalConfigAdapter } = await import('@sii-cli/sii-cli-core');
+    const configAdapter = getGlobalConfigAdapter(process.cwd());
+    const configManager = configAdapter.getConfigManager();
+    enhancedTelemetrySettings = configManager.get('telemetry');
+  } catch (error) {
+    // 静默失败，使用旧的配置系统
+  }
   const debugMode =
     argv.debug ||
     [process.env.DEBUG, process.env.DEBUG_MODE].some(
@@ -409,7 +419,7 @@ export async function loadCliConfig(
       settings.showMemoryUsage ||
       false,
     accessibility: settings.accessibility,
-    telemetry: {
+    telemetry: enhancedTelemetrySettings || {
       enabled: argv.telemetry ?? settings.telemetry?.enabled,
       target: (argv.telemetryTarget ??
         settings.telemetry?.target) as TelemetryTarget,
@@ -419,6 +429,12 @@ export async function loadCliConfig(
         settings.telemetry?.otlpEndpoint,
       logPrompts: argv.telemetryLogPrompts ?? settings.telemetry?.logPrompts,
       outfile: argv.telemetryOutfile ?? settings.telemetry?.outfile,
+      // 新增的集中式日志配置
+      centralizedLogging: settings.telemetry?.centralizedLogging ?? false,  // 默认禁用，用户可通过配置启用
+      logDirectory: settings.telemetry?.logDirectory ?? 'telemetry/logs',
+      logFilePrefix: settings.telemetry?.logFilePrefix ?? 'sii-telemetry',
+      sessionContinuation: settings.telemetry?.sessionContinuation ?? true,
+      timestampFormat: settings.telemetry?.timestampFormat ?? 'YYYY-MM-DD-HH-mm-ss',
     },
     usageStatisticsEnabled: settings.usageStatisticsEnabled ?? true,
     // Git-aware file filtering settings
@@ -441,7 +457,7 @@ export async function loadCliConfig(
     model: argv.model!,
     extensionContextFilePaths,
     maxSessionTurns: settings.maxSessionTurns ?? -1,
-    sessionTokenLimit: settings.sessionTokenLimit ?? 32000,
+    sessionTokenLimit: settings.sessionTokenLimit ?? 128000,
     maxFolderItems: settings.maxFolderItems ?? 20,
     experimentalAcp: argv.experimentalAcp || false,
     listExtensions: argv.listExtensions || false,

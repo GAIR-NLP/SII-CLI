@@ -6,50 +6,52 @@
 
 import * as path from 'node:path';
 import process from 'node:process';
+import { GeminiClient } from '../core/client.js';
 import {
   AuthType,
   ContentGeneratorConfig,
   createContentGeneratorConfig,
 } from '../core/contentGenerator.js';
+import { IdeClient } from '../ide/ide-client.js';
+import { MCPOAuthConfig } from '../mcp/oauth-provider.js';
 import { PromptRegistry } from '../prompts/prompt-registry.js';
-import { ToolRegistry } from '../tools/tool-registry.js';
-import { LSTool } from '../tools/ls.js';
-import { ReadFileTool } from '../tools/read-file.js';
-import { GrepTool } from '../tools/grep.js';
-import { GlobTool } from '../tools/glob.js';
-import { EditTool } from '../tools/edit.js';
-import { ShellTool } from '../tools/shell.js';
-import { WriteFileTool } from '../tools/write-file.js';
-import { WebFetchTool } from '../tools/web-fetch.js';
-import { ReadManyFilesTool } from '../tools/read-many-files.js';
-import {
-  MemoryTool,
-  setGeminiMdFilename,
-  GEMINI_CONFIG_DIR as GEMINI_DIR,
-} from '../tools/memoryTool.js';
-import { WebSearchTool } from '../tools/web-search.js';
-import { GeminiClient } from '../core/client.js';
 import { FileDiscoveryService } from '../services/fileDiscoveryService.js';
 import { GitService } from '../services/gitService.js';
-import { getProjectTempDir } from '../utils/paths.js';
 import {
-  initializeTelemetry,
-  DEFAULT_TELEMETRY_TARGET,
   DEFAULT_OTLP_ENDPOINT,
-  TelemetryTarget,
-  StartSessionEvent,
+  DEFAULT_TELEMETRY_TARGET,
+  initializeTelemetry,
+  TelemetryTarget
 } from '../telemetry/index.js';
+import { EditTool } from '../tools/edit.js';
+import { GlobTool } from '../tools/glob.js';
+import { GrepTool } from '../tools/grep.js';
+import { LSTool } from '../tools/ls.js';
+import {
+  GEMINI_CONFIG_DIR as GEMINI_DIR,
+  MemoryTool,
+  setGeminiMdFilename,
+} from '../tools/memoryTool.js';
+import { ReadFileTool } from '../tools/read-file.js';
+import { ReadManyFilesTool } from '../tools/read-many-files.js';
+import { ShellTool } from '../tools/shell.js';
+import { ToolRegistry } from '../tools/tool-registry.js';
+import { WebFetchTool } from '../tools/web-fetch.js';
+import { WebSearchTool } from '../tools/web-search.js';
+import { WriteFileTool } from '../tools/write-file.js';
+import { shouldAttemptBrowserLaunch } from '../utils/browser.js';
+import { getProjectTempDir } from '../utils/paths.js';
+import { DEFAULT_CONFIG } from './configSchema.js';
 import {
   DEFAULT_GEMINI_EMBEDDING_MODEL,
   DEFAULT_GEMINI_FLASH_MODEL,
 } from './models.js';
-import { ClearcutLogger } from '../telemetry/clearcut-logger/clearcut-logger.js';
-import { shouldAttemptBrowserLaunch } from '../utils/browser.js';
-import { MCPOAuthConfig } from '../mcp/oauth-provider.js';
-import { IdeClient } from '../ide/ide-client.js';
+
+// Re-export AuthType for use in other modules
+export { AuthType };
 
 // Re-export OAuth config type
-export type { MCPOAuthConfig };
+  export type { MCPOAuthConfig };
 
 export enum ApprovalMode {
   DEFAULT = 'default',
@@ -75,6 +77,13 @@ export interface TelemetrySettings {
   otlpEndpoint?: string;
   logPrompts?: boolean;
   outfile?: string;
+
+  // 集中式日志配置
+  centralizedLogging?: boolean;  // 是否启用集中式日志
+  logDirectory?: string;         // 日志目录路径 (默认: ~/.sii/telemetry/logs/)
+  logFilePrefix?: string;        // 日志文件前缀 (默认: sii-telemetry)
+  sessionContinuation?: boolean; // 是否支持会话续写 (默认: true)
+  timestampFormat?: string;      // 时间戳格式 (默认: YYYY-MM-DD-HH-mm-ss-SSS)
 }
 
 export interface GeminiCLIExtension {
@@ -287,11 +296,16 @@ export class Config {
     this.showMemoryUsage = params.showMemoryUsage ?? false;
     this.accessibility = params.accessibility ?? {};
     this.telemetrySettings = {
-      enabled: params.telemetry?.enabled ?? false,
-      target: params.telemetry?.target ?? DEFAULT_TELEMETRY_TARGET,
-      otlpEndpoint: params.telemetry?.otlpEndpoint ?? DEFAULT_OTLP_ENDPOINT,
-      logPrompts: params.telemetry?.logPrompts ?? true,
+      enabled: params.telemetry?.enabled ?? (DEFAULT_CONFIG.telemetry?.enabled ?? false),
+      target: params.telemetry?.target ?? (DEFAULT_CONFIG.telemetry?.target ?? DEFAULT_TELEMETRY_TARGET),
+      otlpEndpoint: params.telemetry?.otlpEndpoint ?? (DEFAULT_CONFIG.telemetry?.otlpEndpoint ?? DEFAULT_OTLP_ENDPOINT),
+      logPrompts: params.telemetry?.logPrompts ?? (DEFAULT_CONFIG.telemetry?.logPrompts ?? false),
       outfile: params.telemetry?.outfile,
+      centralizedLogging: params.telemetry?.centralizedLogging ?? (DEFAULT_CONFIG.telemetry?.centralizedLogging ?? false),  // 默认禁用
+      logDirectory: params.telemetry?.logDirectory ?? (DEFAULT_CONFIG.telemetry?.logDirectory ?? 'telemetry/logs'),
+      logFilePrefix: params.telemetry?.logFilePrefix ?? (DEFAULT_CONFIG.telemetry?.logFilePrefix ?? 'sii-telemetry'),
+      sessionContinuation: params.telemetry?.sessionContinuation ?? (DEFAULT_CONFIG.telemetry?.sessionContinuation ?? false),
+      timestampFormat: params.telemetry?.timestampFormat ?? (DEFAULT_CONFIG.telemetry?.timestampFormat ?? 'YYYY-MM-DD-HH-mm-ss-SSS'),
     };
     this.usageStatisticsEnabled = params.usageStatisticsEnabled ?? true;
 
@@ -309,7 +323,7 @@ export class Config {
     this.model = params.model;
     this.extensionContextFilePaths = params.extensionContextFilePaths ?? [];
     this.maxSessionTurns = params.maxSessionTurns ?? -1;
-    this.sessionTokenLimit = params.sessionTokenLimit ?? 32000;
+    this.sessionTokenLimit = params.sessionTokenLimit ?? 128000;
     this.maxFolderItems = params.maxFolderItems ?? 20;
     this.experimentalAcp = params.experimentalAcp ?? false;
     this.listExtensions = params.listExtensions ?? false;
@@ -332,13 +346,8 @@ export class Config {
       initializeTelemetry(this);
     }
 
-    if (this.getUsageStatisticsEnabled()) {
-      ClearcutLogger.getInstance(this)?.logStartSessionEvent(
-        new StartSessionEvent(this),
-      );
-    } else {
-      console.log('Data collection is disabled.');
-    }
+    // Usage statistics collection completely disabled - Google Clearcut removed
+    console.log('Data collection is disabled (Google Clearcut removed).');
   }
 
   async initialize(): Promise<void> {
@@ -514,7 +523,7 @@ export class Config {
   }
 
   getTelemetryLogPromptsEnabled(): boolean {
-    return this.telemetrySettings.logPrompts ?? true;
+    return this.telemetrySettings.logPrompts ?? (DEFAULT_CONFIG.telemetry?.logPrompts ?? false);
   }
 
   getTelemetryOtlpEndpoint(): string {
@@ -527,6 +536,30 @@ export class Config {
 
   getTelemetryOutfile(): string | undefined {
     return this.telemetrySettings.outfile;
+  }
+
+  getTelemetryCentralizedLogging(): boolean {
+    return this.telemetrySettings.centralizedLogging ?? true;
+  }
+
+  getTelemetryLogDirectory(): string {
+    return this.telemetrySettings.logDirectory ?? 'telemetry/logs';
+  }
+
+  getTelemetryLogFilePrefix(): string {
+    return this.telemetrySettings.logFilePrefix ?? 'sii-telemetry';
+  }
+
+  getTelemetrySessionContinuation(): boolean {
+    return this.telemetrySettings.sessionContinuation ?? (DEFAULT_CONFIG.telemetry?.sessionContinuation ?? true);
+  }
+
+  getTelemetryTimestampFormat(): string {
+    return this.telemetrySettings.timestampFormat ?? (DEFAULT_CONFIG.telemetry?.timestampFormat ?? 'YYYY-MM-DD-HH-mm-ss');
+  }
+
+  getTelemetrySettings(): TelemetrySettings {
+    return { ...this.telemetrySettings };
   }
 
   getGeminiClient(): GeminiClient {

@@ -11,18 +11,21 @@ export enum TelemetryTarget {
 }
 
 const DEFAULT_TELEMETRY_TARGET = TelemetryTarget.LOCAL;
-const DEFAULT_OTLP_ENDPOINT = 'http://localhost:4317';
+// OTLP endpoint should only be used when explicitly configured
+// Default to empty string to prioritize local file storage
+const DEFAULT_OTLP_ENDPOINT = '';
 
 export { SpanStatusCode, ValueType } from '@opentelemetry/api';
 export { SemanticAttributes } from '@opentelemetry/semantic-conventions';
+export { CentralizedTelemetryLogger } from './centralizedLogger.js';
 export {
-    logApiError, logApiRequest, logApiResponse, logCliConfiguration, logFlashFallback, logToolCall, logUserPrompt
+    logApiError, logApiRequest, logApiResponse, logCliConfiguration, logFlashDecidedToContinue, logFlashFallback, logLoopDetected, logMalformedJsonResponse, logNextSpeakerCheck, logSlashCommand, logToolCall, logUserPrompt
 } from './loggers.js';
 export {
     initializeTelemetry, isTelemetrySdkInitialized, shutdownTelemetry
 } from './sdk.js';
 export {
-    ApiErrorEvent, ApiRequestEvent, ApiResponseEvent, EndSessionEvent, FlashFallbackEvent, StartSessionEvent, TelemetryEvent, ToolCallEvent, UserPromptEvent
+    ApiErrorEvent, ApiRequestEvent, ApiResponseEvent, EndSessionEvent, FlashDecidedToContinueEvent, FlashFallbackEvent, LoopDetectedEvent, MalformedJsonResponseEvent, NextSpeakerCheckEvent, SlashCommandEvent, StartSessionEvent, TelemetryEvent, ToolCallEvent, UserPromptEvent
 } from './types.js';
 export * from './uiTelemetry.js';
 export { DEFAULT_OTLP_ENDPOINT, DEFAULT_TELEMETRY_TARGET };

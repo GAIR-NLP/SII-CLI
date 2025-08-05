@@ -4,16 +4,16 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import * as vscode from 'vscode';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import {
+    isInitializeRequest,
+    type JSONRPCNotification,
+} from '@modelcontextprotocol/sdk/types.js';
 import express, { Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
-import {
-  isInitializeRequest,
-  type JSONRPCNotification,
-} from '@modelcontextprotocol/sdk/types.js';
 import { Server as HTTPServer } from 'node:http';
+import * as vscode from 'vscode';
 import { RecentFilesManager } from './recent-files-manager.js';
 
 const MCP_SESSION_ID_HEADER = 'mcp-session-id';
@@ -140,7 +140,7 @@ export class IDEServer {
         res.status(400).json({
           jsonrpc: '2.0',
           error: {
-            code: -32000,
+            code: -128000,
             message:
               'Bad Request: No valid session ID provided for non-initialize request.',
           },

@@ -6,9 +6,9 @@
 
 import { GenerateContentResponseUsageMetadata } from '@google/genai';
 import { Config } from '../config/config.js';
+import { AuthType } from '../core/contentGenerator.js';
 import { CompletedToolCall } from '../core/coreToolScheduler.js';
 import { ToolConfirmationOutcome } from '../tools/tools.js';
-import { AuthType } from '../core/contentGenerator.js';
 
 export enum ToolCallDecision {
   ACCEPT = 'accept',
@@ -278,6 +278,185 @@ export class FlashDecidedToContinueEvent {
   }
 }
 
+export class NextSpeakerCheckEvent {
+  'event.name': 'next_speaker_check';
+  'event.timestamp': string; // ISO 8601
+  prompt_id: string;
+  finish_reason: string;
+  result: string;
+
+  constructor(prompt_id: string, finish_reason: string, result: string) {
+    this['event.name'] = 'next_speaker_check';
+    this['event.timestamp'] = new Date().toISOString();
+    this.prompt_id = prompt_id;
+    this.finish_reason = finish_reason;
+    this.result = result;
+  }
+}
+
+export class SlashCommandEvent {
+  'event.name': 'slash_command';
+  'event.timestamp': string; // ISO 8601
+  command: string;
+  subcommand?: string;
+
+  constructor(command: string, subcommand?: string) {
+    this['event.name'] = 'slash_command';
+    this['event.timestamp'] = new Date().toISOString();
+    this.command = command;
+    this.subcommand = subcommand;
+  }
+}
+
+export class MalformedJsonResponseEvent {
+  'event.name': 'malformed_json_response';
+  'event.timestamp': string; // ISO 8601
+  model: string;
+
+  constructor(model: string) {
+    this['event.name'] = 'malformed_json_response';
+    this['event.timestamp'] = new Date().toISOString();
+    this.model = model;
+  }
+}
+
+// 新增的遥测事件类型
+export class SessionStartEvent {
+  'event.name': 'session_start';
+  'event.timestamp': string;
+  session_id: string;
+  cli_version: string;
+  node_version: string;
+  platform: string;
+  working_directory: string;
+  command_line_args: string[];
+
+  constructor(
+    session_id: string,
+    cli_version: string,
+    working_directory: string,
+    command_line_args: string[]
+  ) {
+    this['event.name'] = 'session_start';
+    this['event.timestamp'] = new Date().toISOString();
+    this.session_id = session_id;
+    this.cli_version = cli_version;
+    this.node_version = process.version;
+    this.platform = process.platform;
+    this.working_directory = working_directory;
+    this.command_line_args = command_line_args;
+  }
+}
+
+export class SessionEndEvent {
+  'event.name': 'session_end';
+  'event.timestamp': string;
+  session_id: string;
+  duration_ms: number;
+  exit_code?: number;
+  total_prompts: number;
+  total_tool_calls: number;
+  total_api_requests: number;
+
+  constructor(
+    session_id: string,
+    duration_ms: number,
+    stats: {
+      total_prompts: number;
+      total_tool_calls: number;
+      total_api_requests: number;
+      exit_code?: number;
+    }
+  ) {
+    this['event.name'] = 'session_end';
+    this['event.timestamp'] = new Date().toISOString();
+    this.session_id = session_id;
+    this.duration_ms = duration_ms;
+    this.exit_code = stats.exit_code;
+    this.total_prompts = stats.total_prompts;
+    this.total_tool_calls = stats.total_tool_calls;
+    this.total_api_requests = stats.total_api_requests;
+  }
+}
+
+export class CliStartEvent {
+  'event.name': 'cli_start';
+  'event.timestamp': string;
+  session_id: string;
+  startup_time_ms: number;
+  config_loaded: boolean;
+  telemetry_enabled: boolean;
+  memory_files_found: number;
+
+  constructor(
+    session_id: string,
+    startup_time_ms: number,
+    config_loaded: boolean,
+    telemetry_enabled: boolean,
+    memory_files_found: number
+  ) {
+    this['event.name'] = 'cli_start';
+    this['event.timestamp'] = new Date().toISOString();
+    this.session_id = session_id;
+    this.startup_time_ms = startup_time_ms;
+    this.config_loaded = config_loaded;
+    this.telemetry_enabled = telemetry_enabled;
+    this.memory_files_found = memory_files_found;
+  }
+}
+
+export class ConfigChangeEvent {
+  'event.name': 'config_change';
+  'event.timestamp': string;
+  session_id: string;
+  config_key: string;
+  old_value: any;
+  new_value: any;
+  scope: string;
+
+  constructor(
+    session_id: string,
+    config_key: string,
+    old_value: any,
+    new_value: any,
+    scope: string
+  ) {
+    this['event.name'] = 'config_change';
+    this['event.timestamp'] = new Date().toISOString();
+    this.session_id = session_id;
+    this.config_key = config_key;
+    this.old_value = old_value;
+    this.new_value = new_value;
+    this.scope = scope;
+  }
+}
+
+export class ErrorEvent {
+  'event.name': 'error';
+  'event.timestamp': string;
+  session_id: string;
+  error_type: string;
+  error_message: string;
+  stack_trace?: string;
+  context?: Record<string, any>;
+
+  constructor(
+    session_id: string,
+    error_type: string,
+    error_message: string,
+    stack_trace?: string,
+    context?: Record<string, any>
+  ) {
+    this['event.name'] = 'error';
+    this['event.timestamp'] = new Date().toISOString();
+    this.session_id = session_id;
+    this.error_type = error_type;
+    this.error_message = error_message;
+    this.stack_trace = stack_trace;
+    this.context = context;
+  }
+}
+
 export type TelemetryEvent =
   | StartSessionEvent
   | EndSessionEvent
@@ -288,4 +467,12 @@ export type TelemetryEvent =
   | ApiResponseEvent
   | FlashFallbackEvent
   | LoopDetectedEvent
-  | FlashDecidedToContinueEvent;
+  | FlashDecidedToContinueEvent
+  | NextSpeakerCheckEvent
+  | SlashCommandEvent
+  | MalformedJsonResponseEvent
+  | SessionStartEvent
+  | SessionEndEvent
+  | CliStartEvent
+  | ConfigChangeEvent
+  | ErrorEvent;

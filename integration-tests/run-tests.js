@@ -4,11 +4,11 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { spawnSync, spawn } from 'child_process';
-import { mkdirSync, rmSync, createWriteStream } from 'fs';
-import { join, dirname, basename } from 'path';
-import { fileURLToPath } from 'url';
+import { spawn, spawnSync } from 'child_process';
+import { createWriteStream, mkdirSync, rmSync } from 'fs';
 import { glob } from 'glob';
+import { basename, dirname, join } from 'path';
+import { fileURLToPath } from 'url';
 
 async function main() {
   const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -98,9 +98,15 @@ async function main() {
           ...process.env,
           GEMINI_CLI_INTEGRATION_TEST: 'true',
           INTEGRATION_TEST_FILE_DIR: testFileDir,
+          TELEMETRY_LOG_FILE: join(testFileDir, 'telemetry.log'),
           KEEP_OUTPUT: keepOutput.toString(),
           VERBOSE: verbose.toString(),
           TEST_FILE_NAME: testFileName,
+          // Ensure API keys are passed through
+          OPENAI_API_KEY: process.env.OPENAI_API_KEY,
+          OPENAI_BASE_URL: process.env.OPENAI_BASE_URL,
+          OPENAI_MODEL: process.env.OPENAI_MODEL,
+          GEMINI_API_KEY: process.env.GEMINI_API_KEY,
         },
       });
 

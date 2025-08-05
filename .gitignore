@@ -43,3 +43,11 @@ packages/vscode-ide-companion/*.vsix
 # Sii Cli Configs
 .sii/
 logs/
+
+# Refer
+refer/
+quick-analysis.sh
+comparison-analysis/
+.augment/
+TELEMETRY_RESTORATION_PROGRESS.md
+DEV.md
