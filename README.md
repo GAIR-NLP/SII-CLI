@@ -1,235 +1,94 @@
 # Sii CLI
 
-Sii CLI 是由 Sii Group 开发的交互式命令行工具，专门用于软件工程任务。它是一个基于 AI 的智能助手，可以帮助开发者高效、安全地完成各种编程任务。
+[中文版](./README_zh.md)
 
-## 功能特性
+Sii CLI is an interactive command-line tool developed by Sii Group, specifically designed for software engineering tasks. It is an AI-powered intelligent assistant that helps developers complete various programming tasks efficiently and securely.
 
-- 🤖 **AI 驱动的代码助手**：基于先进的 AI 模型，提供智能的代码分析、生成和修改建议
-- 🔧 **多语言支持**：支持 TypeScript、JavaScript、Python、Go 等多种编程语言
-- 🛡️ **安全沙箱环境**：提供多种沙箱选项，确保代码执行的安全性
-- 📦 **项目感知**：自动识别项目结构和约定，提供符合项目规范的建议
-- 🎨 **现代化 UI**：基于 React 和 Ink 构建的美观命令行界面
-- 🔍 **智能搜索**：强大的代码搜索和分析功能
+## Background
 
-## 系统要求
+The development of `sii-cli` follows a unique technological evolution:
+
+- **Original Project**: `gemini-cli` - An internal Google project with a complete telemetry system.
+- **First Fork**: `qwen-code` - A fork of `gemini-cli` by the Qwen team, which **removed the telemetry system**.
+- **Current Project**: `sii-cli` - Based on `qwen-code`, this project has been enhanced to **restore the telemetry system**, enabling better understanding of user behavior and continuous improvement of the tool.
+
+## Features
+
+- 🤖 **AI-Driven Code Assistant**: Provides intelligent code analysis, generation, and modification suggestions based on advanced AI models.
+- 🔧 **Multi-Language Support**: Supports multiple programming languages, including TypeScript, JavaScript, Python, Go, and more.
+- 🛡️ **Secure Sandbox Environment**: Offers various sandbox options to ensure the security of code execution.
+- 📦 **Project-Aware**: Automatically recognizes project structures and conventions to provide suggestions that align with project norms.
+- 🎨 **Modern UI**: A beautiful command-line interface built with React and Ink.
+- 🔍 **Intelligent Search**: Powerful code search and analysis capabilities.
+
+## System Requirements
 
 - **Node.js**: >= 20.0.0
-- **操作系统**: Linux, macOS, Windows
-- **Git**: 用于版本控制功能
+- **Operating System**: Linux, macOS, Windows
+- **Git**: For version control functions.
 
-## 安装
+## Installation
 
-### 从源码构建
+### Build from Source
 
-1. **克隆仓库**
-   ```bash
-   git clone https://github.com/GAIR-NLP/sii-cli.git
-   cd sii-cli
-   ```
+1.  **Clone the repository**
+    ```bash
+    git clone https://github.com/GAIR-NLP/sii-cli.git
+    cd sii-cli
+    ```
 
-2. **安装依赖**
-   ```bash
-   npm install
-   ```
+2.  **Install dependencies**
+    ```bash
+    npm install
+    ```
 
-3. **构建项目**
-   ```bash
-   npm run build
-   # 或者全局安装
-   npm install -g .
-   ```
+3.  **Build the project**
+    ```bash
+    npm run build
+    # Or install globally
+    npm install -g .
+    ```
 
-4. **运行 CLI**
-   ```bash
-   npm start
-   # 或者如果已经全局安装
-   # sii
-   ```
+4.  **Run the CLI**
+    ```bash
+    npm start
+    # Or if installed globally
+    # sii
+    ```
 
-## 使用方法
+## Usage
 
-### 基本命令
+### Basic Commands
 
-启动 Sii CLI：
+Start the Sii CLI:
 ```bash
 npm start
-# 或者如果已经全局安装
+# Or if installed globally
 # sii
 ```
 
-### 调试模式
+### Debug Mode
 
-启动调试模式：
+Start in debug mode:
 ```bash
 npm run debug
 ```
 
-### 沙箱环境
+## Telemetry
 
-Sii CLI 支持多种沙箱环境以确保代码执行的安全性：
+`sii-cli` includes a telemetry system to collect usage data. This helps us understand how the tool is used, identify common issues, and continuously improve the user experience. We are committed to protecting user privacy, and all collected data is anonymized and used only for analysis purposes.
 
-#### macOS Seatbelt
-在 macOS 上，默认使用 Seatbelt 沙箱：
-```bash
-# 设置环境变量启用沙箱
-export GEMINI_SANDBOX=true
-```
+## Contributing
 
-#### 容器沙箱（推荐）
-支持 Docker 或 Podman：
-```bash
-# 使用 Docker
-export GEMINI_SANDBOX=docker
+We welcome community contributions! Please follow these steps:
 
-# 使用 Podman  
-export GEMINI_SANDBOX=podman
+1.  **Fork the repository** and create a feature branch.
+2.  **Follow the coding standards**:
+    -   Use TypeScript.
+    -   Adhere to the existing code style.
+    -   Write test cases.
+3.  **Submit a Pull Request**.
 
-# 构建沙箱容器
-npm run build:all
-```
+## License
 
-## 项目结构
-
-```
-sii-cli/
-├── packages/
-│   ├── cli/           # 命令行界面
-│   ├── core/          # 核心逻辑
-│   └── vscode-ide-companion/  # VS Code 扩展
-├── scripts/           # 构建和开发脚本
-├── integration-tests/ # 集成测试
-├── docs/             # 文档
-└── .aoneci/          # CI/CD 配置
-```
-
-## 开发指南
-
-### 运行测试
-
-```bash
-# 运行单元测试
-npm run test
-
-# 运行集成测试
-npm run test:e2e
-
-# 运行所有测试
-npm run test:ci
-```
-
-### 代码质量检查
-
-```bash
-# 代码格式化
-npm run format
-
-# 代码检查
-npm run lint
-
-# 类型检查
-npm run typecheck
-
-# 完整预检查（推荐在提交前运行）
-npm run preflight
-```
-
-### 调试
-
-#### VS Code 调试
-1. 按 `F5` 启动调试模式
-2. 或者运行：
-   ```bash
-   npm run debug
-   ```
-
-#### React DevTools
-调试 CLI 的 React UI：
-```bash
-# 启动开发模式
-DEV=true npm start
-
-# 安装并运行 React DevTools
-npx react-devtools@4.28.5
-```
-
-## 配置
-
-### 环境变量
-
-在项目根目录创建 `.env` 文件：
-
-```bash
-# 启用沙箱
-GEMINI_SANDBOX=true
-
-# 设置 API 密钥（如果需要）
-GEMINI_API_KEY=your_api_key_here
-
-# 调试模式
-DEBUG=1
-
-# 开发模式
-DEV=true
-```
-
-### 沙箱配置
-
-#### 自定义沙箱配置
-在项目的 `.sii/` 目录下创建自定义配置：
-
-```bash
-# 自定义 Dockerfile
-.sii/sandbox.Dockerfile
-
-# 自定义启动脚本
-.sii/sandbox.bashrc
-
-# 自定义 macOS 沙箱配置
-.sii/sandbox-macos-custom.sb
-```
-
-#### 网络代理
-配置沙箱网络代理：
-```bash
-export GEMINI_SANDBOX_PROXY_COMMAND="your_proxy_command"
-```
-
-## 贡献指南
-
-我们欢迎社区贡献！请遵循以下步骤：
-
-1. **Fork 仓库**并创建功能分支
-2. **遵循代码规范**：
-   - 使用 TypeScript
-   - 遵循现有的代码风格
-   - 编写测试用例
-3. **运行预检查**：
-   ```bash
-   npm run preflight
-   ```
-4. **提交 Pull Request**
-
-### 代码规范
-
-- 优先使用函数式编程和 React Hooks
-- 避免使用 `any` 类型，优先使用 `unknown`
-- 使用 ES 模块语法进行封装
-- 遵循项目的 TypeScript 和 React 最佳实践
-
-## 许可证
-
-本项目采用 [LICENSE](LICENSE) 文件中指定的许可证。
-
-## 支持
-
-- **问题报告**：请在 [GitHub Issues](https://github.com/GAIR-NLP/sii-cli/issues) 中提交
-- **功能请求**：同样在 GitHub Issues 中提交
-- **文档**：查看 `docs/` 目录获取更多详细信息
-
-## 更新日志
-
-查看 [ROADMAP.md](ROADMAP.md) 了解项目规划和更新计划。
-
----
-
-**注意**：本项目正在积极开发中，API 和功能可能会发生变化。建议在生产环境使用前进行充分测试。
+This project is licensed under the terms of the [LICENSE](LICENSE) file.
