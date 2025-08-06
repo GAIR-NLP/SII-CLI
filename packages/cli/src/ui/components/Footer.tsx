@@ -16,6 +16,7 @@ import React from 'react';
 import { Colors } from '../colors.js';
 import { ConsoleSummaryDisplay } from './ConsoleSummaryDisplay.js';
 import { MemoryUsageDisplay } from './MemoryUsageDisplay.js';
+import { SessionStatsState } from '../contexts/SessionContext.js';
 
 interface FooterProps {
   model: string;
@@ -30,6 +31,7 @@ interface FooterProps {
   promptTokenCount: number;
   nightly: boolean;
   vimMode?: string;
+  sessionStats?: SessionStatsState;
 }
 
 export const Footer: React.FC<FooterProps> = ({
@@ -45,9 +47,20 @@ export const Footer: React.FC<FooterProps> = ({
   promptTokenCount,
   nightly,
   vimMode,
+  sessionStats,
 }) => {
   const limit = tokenLimit(model);
   const percentage = promptTokenCount / limit;
+  
+  // Calculate cumulative input and output tokens
+  const totalInputTokens = sessionStats ? Object.values(sessionStats.metrics.models).reduce(
+    (acc, model) => acc + model.tokens.prompt,
+    0
+  ) : 0;
+  const totalOutputTokens = sessionStats ? Object.values(sessionStats.metrics.models).reduce(
+    (acc, model) => acc + model.tokens.candidates,
+    0
+  ) : 0;
 
   return (
     <Box justifyContent="space-between" width="100%">
@@ -102,7 +115,7 @@ export const Footer: React.FC<FooterProps> = ({
           {' '}
           {model}{' '}
           <Text color={Colors.Gray}>
-            ({((1 - percentage) * 100).toFixed(0)}% context left)
+            ({((1 - percentage) * 100).toFixed(0)}% context left | In: {totalInputTokens.toLocaleString()} | Out: {totalOutputTokens.toLocaleString()})
           </Text>
         </Text>
         {corgiMode && (
