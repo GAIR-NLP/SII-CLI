@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { Config, GitService } from '@sii-cli/sii-cli-core';
+import { Config, GitService } from '@gair/sii-cli-core';
 import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';

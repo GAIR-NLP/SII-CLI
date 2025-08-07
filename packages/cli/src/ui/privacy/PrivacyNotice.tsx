@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { type Config, AuthType } from '@sii-cli/sii-cli-core';
+import { type Config, AuthType } from '@gair/sii-cli-core';
 import { Box } from 'ink';
 import { CloudFreePrivacyNotice } from './CloudFreePrivacyNotice.js';
 import { CloudPaidPrivacyNotice } from './CloudPaidPrivacyNotice.js';

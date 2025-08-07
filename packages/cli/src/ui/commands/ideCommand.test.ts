@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { type Config } from '@sii-cli/sii-cli-core';
+import { type Config } from '@gair/sii-cli-core';
 import * as child_process from 'child_process';
 import { glob } from 'glob';
 import {
@@ -19,7 +19,7 @@ import {
 import { ideCommand } from './ideCommand.js';
 import { type CommandContext } from './types.js';
 
-import { IDEConnectionStatus } from '@sii-cli/sii-cli-core/index.js';
+import { IDEConnectionStatus } from '@gair/sii-cli-core/index.js';
 
 vi.mock('child_process');
 vi.mock('glob');

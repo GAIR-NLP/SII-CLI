@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { unescapePath } from '@sii-cli/sii-cli-core';
+import { unescapePath } from '@gair/sii-cli-core';
 import { spawnSync } from 'child_process';
 import fs from 'fs';
 import os from 'os';

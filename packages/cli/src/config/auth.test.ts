@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { AuthType } from '@sii-cli/sii-cli-core';
+import { AuthType } from '@gair/sii-cli-core';
 import { vi } from 'vitest';
 import { validateAuthMethod } from './auth.js';
 

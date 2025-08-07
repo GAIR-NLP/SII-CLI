@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { AuthType } from '@sii-cli/sii-cli-core';
+import { AuthType } from '@gair/sii-cli-core';
 import { Box, Text, useInput } from 'ink';
 import React, { useState } from 'react';
 import {
@@ -72,7 +72,7 @@ export function AuthDialog({
   const handleAuthSelect = (authMethod: AuthType) => {
     const error = validateAuthMethod(authMethod);
     if (error) {
-      if (authMethod === AuthType.USE_OPENAI && !process.env.OPENAI_API_KEY) {
+      if (authMethod === AuthType.USE_OPENAI && !process.env.SII_OPENAI_API_KEY) {
         setShowOpenAIKeyPrompt(true);
         setErrorMessage(null);
       } else {

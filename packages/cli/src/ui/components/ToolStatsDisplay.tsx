@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { ToolCallStats } from '@sii-cli/sii-cli-core';
+import { ToolCallStats } from '@gair/sii-cli-core';
 import { Box, Text } from 'ink';
 import React from 'react';
 import { Colors } from '../colors.js';

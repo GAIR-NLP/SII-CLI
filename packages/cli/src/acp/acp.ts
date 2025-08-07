@@ -6,7 +6,7 @@
 
 /* ACP defines a schema for a simple (experimental) JSON-RPC protocol that allows GUI applications to interact with agents. */
 
-import { Icon } from '@sii-cli/sii-cli-core';
+import { Icon } from '@gair/sii-cli-core';
 import { ReadableStream, WritableStream } from 'node:stream/web';
 
 export class ClientConnection implements Client {

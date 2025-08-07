@@ -4,8 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { Config, GitService, Logger } from '@gair/sii-cli-core';
 import { Content } from '@google/genai';
-import { Config, GitService, Logger } from '@sii-cli/sii-cli-core';
 import { LoadedSettings } from '../../config/settings.js';
 import { SessionStatsState } from '../contexts/SessionContext.js';
 import { UseHistoryManagerReturn } from '../hooks/useHistoryManager.js';

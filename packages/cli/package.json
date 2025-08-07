@@ -1,6 +1,6 @@
 {
-  "name": "@sii-cli/sii-cli",
-  "version": "0.0.1",
+  "name": "@gair/sii-cli",
+  "version": "0.0.2",
   "description": "Sii Cli",
   "repository": {
     "type": "git",
@@ -25,13 +25,14 @@
     "dist"
   ],
   "config": {
-    "sandboxImageUri": "ghcr.io/GAIR-NLP/sii-cli:0.0.1"
+    "sandboxImageUri": "ghcr.io/GAIR-NLP/sii-cli:0.0.2"
   },
   "dependencies": {
-    "@sii-cli/sii-cli-core": "file:../core",
+    "@gair/sii-cli-core": "file:../core",
     "@google/genai": "1.9.0",
     "@iarna/toml": "^2.2.5",
     "@types/update-notifier": "^6.0.8",
+    "clipboardy": "^4.0.0",
     "command-exists": "^1.2.9",
     "diff": "^7.0.0",
     "dotenv": "^17.1.0",

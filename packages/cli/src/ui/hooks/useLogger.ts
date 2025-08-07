@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { Logger, sessionId } from '@sii-cli/sii-cli-core';
+import { Logger, sessionId } from '@gair/sii-cli-core';
 import { useEffect, useState } from 'react';
 
 /**

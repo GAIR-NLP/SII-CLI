@@ -4,14 +4,14 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { type PartListUnion } from '@google/genai';
 import {
     Config,
     GeminiClient,
     isBinary,
     ShellExecutionResult,
     ShellExecutionService,
-} from '@sii-cli/sii-cli-core';
+} from '@gair/sii-cli-core';
+import { type PartListUnion } from '@google/genai';
 import crypto from 'crypto';
 import fs from 'fs';
 import os from 'os';

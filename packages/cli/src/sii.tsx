@@ -15,7 +15,7 @@ import {
     sessionId,
     ShellTool,
     WriteFileTool
-} from '@sii-cli/sii-cli-core';
+} from '@gair/sii-cli-core';
 import { render } from 'ink';
 import { spawn } from 'node:child_process';
 import os from 'node:os';
@@ -115,6 +115,20 @@ export async function main() {
   const workspaceRoot = process.cwd();
   const settings = loadSettings(workspaceRoot);
 
+  // 执行 SII 环境变量检查
+  const { SiiEnvironmentManager } = await import('@gair/sii-cli-core');
+
+  // 检查环境变量状态
+  const envStatus = SiiEnvironmentManager.getEnvironmentStatus();
+
+  // 设置全局配置状态，供 UI 组件使用
+  (global as any).siiConfigStatus = {
+    isComplete: envStatus.isComplete,
+    canMigrate: SiiEnvironmentManager.canAutoMigrate(),
+    shouldShowMigrationPrompt: SiiEnvironmentManager.shouldShowMigrationPrompt(),
+    hasLegacyVars: envStatus.legacyDetection.hasLegacyVars,
+  };
+
   await cleanupCheckpoints();
   if (settings.errors.length > 0) {
     for (const error of settings.errors) {
@@ -139,7 +153,7 @@ export async function main() {
 
   // 使用新的配置管理系统获取遥测设置
   try {
-    const { getGlobalConfigAdapter } = await import('@sii-cli/sii-cli-core');
+    const { getGlobalConfigAdapter } = await import('@gair/sii-cli-core');
     const configAdapter = getGlobalConfigAdapter(workspaceRoot);
     const configManager = configAdapter.getConfigManager();
     const telemetrySettings = configManager.get('telemetry');

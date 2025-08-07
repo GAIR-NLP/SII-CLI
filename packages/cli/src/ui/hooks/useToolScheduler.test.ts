@@ -5,7 +5,6 @@
  */
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { FunctionResponse, PartUnion } from '@google/genai';
 import {
     ApprovalMode,
     Config,
@@ -19,7 +18,8 @@ import {
     ToolConfirmationOutcome,
     ToolRegistry,
     ToolResult,
-} from '@sii-cli/sii-cli-core';
+} from '@gair/sii-cli-core';
+import { FunctionResponse, PartUnion } from '@google/genai';
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, Mock, vi } from 'vitest';
 import {
@@ -33,8 +33,8 @@ import {
 } from './useReactToolScheduler.js';
 
 // Mocks
-vi.mock('@sii-cli/sii-cli-core', async () => {
-  const actual = await vi.importActual('@sii-cli/sii-cli-core');
+vi.mock('@gair/sii-cli-core', async () => {
+  const actual = await vi.importActual('@gair/sii-cli-core');
   return {
     ...actual,
     ToolRegistry: vi.fn(),

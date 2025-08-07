@@ -4,13 +4,13 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { PartListUnion, PartUnion } from '@google/genai';
 import {
     Config,
     getErrorMessage,
     isNodeError,
     unescapePath,
-} from '@sii-cli/sii-cli-core';
+} from '@gair/sii-cli-core';
+import { PartListUnion, PartUnion } from '@google/genai';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import {

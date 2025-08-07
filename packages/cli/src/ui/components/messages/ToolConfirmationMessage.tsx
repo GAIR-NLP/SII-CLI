@@ -10,7 +10,7 @@ import {
     ToolConfirmationOutcome,
     ToolExecuteConfirmationDetails,
     ToolMcpConfirmationDetails,
-} from '@sii-cli/sii-cli-core';
+} from '@gair/sii-cli-core';
 import { Box, Text, useInput } from 'ink';
 import React from 'react';
 import { Colors } from '../../colors.js';

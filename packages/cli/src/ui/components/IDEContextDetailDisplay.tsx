@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { type OpenFiles } from '@sii-cli/sii-cli-core';
+import { type OpenFiles } from '@gair/sii-cli-core';
 import { Box, Text } from 'ink';
 import path from 'node:path';
 import { Colors } from '../colors.js';

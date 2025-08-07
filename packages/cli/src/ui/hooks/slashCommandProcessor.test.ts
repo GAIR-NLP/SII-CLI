@@ -39,7 +39,7 @@ vi.mock('../contexts/SessionContext.js', () => ({
   useSessionStats: vi.fn(() => ({ stats: {} })),
 }));
 
-import { Config, ToolConfirmationOutcome } from '@sii-cli/sii-cli-core';
+import { Config, ToolConfirmationOutcome } from '@gair/sii-cli-core';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { LoadedSettings } from '../../config/settings.js';

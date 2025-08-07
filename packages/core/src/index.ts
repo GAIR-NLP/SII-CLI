@@ -10,8 +10,13 @@ export * from './config/configAdapter.js';
 
 export * from './config/configInitializer.js';
 export * from './config/configManager.js';
+export * from './config/configPersistenceManager.js';
 export * from './config/configSchema.js';
+export * from './config/configStatusChecker.js';
 export * from './config/configTemplates.js';
+export * from './config/environmentHandler.js';
+export * from './config/firstTimeSetupGuide.js';
+export * from './config/siiEnvironmentManager.js';
 
 // Export Core Logic
 export * from './core/client.js';

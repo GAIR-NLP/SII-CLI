@@ -14,8 +14,8 @@ import {
     vi,
 } from 'vitest';
 
+import { GeminiClient } from '@gair/sii-cli-core';
 import { Content } from '@google/genai';
-import { GeminiClient } from '@sii-cli/sii-cli-core';
 import { createMockCommandContext } from '../../test-utils/mockCommandContext.js';
 import {
     type CommandContext,

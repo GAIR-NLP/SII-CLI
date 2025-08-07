@@ -8,15 +8,15 @@ import {
     shortenPath,
     tildeifyPath,
     tokenLimit,
-} from '@sii-cli/sii-cli-core';
+} from '@gair/sii-cli-core';
 import { Box, Text } from 'ink';
 import Gradient from 'ink-gradient';
 import process from 'node:process';
 import React from 'react';
 import { Colors } from '../colors.js';
+import { SessionStatsState } from '../contexts/SessionContext.js';
 import { ConsoleSummaryDisplay } from './ConsoleSummaryDisplay.js';
 import { MemoryUsageDisplay } from './MemoryUsageDisplay.js';
-import { SessionStatsState } from '../contexts/SessionContext.js';
 
 interface FooterProps {
   model: string;

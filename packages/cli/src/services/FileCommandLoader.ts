@@ -4,12 +4,12 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import toml from '@iarna/toml';
 import {
     Config,
     getProjectCommandsDir,
     getUserCommandsDir,
-} from '@sii-cli/sii-cli-core';
+} from '@gair/sii-cli-core';
+import toml from '@iarna/toml';
 import { promises as fs } from 'fs';
 import { glob } from 'glob';
 import path from 'path';

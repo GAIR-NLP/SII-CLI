@@ -1,6 +1,6 @@
 {
-  "name": "@sii-cli/sii-cli-core",
-  "version": "0.0.1",
+  "name": "@gair/sii-cli-core",
+  "version": "0.0.2",
   "description": "Sii Cli Core",
   "repository": {
     "type": "git",

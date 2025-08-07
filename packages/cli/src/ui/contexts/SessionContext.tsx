@@ -17,7 +17,7 @@ import {
     ModelMetrics,
     SessionMetrics,
     uiTelemetryService,
-} from '@sii-cli/sii-cli-core';
+} from '@gair/sii-cli-core';
 
 // --- Interface Definitions ---
 

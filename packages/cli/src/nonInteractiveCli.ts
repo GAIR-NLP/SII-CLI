@@ -5,19 +5,19 @@
  */
 
 import {
-    Content,
-    FunctionCall,
-    GenerateContentResponse,
-    Part,
-} from '@google/genai';
-import {
     Config,
     ToolCallRequestInfo,
     ToolRegistry,
     executeToolCall,
     isTelemetrySdkInitialized,
     shutdownTelemetry,
-} from '@sii-cli/sii-cli-core';
+} from '@gair/sii-cli-core';
+import {
+    Content,
+    FunctionCall,
+    GenerateContentResponse,
+    Part,
+} from '@google/genai';
 
 import { parseAndFormatApiError } from './ui/utils/errorParsing.js';
 

@@ -5,33 +5,33 @@
  */
 
 import {
-    ApprovalMode,
-    AuthType,
-    EditorType,
-    FlashFallbackEvent,
-    getAllGeminiMdFilenames,
-    getErrorMessage,
-    ideContext,
-    isEditorAvailable,
-    isGenericQuotaExceededError,
-    isProQuotaExceededError,
-    logFlashFallback,
-    UserTierId,
-    type Config,
-    type OpenFiles,
-} from '@sii-cli/sii-cli-core';
+  ApprovalMode,
+  AuthType,
+  EditorType,
+  FlashFallbackEvent,
+  getAllGeminiMdFilenames,
+  getErrorMessage,
+  ideContext,
+  isEditorAvailable,
+  isGenericQuotaExceededError,
+  isProQuotaExceededError,
+  logFlashFallback,
+  UserTierId,
+  type Config,
+  type OpenFiles,
+} from '@gair/sii-cli-core';
 import ansiEscapes from 'ansi-escapes';
 import * as fs from 'fs';
 import {
-    Box,
-    DOMElement,
-    measureElement,
-    Static,
-    Text,
-    useInput,
-    useStdin,
-    useStdout,
-    type Key as InkKeyType,
+  Box,
+  DOMElement,
+  measureElement,
+  Static,
+  Text,
+  useInput,
+  useStdin,
+  useStdout,
+  type Key as InkKeyType,
 } from 'ink';
 import process from 'node:process';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -58,13 +58,14 @@ import { useTextBuffer } from './components/shared/text-buffer.js';
 import { ShellConfirmationDialog } from './components/ShellConfirmationDialog.js';
 import { ShellModeIndicator } from './components/ShellModeIndicator.js';
 import { ShowMoreLines } from './components/ShowMoreLines.js';
+import { StableSiiConfigDialog } from './components/StableSiiConfigDialog.js';
 import { ThemeDialog } from './components/ThemeDialog.js';
 import { Tips } from './components/Tips.js';
 import { UpdateNotification } from './components/UpdateNotification.js';
 import { OverflowProvider } from './contexts/OverflowContext.js';
 import {
-    SessionStatsProvider,
-    useSessionStats,
+  SessionStatsProvider,
+  useSessionStats,
 } from './contexts/SessionContext.js';
 import { StreamingContext } from './contexts/StreamingContext.js';
 import { useVimMode, VimModeProvider } from './contexts/VimModeContext.js';
@@ -146,6 +147,7 @@ const App = ({ config, settings, startupWarnings = [], version }: AppProps) => {
   const [themeError, setThemeError] = useState<string | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const [editorError, setEditorError] = useState<string | null>(null);
+  const [isSiiConfigDialogOpen, setIsSiiConfigDialogOpen] = useState(false);
   const [footerHeight, setFooterHeight] = useState<number>(0);
   const [corgiMode, setCorgiMode] = useState(false);
   const [currentModel, setCurrentModel] = useState(config.getModel());
@@ -232,10 +234,20 @@ const App = ({ config, settings, startupWarnings = [], version }: AppProps) => {
       const error = validateAuthMethod(settings.merged.selectedAuthType);
       if (error) {
         setAuthError(error);
-        openAuthDialog();
+        // 不自动打开认证对话框，让用户可以使用配置命令
+        // openAuthDialog();
       }
     }
   }, [settings.merged.selectedAuthType, openAuthDialog, setAuthError]);
+
+  // 检查 SII 配置状态并显示配置对话框
+  useEffect(() => {
+    const siiStatus = (global as any).siiConfigStatus;
+    if (siiStatus && (!siiStatus.isComplete || siiStatus.shouldShowMigrationPrompt)) {
+      // 如果配置不完整或需要迁移，显示配置对话框
+      setIsSiiConfigDialogOpen(true);
+    }
+  }, []);
 
   // Sync user tier from config when authentication changes
   useEffect(() => {
@@ -439,6 +451,17 @@ const App = ({ config, settings, startupWarnings = [], version }: AppProps) => {
     setAuthError('reauth required');
     openAuthDialog();
   }, [openAuthDialog, setAuthError]);
+
+  // SII 配置对话框回调
+  const handleSiiConfigClose = useCallback(() => {
+    setIsSiiConfigDialogOpen(false);
+  }, []);
+
+  const handleSiiConfigured = useCallback(() => {
+    // 配置完成后，刷新认证状态
+    setAuthError(null);
+    // 可以在这里添加其他需要的刷新逻辑
+  }, []);
 
   // Core hooks and processors
   const {
@@ -878,6 +901,14 @@ const App = ({ config, settings, startupWarnings = [], version }: AppProps) => {
                 </OverflowProvider>
               )}
             </>
+          ) : isSiiConfigDialogOpen ? (
+            <Box flexDirection="column">
+              <StableSiiConfigDialog
+                onClose={handleSiiConfigClose}
+                onConfigured={handleSiiConfigured}
+                initialErrorMessage={authError || undefined}
+              />
+            </Box>
           ) : isAuthDialogOpen ? (
             <Box flexDirection="column">
               <AuthDialog

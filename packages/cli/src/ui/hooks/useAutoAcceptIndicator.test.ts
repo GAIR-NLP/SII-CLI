@@ -20,14 +20,14 @@ import {
     Config as ActualConfigType,
     ApprovalMode,
     Config,
-} from '@sii-cli/sii-cli-core';
+} from '@gair/sii-cli-core';
 import { useInput, type Key as InkKey } from 'ink';
 
 vi.mock('ink');
 
-vi.mock('@sii-cli/sii-cli-core', async () => {
+vi.mock('@gair/sii-cli-core', async () => {
   const actualServerModule = (await vi.importActual(
-    '@sii-cli/sii-cli-core',
+    '@gair/sii-cli-core',
   )) as Record<string, unknown>;
   return {
     ...actualServerModule,

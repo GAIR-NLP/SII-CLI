@@ -26,6 +26,7 @@ export enum ConfigScope {
  */
 export enum ConfigCategory {
   GENERAL = 'general',
+  API = 'api',
   TELEMETRY = 'telemetry',
   TOOLS = 'tools',
   UI = 'ui',
@@ -52,10 +53,20 @@ export interface UnifiedConfig {
   
   // 通用配置
   general?: {
-    defaultModel?: string;
     autoSave?: boolean;
     confirmBeforeExit?: boolean;
     maxHistoryItems?: number;
+    sessionTokenLimit?: number;     // 会话令牌限制
+  };
+  
+  // API 配置 - 仅支持 OpenAI 格式
+  api?: {
+    openaiApiKey?: string;          // OpenAI API 密钥
+    openaiBaseUrl?: string;         // OpenAI API 基础URL
+    openaiModel?: string;           // OpenAI 模型名称
+    requestTimeout?: number;        // API 请求超时(秒)
+    maxRetries?: number;           // 最大重试次数
+    retryDelay?: number;           // 重试延迟(毫秒)
   };
   
   // 记忆文件配置
@@ -199,10 +210,18 @@ export interface IConfigManager {
  */
 export const DEFAULT_CONFIG: UnifiedConfig = {
   general: {
-    defaultModel: 'qwen3-coder-plus',
     autoSave: true,
     confirmBeforeExit: false,
     maxHistoryItems: 100,
+    sessionTokenLimit: 128000,
+  },
+  api: {
+    openaiApiKey: "",
+    openaiBaseUrl: "",
+    openaiModel: "",
+    requestTimeout: 60,
+    maxRetries: 3,
+    retryDelay: 1000,
   },
   memory: {
     globalMemoryFile: 'SII.md',

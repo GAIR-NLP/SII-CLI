@@ -8,7 +8,7 @@ import {
     getErrorMessage,
     loadServerHierarchicalMemory,
     type FileDiscoveryService,
-} from '@sii-cli/sii-cli-core';
+} from '@gair/sii-cli-core';
 import { beforeEach, describe, expect, it, Mock, vi } from 'vitest';
 import { LoadedSettings } from '../../config/settings.js';
 import { createMockCommandContext } from '../../test-utils/mockCommandContext.js';
@@ -16,9 +16,9 @@ import { MessageType } from '../types.js';
 import { memoryCommand } from './memoryCommand.js';
 import { SlashCommand, type CommandContext } from './types.js';
 
-vi.mock('@sii-cli/sii-cli-core', async (importOriginal) => {
+vi.mock('@gair/sii-cli-core', async (importOriginal) => {
   const original =
-    await importOriginal<typeof import('@sii-cli/sii-cli-core')>();
+    await importOriginal<typeof import('@gair/sii-cli-core')>();
   return {
     ...original,
     getErrorMessage: vi.fn((error: unknown) => {

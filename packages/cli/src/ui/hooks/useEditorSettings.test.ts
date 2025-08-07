@@ -8,7 +8,7 @@ import {
     allowEditorTypeInSandbox,
     checkHasEditorType,
     type EditorType,
-} from '@sii-cli/sii-cli-core';
+} from '@gair/sii-cli-core';
 import { renderHook } from '@testing-library/react';
 import { act } from 'react';
 import {
@@ -24,8 +24,8 @@ import { LoadedSettings, SettingScope } from '../../config/settings.js';
 import { MessageType, type HistoryItem } from '../types.js';
 import { useEditorSettings } from './useEditorSettings.js';
 
-vi.mock('@sii-cli/sii-cli-core', async () => {
-  const actual = await vi.importActual('@sii-cli/sii-cli-core');
+vi.mock('@gair/sii-cli-core', async () => {
+  const actual = await vi.importActual('@gair/sii-cli-core');
   return {
     ...actual,
     checkHasEditorType: vi.fn(() => true),

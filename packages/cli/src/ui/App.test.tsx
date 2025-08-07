@@ -13,7 +13,7 @@ import {
     SandboxConfig,
     Config as ServerConfig,
     ToolRegistry,
-} from '@sii-cli/sii-cli-core';
+} from '@gair/sii-cli-core';
 import { render } from 'ink-testing-library';
 import process from 'node:process';
 import { afterEach, beforeEach, describe, expect, it, Mock, vi } from 'vitest';
@@ -82,10 +82,10 @@ interface MockServerConfig {
   getUserTier: Mock<() => Promise<string | undefined>>;
 }
 
-// Mock @sii-cli/sii-cli-core and its Config class
-vi.mock('@sii-cli/sii-cli-core', async (importOriginal) => {
+// Mock @gair/sii-cli-core and its Config class
+vi.mock('@gair/sii-cli-core', async (importOriginal) => {
   const actualCore =
-    await importOriginal<typeof import('@sii-cli/sii-cli-core')>();
+    await importOriginal<typeof import('@gair/sii-cli-core')>();
   const ConfigClassMock = vi
     .fn()
     .mockImplementation((optionsPassedToConstructor) => {

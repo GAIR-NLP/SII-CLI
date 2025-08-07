@@ -22,6 +22,7 @@ import {
 } from '@google/genai';
 import OpenAI from 'openai';
 import { Config } from '../config/config.js';
+import { SiiEnvironmentManager } from '../config/siiEnvironmentManager.js';
 import { logApiResponse } from '../telemetry/loggers.js';
 import { ApiResponseEvent } from '../telemetry/types.js';
 import { openaiLogger } from '../utils/openaiLogger.js';
@@ -93,7 +94,10 @@ export class OpenAIContentGenerator implements ContentGenerator {
   constructor(apiKey: string, model: string, config: Config) {
     this.model = model;
     this.config = config;
-    const baseURL = process.env.OPENAI_BASE_URL || '';
+
+    // 从 SII 环境变量获取 baseURL
+    const siiConfig = SiiEnvironmentManager.getSiiEnvironmentConfig();
+    const baseURL = siiConfig.baseUrl || '';
 
     // Configure timeout settings - using progressive timeouts
     const timeoutConfig = {

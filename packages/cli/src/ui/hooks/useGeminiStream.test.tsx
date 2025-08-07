@@ -5,13 +5,13 @@
  */
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { Part, PartListUnion } from '@google/genai';
 import {
     AuthType,
     Config,
     EditorType,
     GeminiEventType as ServerGeminiEventType,
-} from '@sii-cli/sii-cli-core';
+} from '@gair/sii-cli-core';
+import { Part, PartListUnion } from '@google/genai';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { useInput } from 'ink';
 import { Dispatch, SetStateAction } from 'react';
@@ -52,7 +52,7 @@ const MockedUserPromptEvent = vi.hoisted(() =>
   vi.fn().mockImplementation(() => {}),
 );
 
-vi.mock('@sii-cli/sii-cli-core', async (importOriginal) => {
+vi.mock('@gair/sii-cli-core', async (importOriginal) => {
   const actualCoreModule = (await importOriginal()) as any;
   return {
     ...actualCoreModule,

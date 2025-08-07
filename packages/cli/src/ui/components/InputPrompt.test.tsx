@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { Config } from '@sii-cli/sii-cli-core';
+import { Config } from '@gair/sii-cli-core';
 import { render } from 'ink-testing-library';
 import * as path from 'path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';

@@ -4,13 +4,13 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { getErrorMessage } from '@sii-cli/sii-cli-core';
+import { getErrorMessage } from '@gair/sii-cli-core';
 import * as fs from 'fs/promises';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getStartupWarnings } from './startupWarnings.js';
 
 vi.mock('fs/promises');
-vi.mock('@sii-cli/sii-cli-core', async (importOriginal) => {
+vi.mock('@gair/sii-cli-core', async (importOriginal) => {
   const actual = await importOriginal();
   return {
     ...actual,

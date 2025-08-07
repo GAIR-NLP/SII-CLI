@@ -4,12 +4,12 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { PromptArgument } from '@modelcontextprotocol/sdk/types.js';
 import {
     Config,
     getErrorMessage,
     getMCPServerPrompts,
-} from '@sii-cli/sii-cli-core';
+} from '@gair/sii-cli-core';
+import { PromptArgument } from '@modelcontextprotocol/sdk/types.js';
 import {
     CommandContext,
     CommandKind,

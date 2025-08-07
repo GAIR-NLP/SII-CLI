@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { getErrorMessage } from '@sii-cli/sii-cli-core';
+import { getErrorMessage } from '@gair/sii-cli-core';
 import fs from 'fs/promises';
 import { join as pathJoin } from 'node:path';
 import os from 'os';

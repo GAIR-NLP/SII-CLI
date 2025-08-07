@@ -8,21 +8,22 @@ import * as fs from 'fs';
 import { homedir } from 'os';
 import * as path from 'path';
 import {
-  ConfigCategory,
-  ConfigChangeEvent,
-  ConfigFileInfo,
-  ConfigMetadata,
-  ConfigScope,
-  ConfigValidationResult,
-  DEFAULT_CONFIG,
-  IConfigManager,
-  UnifiedConfig
+    ConfigCategory,
+    ConfigChangeEvent,
+    ConfigFileInfo,
+    ConfigMetadata,
+    ConfigScope,
+    ConfigValidationResult,
+    DEFAULT_CONFIG,
+    IConfigManager,
+    UnifiedConfig
 } from './configSchema.js';
+import { EnvironmentHandler, EnvironmentProcessingResult } from './environmentHandler.js';
 import {
-  formatNumericValue,
-  getNumericFieldConfig,
-  getNumericFieldHelp,
-  validateNumericField
+    formatNumericValue,
+    getNumericFieldConfig,
+    getNumericFieldHelp,
+    validateNumericField
 } from './valueProcessors.js';
 
 /**
@@ -631,5 +632,36 @@ export class ConfigManager implements IConfigManager {
         console.error('Error in config change listener:', error);
       }
     }
+  }
+
+  /**
+   * 处理环境变量
+   */
+  processEnvironmentVariables(): EnvironmentProcessingResult {
+    return EnvironmentHandler.processEnvironmentVariables();
+  }
+
+  /**
+   * 检查环境变量冲突
+   */
+  checkEnvironmentConflicts(): string[] {
+    const envResult = this.processEnvironmentVariables();
+    const fileConfig = this.getAll();
+    return EnvironmentHandler.checkEnvironmentConflicts(envResult, fileConfig);
+  }
+
+  /**
+   * 生成环境变量迁移建议
+   */
+  generateEnvironmentMigrationSuggestions(): string[] {
+    const envResult = this.processEnvironmentVariables();
+    return EnvironmentHandler.generateMigrationSuggestions(envResult);
+  }
+
+  /**
+   * 获取环境变量优先级说明
+   */
+  getEnvironmentPriorityExplanation(): string {
+    return EnvironmentHandler.getEnvironmentPriorityExplanation();
   }
 }

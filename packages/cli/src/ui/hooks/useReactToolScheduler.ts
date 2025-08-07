@@ -21,7 +21,7 @@ import {
     ToolCallsUpdateHandler,
     ValidatingToolCall,
     WaitingToolCall,
-} from '@sii-cli/sii-cli-core';
+} from '@gair/sii-cli-core';
 import { useCallback, useMemo, useState } from 'react';
 import {
     HistoryItemToolGroup,

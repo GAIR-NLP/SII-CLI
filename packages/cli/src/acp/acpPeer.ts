@@ -6,7 +6,6 @@
 
 import { ReadableStream, WritableStream } from 'node:stream/web';
 
-import { Content, FunctionCall, Part, PartListUnion } from '@google/genai';
 import {
     AuthType,
     Config,
@@ -22,7 +21,8 @@ import {
     isNodeError,
     isWithinRoot,
     logToolCall,
-} from '@sii-cli/sii-cli-core';
+} from '@gair/sii-cli-core';
+import { Content, FunctionCall, Part, PartListUnion } from '@google/genai';
 import * as fs from 'fs/promises';
 import { Readable, Writable } from 'node:stream';
 import * as path from 'path';

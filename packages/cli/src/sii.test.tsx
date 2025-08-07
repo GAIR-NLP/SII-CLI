@@ -5,14 +5,14 @@
  */
 
 import stripAnsi from 'strip-ansi';
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { main, setupUnhandledRejectionHandler } from './gemini.js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  LoadedSettings,
-  SettingsFile,
-  loadSettings,
+    LoadedSettings,
+    SettingsFile,
+    loadSettings,
 } from './config/settings.js';
-import { appEvents, AppEvent } from './utils/events.js';
+import { main, setupUnhandledRejectionHandler } from './sii.js';
+import { AppEvent, appEvents } from './utils/events.js';
 
 // Custom error to identify mock process.exit calls
 class MockProcessExitError extends Error {

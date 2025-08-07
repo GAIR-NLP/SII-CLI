@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { ApprovalMode, type Config } from '@sii-cli/sii-cli-core';
+import { ApprovalMode, type Config } from '@gair/sii-cli-core';
 import { useInput } from 'ink';
 import { useEffect, useState } from 'react';
 

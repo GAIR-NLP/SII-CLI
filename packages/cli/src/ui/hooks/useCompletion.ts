@@ -12,7 +12,7 @@ import {
     getErrorMessage,
     isNodeError,
     unescapePath,
-} from '@sii-cli/sii-cli-core';
+} from '@gair/sii-cli-core';
 import * as fs from 'fs/promises';
 import { glob } from 'glob';
 import * as path from 'path';

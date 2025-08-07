@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { SandboxConfig } from '@sii-cli/sii-cli-core';
+import { SandboxConfig } from '@gair/sii-cli-core';
 import { exec, execSync, spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -161,7 +161,7 @@ function entrypoint(workdir: string): string[] {
 
   ports().forEach((p) =>
     shellCmds.push(
-      `socat TCP4-LISTEN:${p},bind=$(hostname -i),fork,reuseaddr TCP4:127.0.0.1:${p} 2> /dev/null &`,
+      `socat TCP4-LISTEN:${p},bind=$(hostname -i),fork,reuseaddr TCP4:127.0.0.2:${p} 2> /dev/null &`,
     ),
   );
 
@@ -517,15 +517,15 @@ export async function start_sandbox(
     args.push('--env', `GOOGLE_API_KEY=${process.env.GOOGLE_API_KEY}`);
   }
 
-  // copy OPENAI_API_KEY and related env vars for Sii
-  if (process.env.OPENAI_API_KEY) {
-    args.push('--env', `OPENAI_API_KEY=${process.env.OPENAI_API_KEY}`);
+  // copy SII environment variables for Sii
+  if (process.env.SII_OPENAI_API_KEY) {
+    args.push('--env', `SII_OPENAI_API_KEY=${process.env.SII_OPENAI_API_KEY}`);
   }
-  if (process.env.OPENAI_BASE_URL) {
-    args.push('--env', `OPENAI_BASE_URL=${process.env.OPENAI_BASE_URL}`);
+  if (process.env.SII_OPENAI_BASE_URL) {
+    args.push('--env', `SII_OPENAI_BASE_URL=${process.env.SII_OPENAI_BASE_URL}`);
   }
-  if (process.env.OPENAI_MODEL) {
-    args.push('--env', `OPENAI_MODEL=${process.env.OPENAI_MODEL}`);
+  if (process.env.SII_OPENAI_MODEL) {
+    args.push('--env', `SII_OPENAI_MODEL=${process.env.SII_OPENAI_MODEL}`);
   }
 
   // copy GOOGLE_GENAI_USE_VERTEXAI

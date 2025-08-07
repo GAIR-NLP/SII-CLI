@@ -20,7 +20,7 @@ vi.mock('../ui/commands/restoreCommand.js', () => ({
   restoreCommand: vi.fn(),
 }));
 
-import { Config } from '@sii-cli/sii-cli-core';
+import { Config } from '@gair/sii-cli-core';
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { CommandKind } from '../ui/commands/types.js';
 import { BuiltinCommandLoader } from './BuiltinCommandLoader.js';

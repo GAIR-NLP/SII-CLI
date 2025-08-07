@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { AuthType } from '@sii-cli/sii-cli-core';
+import { AuthType } from '@gair/sii-cli-core';
 import { render } from 'ink-testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LoadedSettings, SettingScope } from '../../config/settings.js';

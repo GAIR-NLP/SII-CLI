@@ -82,23 +82,23 @@ if (!argv.s) {
   execSync('npm run build --workspaces', { stdio: 'inherit' });
 }
 
-console.log('packing @sii-cli/sii-cli ...');
+console.log('packing @gair/sii-cli ...');
 const cliPackageDir = join('packages', 'cli');
 rmSync(join(cliPackageDir, 'dist', 'sii-cli-*.tgz'), { force: true });
 execSync(
-  `npm pack -w @sii-cli/sii-cli --pack-destination ./packages/cli/dist`,
+  `npm pack -w @gair/sii-cli --pack-destination ./packages/cli/dist`,
   {
     stdio: 'ignore',
   },
 );
 
-console.log('packing @sii-cli/sii-cli-core ...');
+console.log('packing @gair/sii-cli-core ...');
 const corePackageDir = join('packages', 'core');
 rmSync(join(corePackageDir, 'dist', 'sii-cli-core-*.tgz'), {
   force: true,
 });
 execSync(
-  `npm pack -w @sii-cli/sii-cli-core --pack-destination ./packages/core/dist`,
+  `npm pack -w @gair/sii-cli-core --pack-destination ./packages/core/dist`,
   { stdio: 'ignore' },
 );
 

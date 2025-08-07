@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { getProjectTempDir, isNodeError } from '@sii-cli/sii-cli-core';
+import { getProjectTempDir, isNodeError } from '@gair/sii-cli-core';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { useCallback, useEffect, useState } from 'react';

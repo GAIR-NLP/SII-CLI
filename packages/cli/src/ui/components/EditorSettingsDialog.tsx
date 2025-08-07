@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { EditorType, isEditorAvailable } from '@sii-cli/sii-cli-core';
+import { EditorType, isEditorAvailable } from '@gair/sii-cli-core';
 import { Box, Text, useInput } from 'ink';
 import React, { useState } from 'react';
 import { LoadedSettings, SettingScope } from '../../config/settings.js';

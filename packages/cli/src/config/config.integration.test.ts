@@ -8,7 +8,7 @@ import {
     Config,
     ConfigParameters,
     ContentGeneratorConfig,
-} from '@sii-cli/sii-cli-core';
+} from '@gair/sii-cli-core';
 import * as fs from 'fs';
 import { tmpdir } from 'os';
 import * as path from 'path';
@@ -21,8 +21,8 @@ const TEST_CONTENT_GENERATOR_CONFIG: ContentGeneratorConfig = {
 };
 
 // Mock file discovery service and tool registry
-vi.mock('@sii-cli/sii-cli-core', async () => {
-  const actual = await vi.importActual('@sii-cli/sii-cli-core');
+vi.mock('@gair/sii-cli-core', async () => {
+  const actual = await vi.importActual('@gair/sii-cli-core');
   return {
     ...actual,
     FileDiscoveryService: vi.fn().mockImplementation(() => ({

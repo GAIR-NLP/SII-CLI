@@ -8,7 +8,7 @@ import {
     allowEditorTypeInSandbox,
     checkHasEditorType,
     EditorType,
-} from '@sii-cli/sii-cli-core';
+} from '@gair/sii-cli-core';
 import { useCallback, useState } from 'react';
 import { LoadedSettings, SettingScope } from '../../config/settings.js';
 import { type HistoryItem, MessageType } from '../types.js';

@@ -4,7 +4,6 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { type Part, type PartListUnion, FinishReason } from '@google/genai';
 import {
     Config,
     ServerGeminiContentEvent as ContentEvent,
@@ -25,7 +24,8 @@ import {
     ToolCallRequestInfo,
     UnauthorizedError,
     UserPromptEvent,
-} from '@sii-cli/sii-cli-core';
+} from '@gair/sii-cli-core';
+import { type Part, type PartListUnion, FinishReason } from '@google/genai';
 import { promises as fs } from 'fs';
 import { useInput } from 'ink';
 import path from 'path';

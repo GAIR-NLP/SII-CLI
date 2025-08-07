@@ -8,7 +8,7 @@ import {
     CodeAssistServer,
     Config,
     UserTierId,
-} from '@sii-cli/sii-cli-core';
+} from '@gair/sii-cli-core';
 import { useCallback, useEffect, useState } from 'react';
 
 export interface PrivacyState {

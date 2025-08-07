@@ -6,7 +6,7 @@
 
 /** @vitest-environment jsdom */
 
-import { Config, FileDiscoveryService } from '@sii-cli/sii-cli-core';
+import { Config, FileDiscoveryService } from '@gair/sii-cli-core';
 import { act, renderHook } from '@testing-library/react';
 import * as fs from 'fs/promises';
 import * as os from 'os';

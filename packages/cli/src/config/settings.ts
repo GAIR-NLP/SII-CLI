@@ -5,13 +5,13 @@
  */
 
 import {
-  AuthType,
-  BugCommandSettings,
-  GEMINI_CONFIG_DIR as GEMINI_DIR,
-  getErrorMessage,
-  MCPServerConfig,
-  TelemetrySettings,
-} from '@sii-cli/sii-cli-core';
+    AuthType,
+    BugCommandSettings,
+    GEMINI_CONFIG_DIR as GEMINI_DIR,
+    getErrorMessage,
+    MCPServerConfig,
+    TelemetrySettings,
+} from '@gair/sii-cli-core';
 import * as dotenv from 'dotenv';
 import * as fs from 'fs';
 import { homedir, platform } from 'os';

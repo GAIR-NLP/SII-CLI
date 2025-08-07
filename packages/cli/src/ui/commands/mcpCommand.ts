@@ -13,7 +13,7 @@ import {
     MCPDiscoveryState,
     mcpServerRequiresOAuth,
     MCPServerStatus,
-} from '@sii-cli/sii-cli-core';
+} from '@gair/sii-cli-core';
 import open from 'open';
 import {
     CommandContext,
@@ -142,7 +142,7 @@ const getMcpStatus = async (
       needsAuthHint = true;
       try {
         const { MCPOAuthTokenStorage } = await import(
-          '@sii-cli/sii-cli-core'
+          '@gair/sii-cli-core'
         );
         const hasToken = await MCPOAuthTokenStorage.getToken(serverName);
         if (hasToken) {
@@ -376,7 +376,7 @@ const authCommand: SlashCommand = {
       );
 
       // Import dynamically to avoid circular dependencies
-      const { MCPOAuthProvider } = await import('@sii-cli/sii-cli-core');
+      const { MCPOAuthProvider } = await import('@gair/sii-cli-core');
 
       let oauthConfig = server.oauth;
       if (!oauthConfig) {

@@ -30,6 +30,11 @@ export function getGlobalConfigTemplate(): Partial<UnifiedConfig> {
       ...DEFAULT_CONFIG.general,
     },
 
+    // API设置 - 直接使用 DEFAULT_CONFIG 的值
+    api: {
+      ...DEFAULT_CONFIG.api,
+    },
+
     // 遥测设置 - 直接使用 DEFAULT_CONFIG 的值
     telemetry: {
       ...DEFAULT_CONFIG.telemetry,

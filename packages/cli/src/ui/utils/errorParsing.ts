@@ -13,7 +13,7 @@ import {
     isProQuotaExceededError,
     isStructuredError,
     UserTierId,
-} from '@sii-cli/sii-cli-core';
+} from '@gair/sii-cli-core';
 
 // Free Tier message functions
 const getRateLimitErrorMessageGoogleFree = (

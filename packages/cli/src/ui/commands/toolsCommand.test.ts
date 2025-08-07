@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { Tool } from '@sii-cli/sii-cli-core';
+import { Tool } from '@gair/sii-cli-core';
 import { describe, expect, it } from 'vitest';
 import { createMockCommandContext } from '../../test-utils/mockCommandContext.js';
 import { MessageType } from '../types.js';

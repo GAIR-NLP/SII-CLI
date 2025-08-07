@@ -5,16 +5,16 @@
  */
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { Config, GeminiClient, ToolRegistry } from '@gair/sii-cli-core';
 import { FunctionCall, GenerateContentResponse, Part } from '@google/genai';
-import { Config, GeminiClient, ToolRegistry } from '@sii-cli/sii-cli-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runNonInteractive } from './nonInteractiveCli.js';
 
 // Mock dependencies
-vi.mock('@sii-cli/sii-cli-core', async () => {
+vi.mock('@gair/sii-cli-core', async () => {
   const actualCore = await vi.importActual<
-    typeof import('@sii-cli/sii-cli-core')
-  >('@sii-cli/sii-cli-core');
+    typeof import('@gair/sii-cli-core')
+  >('@gair/sii-cli-core');
   return {
     ...actualCore,
     GeminiClient: vi.fn(),
@@ -114,7 +114,7 @@ describe('runNonInteractive', () => {
     };
 
     const { executeToolCall: mockCoreExecuteToolCall } = await import(
-      '@sii-cli/sii-cli-core'
+      '@gair/sii-cli-core'
     );
     vi.mocked(mockCoreExecuteToolCall).mockResolvedValue({
       callId: 'fc1',
@@ -168,7 +168,7 @@ describe('runNonInteractive', () => {
     };
 
     const { executeToolCall: mockCoreExecuteToolCall } = await import(
-      '@sii-cli/sii-cli-core'
+      '@gair/sii-cli-core'
     );
     vi.mocked(mockCoreExecuteToolCall).mockResolvedValue({
       callId: 'fcError',
@@ -241,7 +241,7 @@ describe('runNonInteractive', () => {
     };
 
     const { executeToolCall: mockCoreExecuteToolCall } = await import(
-      '@sii-cli/sii-cli-core'
+      '@gair/sii-cli-core'
     );
     vi.mocked(mockCoreExecuteToolCall).mockResolvedValue({
       callId: 'fcNotFound',
@@ -314,7 +314,7 @@ describe('runNonInteractive', () => {
     vi.mocked(mockConfig.getMaxSessionTurns).mockReturnValue(1);
 
     const { executeToolCall: mockCoreExecuteToolCall } = await import(
-      '@sii-cli/sii-cli-core'
+      '@gair/sii-cli-core'
     );
     vi.mocked(mockCoreExecuteToolCall).mockResolvedValue({
       callId: 'fcLoop',

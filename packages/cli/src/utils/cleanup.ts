@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { getProjectTempDir } from '@sii-cli/sii-cli-core';
+import { getProjectTempDir } from '@gair/sii-cli-core';
 import { promises as fs } from 'fs';
 import { join } from 'path';
 

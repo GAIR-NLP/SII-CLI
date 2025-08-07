@@ -9,7 +9,7 @@ import {
     Config,
     clearCachedCredentialFile,
     getErrorMessage,
-} from '@sii-cli/sii-cli-core';
+} from '@gair/sii-cli-core';
 import { useCallback, useEffect, useState } from 'react';
 import { LoadedSettings, SettingScope } from '../../config/settings.js';
 import { runExitCleanup } from '../../utils/cleanup.js';
@@ -19,9 +19,7 @@ export const useAuthCommand = (
   setAuthError: (error: string | null) => void,
   config: Config,
 ) => {
-  const [isAuthDialogOpen, setIsAuthDialogOpen] = useState(
-    settings.merged.selectedAuthType === undefined,
-  );
+  const [isAuthDialogOpen, setIsAuthDialogOpen] = useState(false);
 
   const openAuthDialog = useCallback(() => {
     setIsAuthDialogOpen(true);

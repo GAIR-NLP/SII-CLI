@@ -5,19 +5,19 @@
  */
 
 import {
-  CountTokensResponse,
-  GenerateContentResponse,
-  GenerateContentParameters,
   CountTokensParameters,
-  EmbedContentResponse,
+  CountTokensResponse,
   EmbedContentParameters,
+  EmbedContentResponse,
+  GenerateContentParameters,
+  GenerateContentResponse,
   GoogleGenAI,
 } from '@google/genai';
 import { createCodeAssistContentGenerator } from '../code_assist/codeAssist.js';
-import { DEFAULT_GEMINI_MODEL } from '../config/models.js';
-import { Config } from '../config/config.js';
-import { getEffectiveModel } from './modelCheck.js';
 import { UserTierId } from '../code_assist/types.js';
+import { Config } from '../config/config.js';
+import { SiiEnvironmentManager } from '../config/siiEnvironmentManager.js';
+import { getEffectiveModel } from './modelCheck.js';
 
 /**
  * Interface abstracting the core functionalities for generating content and counting tokens.
@@ -72,14 +72,17 @@ export function createContentGeneratorConfig(
   config: Config,
   authType: AuthType | undefined,
 ): ContentGeneratorConfig {
+  // 获取 SII 环境变量配置
+  const siiConfig = SiiEnvironmentManager.getSiiEnvironmentConfig();
+
+  // 保留非 OpenAI 的环境变量（用于其他认证方式）
   const geminiApiKey = process.env.GEMINI_API_KEY || undefined;
   const googleApiKey = process.env.GOOGLE_API_KEY || undefined;
   const googleCloudProject = process.env.GOOGLE_CLOUD_PROJECT || undefined;
   const googleCloudLocation = process.env.GOOGLE_CLOUD_LOCATION || undefined;
-  const openaiApiKey = process.env.OPENAI_API_KEY;
 
-  // Use runtime model from config if available; otherwise, fall back to parameter or default
-  const effectiveModel = config.getModel() || DEFAULT_GEMINI_MODEL;
+  // Use runtime model from config if available; otherwise, fall back to parameter
+  const effectiveModel = config.getModel() || '';
 
   const contentGeneratorConfig: ContentGeneratorConfig = {
     model: effectiveModel,
@@ -121,10 +124,9 @@ export function createContentGeneratorConfig(
     return contentGeneratorConfig;
   }
 
-  if (authType === AuthType.USE_OPENAI && openaiApiKey) {
-    contentGeneratorConfig.apiKey = openaiApiKey;
-    contentGeneratorConfig.model =
-      process.env.OPENAI_MODEL || DEFAULT_GEMINI_MODEL;
+  if (authType === AuthType.USE_OPENAI && siiConfig.apiKey) {
+    contentGeneratorConfig.apiKey = siiConfig.apiKey;
+    contentGeneratorConfig.model = siiConfig.model || '';
 
     return contentGeneratorConfig;
   }

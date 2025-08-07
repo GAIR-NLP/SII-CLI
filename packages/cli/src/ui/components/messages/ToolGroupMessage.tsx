@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { Config } from '@sii-cli/sii-cli-core';
+import { Config } from '@gair/sii-cli-core';
 import { Box } from 'ink';
 import React, { useMemo } from 'react';
 import { Colors } from '../../colors.js';

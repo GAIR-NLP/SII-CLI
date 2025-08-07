@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { Config, IDEConnectionStatus } from '@sii-cli/sii-cli-core';
+import { Config, IDEConnectionStatus } from '@gair/sii-cli-core';
 import * as child_process from 'child_process';
 import { glob } from 'glob';
 import * as path from 'path';

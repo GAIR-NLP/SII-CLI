@@ -4,14 +4,14 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { CallableTool, Type } from '@google/genai';
 import {
     DiscoveredMCPTool,
     MCPDiscoveryState,
     MCPServerStatus,
     getMCPDiscoveryState,
     getMCPServerStatus,
-} from '@sii-cli/sii-cli-core';
+} from '@gair/sii-cli-core';
+import { CallableTool, Type } from '@google/genai';
 import open from 'open';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMockCommandContext } from '../../test-utils/mockCommandContext.js';
@@ -23,9 +23,9 @@ vi.mock('open', () => ({
   default: vi.fn(),
 }));
 
-vi.mock('@sii-cli/sii-cli-core', async (importOriginal) => {
+vi.mock('@gair/sii-cli-core', async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import('@sii-cli/sii-cli-core')>();
+    await importOriginal<typeof import('@gair/sii-cli-core')>();
   return {
     ...actual,
     getMCPServerStatus: vi.fn(),
@@ -905,7 +905,7 @@ describe('mcpCommand', () => {
         },
       });
 
-      const { MCPOAuthProvider } = await import('@sii-cli/sii-cli-core');
+      const { MCPOAuthProvider } = await import('@gair/sii-cli-core');
 
       const authCommand = mcpCommand.subCommands?.find(
         (cmd) => cmd.name === 'auth',
@@ -940,7 +940,7 @@ describe('mcpCommand', () => {
         },
       });
 
-      const { MCPOAuthProvider } = await import('@sii-cli/sii-cli-core');
+      const { MCPOAuthProvider } = await import('@gair/sii-cli-core');
       (
         MCPOAuthProvider.authenticate as ReturnType<typeof vi.fn>
       ).mockRejectedValue(new Error('Auth failed'));

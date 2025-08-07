@@ -7,7 +7,7 @@
 import {
     type MCPServerConfig,
     type OpenFiles,
-} from '@sii-cli/sii-cli-core';
+} from '@gair/sii-cli-core';
 import { Text } from 'ink';
 import React from 'react';
 import { Colors } from '../colors.js';

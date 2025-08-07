@@ -4,7 +4,17 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { ConfigCategory, ConfigInitializer, ConfigScope, getGlobalConfigAdapter, UserAction } from '@sii-cli/sii-cli-core';
+import {
+  ConfigCategory,
+  ConfigInitializer,
+  ConfigPersistenceManager,
+  ConfigScope,
+  ConfigStatusChecker,
+  FirstTimeSetupGuide,
+  getGlobalConfigAdapter,
+  SiiEnvironmentManager,
+  UserAction
+} from '@gair/sii-cli-core';
 import { MessageType } from '../types.js';
 import {
   CommandKind,
@@ -129,15 +139,18 @@ export const configCommand: SlashCommand = {
           const currentConfig = configManager.getAll();
 
           output += '### 当前配置状态:\n\n';
-          output += `- **默认模型**: ${currentConfig.general?.defaultModel || '未设置'}\n`;
+          output += `- **OpenAI 模型**: ${currentConfig.api?.openaiModel || '未设置'}\n`;
+          output += `- **OpenAI API 密钥**: ${currentConfig.api?.openaiApiKey ? '已设置' : '未设置'}\n`;
           output += `- **遥测**: ${currentConfig.telemetry?.enabled ? '启用' : '禁用'}\n`;
           output += `- **主题**: ${currentConfig.ui?.theme || '默认'}\n`;
           output += `- **记忆自动加载**: ${currentConfig.memory?.autoLoadMemory ? '启用' : '禁用'}\n`;
           output += `- **记忆大小限制**: ${configManager.getFormattedValue('memory.maxMemorySize')}\n\n`;
 
           output += '### 推荐配置步骤:\n\n';
-          output += '1. **设置默认模型**:\n';
-          output += '   `/config set general.defaultModel qwen3-coder-plus`\n\n';
+          output += '1. **设置 OpenAI API 密钥**:\n';
+          output += '   `/config set api.openaiApiKey "your-api-key"`\n\n';
+          output += '2. **设置 OpenAI 模型**:\n';
+          output += '   `/config set api.openaiModel "gpt-4"`\n\n';
 
           output += '2. **配置遥测设置** (可选):\n';
           output += '   `/config set telemetry.enabled true` - 启用遥测\n';
@@ -213,8 +226,10 @@ export const configCommand: SlashCommand = {
             case 'development':
               config = {
                 general: {
-                  defaultModel: 'qwen3-coder-plus',
                   autoSave: true,
+                },
+                api: {
+                  openaiModel: 'gpt-4',
                 },
                 telemetry: {
                   enabled: true,
@@ -244,8 +259,10 @@ export const configCommand: SlashCommand = {
             case 'production':
               config = {
                 general: {
-                  defaultModel: 'qwen3-coder-plus',
                   autoSave: true,
+                },
+                api: {
+                  openaiModel: 'gpt-4',
                 },
                 telemetry: {
                   enabled: false,
@@ -274,8 +291,10 @@ export const configCommand: SlashCommand = {
             case 'minimal':
               config = {
                 general: {
-                  defaultModel: 'qwen3-coder-plus',
                   autoSave: false,
+                },
+                api: {
+                  openaiModel: 'gpt-3.5-turbo',
                 },
                 telemetry: {
                   enabled: false,
@@ -893,6 +912,337 @@ export const configCommand: SlashCommand = {
             {
               type: MessageType.ERROR,
               text: `Failed to validate configuration: ${error}`,
+            },
+            Date.now(),
+          );
+        }
+      },
+    },
+    {
+      name: 'status',
+      description: 'Check configuration status and get recommendations.',
+      kind: CommandKind.BUILT_IN,
+      action: async (context, args) => {
+        const adapter = getGlobalConfigAdapter();
+        const configManager = adapter.getConfigManager();
+
+        try {
+          // 创建状态检查器和设置向导
+          const statusChecker = new ConfigStatusChecker(configManager);
+          const setupGuide = new FirstTimeSetupGuide(configManager);
+
+          // 检查配置状态
+          const status = await statusChecker.checkConfigStatus();
+
+          // 生成状态报告
+          const report = setupGuide.generateStatusReport(status);
+
+          context.ui.addItem(
+            {
+              type: MessageType.INFO,
+              text: report,
+            },
+            Date.now(),
+          );
+
+        } catch (error) {
+          context.ui.addItem(
+            {
+              type: MessageType.ERROR,
+              text: `Failed to check configuration status: ${error}`,
+            },
+            Date.now(),
+          );
+        }
+      },
+    },
+
+    {
+      name: 'env-status',
+      description: 'Check SII environment variables status.',
+      kind: CommandKind.BUILT_IN,
+      action: async (context) => {
+        try {
+          const report = SiiEnvironmentManager.generateStatusReport();
+
+          context.ui.addItem(
+            {
+              type: MessageType.INFO,
+              text: report,
+            },
+            Date.now(),
+          );
+
+        } catch (error) {
+          context.ui.addItem(
+            {
+              type: MessageType.ERROR,
+              text: `Failed to check environment status: ${error}`,
+            },
+            Date.now(),
+          );
+        }
+      },
+    },
+    {
+      name: 'env-guide',
+      description: 'Show environment variables setup guide.',
+      kind: CommandKind.BUILT_IN,
+      action: async (context) => {
+        try {
+          const guide = SiiEnvironmentManager.getEnvironmentSetupGuide();
+
+          context.ui.addItem(
+            {
+              type: MessageType.INFO,
+              text: guide,
+            },
+            Date.now(),
+          );
+
+        } catch (error) {
+          context.ui.addItem(
+            {
+              type: MessageType.ERROR,
+              text: `Failed to show environment guide: ${error}`,
+            },
+            Date.now(),
+          );
+        }
+      },
+    },
+    {
+      name: 'migrate',
+      description: 'Show migration guide from legacy environment variables to SII_ prefixed ones. Use --auto for automatic migration.',
+      kind: CommandKind.BUILT_IN,
+      action: async (context, args) => {
+        try {
+          const isAutoMigration = args && (args.includes('--auto') || args.includes('--copy'));
+
+          if (isAutoMigration) {
+            // 执行自动迁移
+            if (!SiiEnvironmentManager.canAutoMigrate()) {
+              const envStatus = SiiEnvironmentManager.getEnvironmentStatus();
+              let errorMessage = '❌ 无法执行自动迁移\n\n';
+
+              if (!envStatus.legacyDetection.hasLegacyVars) {
+                errorMessage += '原因：未检测到传统环境变量 (OPENAI_API_KEY, OPENAI_MODEL)';
+              } else if (!envStatus.legacyDetection.isComplete) {
+                errorMessage += '原因：传统环境变量配置不完整，缺少 OPENAI_API_KEY';
+              } else if (envStatus.hasValidApiKey || envStatus.hasModel) {
+                errorMessage += '原因：已存在 SII 环境变量配置，避免覆盖现有设置';
+              }
+
+              errorMessage += '\n\n💡 运行 `/config migrate` 查看手动迁移指导';
+
+              context.ui.addItem(
+                {
+                  type: MessageType.ERROR,
+                  text: errorMessage,
+                },
+                Date.now(),
+              );
+              return;
+            }
+
+            // 执行迁移
+            const migrationResult = SiiEnvironmentManager.performAutoMigration();
+
+            if (migrationResult.success) {
+              // 尝试持久化配置
+              const envVars: Record<string, string> = {};
+              migrationResult.migratedVars.forEach(varName => {
+                const value = process.env[varName];
+                if (value) {
+                  envVars[varName] = value;
+                }
+              });
+
+              const persistResult = await ConfigPersistenceManager.persistSiiEnvironmentVariables(envVars);
+
+              let successMessage = '✅ 自动迁移成功完成！\n\n';
+              successMessage += `已迁移 ${migrationResult.migratedCount} 个环境变量：\n`;
+              for (const varName of migrationResult.migratedVars) {
+                successMessage += `- ${varName}\n`;
+              }
+              successMessage += '\n';
+
+              if (persistResult.success) {
+                successMessage += `✅ 配置已持久化到：${persistResult.filePath}\n\n`;
+
+                // 尝试自动刷新环境变量
+                try {
+                  const refreshResult = await ConfigPersistenceManager.autoRefreshEnvironment(persistResult.filePath!);
+                  if (refreshResult.success) {
+                    successMessage += `✅ 环境变量已自动刷新（${refreshResult.method}）\n\n`;
+                    successMessage += `🎉 迁移完成！配置已生效，您可以立即使用 SII CLI。\n\n`;
+                  } else {
+                    successMessage += `⚠️ 自动刷新失败：${refreshResult.error}\n\n`;
+                    successMessage += `请手动重新加载配置：${persistResult.manualCommand}\n\n`;
+                    successMessage += `或重启终端以使配置生效。\n\n`;
+                  }
+                } catch (error) {
+                  successMessage += `⚠️ 自动刷新过程中出错：${error}\n\n`;
+                  successMessage += `请手动重新加载配置：${persistResult.manualCommand}\n\n`;
+                }
+              } else {
+                successMessage += `⚠️ 自动持久化失败，请手动设置：\n\n`;
+                successMessage += `${persistResult.manualCommand}\n\n`;
+              }
+
+              successMessage += '🔍 运行 `/config env-status` 验证配置状态';
+
+              context.ui.addItem(
+                {
+                  type: MessageType.INFO,
+                  text: successMessage,
+                },
+                Date.now(),
+              );
+            } else {
+              context.ui.addItem(
+                {
+                  type: MessageType.ERROR,
+                  text: `❌ 自动迁移失败: ${migrationResult.error}`,
+                },
+                Date.now(),
+              );
+            }
+            return;
+          }
+
+          // 显示迁移指导
+          const envStatus = SiiEnvironmentManager.getEnvironmentStatus();
+
+          if (!envStatus.legacyDetection.hasLegacyVars) {
+            context.ui.addItem(
+              {
+                type: MessageType.INFO,
+                text: '✅ 没有检测到需要迁移的传统环境变量\n\n当前系统已经使用 SII_ 前缀的环境变量，无需迁移。',
+              },
+              Date.now(),
+            );
+            return;
+          }
+
+          let migrationMessage = SiiEnvironmentManager.generateMigrationMessage();
+
+          // 添加详细的迁移步骤
+          migrationMessage += '\n\n## 📋 详细迁移步骤\n\n';
+          migrationMessage += '**手动迁移：**\n';
+          migrationMessage += '1. 复制现有环境变量值到 SII_ 前缀变量\n';
+          migrationMessage += '2. 验证新环境变量生效：运行 `/config env-status`\n';
+          migrationMessage += '3. 测试 SII CLI 功能：确保一切正常工作\n';
+          migrationMessage += '4. 清理旧环境变量：删除传统的环境变量（可选）\n\n';
+
+          // 检查是否可以自动迁移
+          if (SiiEnvironmentManager.canAutoMigrate()) {
+            migrationMessage += '**自动迁移：**\n';
+            migrationMessage += '运行 `/config migrate --auto` 自动复制传统环境变量到 SII_ 前缀变量\n\n';
+          }
+
+          migrationMessage += '💡 **提示**：您可以同时保留两套环境变量，SII CLI 只会使用 SII_ 前缀的变量。';
+
+          context.ui.addItem(
+            {
+              type: MessageType.INFO,
+              text: migrationMessage,
+            },
+            Date.now(),
+          );
+
+        } catch (error) {
+          context.ui.addItem(
+            {
+              type: MessageType.ERROR,
+              text: `Failed to show migration guide: ${error}`,
+            },
+            Date.now(),
+          );
+        }
+      },
+    },
+    {
+      name: 'persist',
+      description: 'Persist current SII environment variables to shell configuration file.',
+      kind: CommandKind.BUILT_IN,
+      action: async (context) => {
+        try {
+          const envStatus = SiiEnvironmentManager.getEnvironmentStatus();
+
+          if (!envStatus.isComplete) {
+            context.ui.addItem(
+              {
+                type: MessageType.ERROR,
+                text: '❌ SII 环境变量配置不完整\n\n请先设置完整的 SII 环境变量：\n- SII_OPENAI_API_KEY\n- SII_OPENAI_MODEL\n\n运行 `/config env-guide` 获取设置指南',
+              },
+              Date.now(),
+            );
+            return;
+          }
+
+          // 收集当前的 SII 环境变量
+          const envVars: Record<string, string> = {};
+          const siiConfig = SiiEnvironmentManager.getSiiEnvironmentConfig();
+
+          if (siiConfig.apiKey) {
+            envVars.SII_OPENAI_API_KEY = siiConfig.apiKey;
+          }
+          if (siiConfig.model) {
+            envVars.SII_OPENAI_MODEL = siiConfig.model;
+          }
+          if (siiConfig.baseUrl) {
+            envVars.SII_OPENAI_BASE_URL = siiConfig.baseUrl;
+          }
+
+          // 尝试持久化
+          const persistResult = await ConfigPersistenceManager.persistSiiEnvironmentVariables(envVars);
+
+          let resultMessage = '';
+
+          if (persistResult.success) {
+            resultMessage = '✅ 配置持久化成功！\n\n';
+            resultMessage += `配置已写入：${persistResult.filePath}\n\n`;
+
+            // 尝试自动刷新环境变量
+            try {
+              const refreshResult = await ConfigPersistenceManager.autoRefreshEnvironment(persistResult.filePath!);
+              if (refreshResult.success) {
+                resultMessage += `✅ 环境变量已自动刷新（${refreshResult.method}）\n\n`;
+                resultMessage += `🎉 配置已生效！您可以立即使用 SII CLI。\n\n`;
+                resultMessage += '现在您的 SII 环境变量将在新的终端会话中自动生效。';
+              } else {
+                resultMessage += `⚠️ 自动刷新失败：${refreshResult.error}\n\n`;
+                resultMessage += `请手动重新加载配置：${persistResult.manualCommand}\n\n`;
+                resultMessage += `或重启终端以使配置生效。\n\n`;
+                resultMessage += '现在您的 SII 环境变量将在新的终端会话中自动生效。';
+              }
+            } catch (error) {
+              resultMessage += `⚠️ 自动刷新过程中出错：${error}\n\n`;
+              resultMessage += `请手动重新加载配置：${persistResult.manualCommand}\n\n`;
+              resultMessage += '现在您的 SII 环境变量将在新的终端会话中自动生效。';
+            }
+          } else {
+            resultMessage = '⚠️ 自动持久化失败\n\n';
+            resultMessage += `错误：${persistResult.error}\n\n`;
+            resultMessage += '请手动将以下内容添加到您的 shell 配置文件：\n\n';
+            resultMessage += `${persistResult.manualCommand}\n\n`;
+            resultMessage += ConfigPersistenceManager.getPersistenceGuide();
+          }
+
+          context.ui.addItem(
+            {
+              type: persistResult.success ? MessageType.INFO : MessageType.ERROR,
+              text: resultMessage,
+            },
+            Date.now(),
+          );
+
+        } catch (error) {
+          context.ui.addItem(
+            {
+              type: MessageType.ERROR,
+              text: `持久化配置时出错: ${error}`,
             },
             Date.now(),
           );

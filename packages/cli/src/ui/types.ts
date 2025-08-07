@@ -7,7 +7,7 @@
 import {
     ToolCallConfirmationDetails,
     ToolResultDisplay,
-} from '@sii-cli/sii-cli-core';
+} from '@gair/sii-cli-core';
 
 // Only defining the state enum needed by the UI
 export enum StreamingState {

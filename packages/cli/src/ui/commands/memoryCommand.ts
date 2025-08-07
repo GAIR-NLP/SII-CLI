@@ -7,7 +7,7 @@
 import {
     getErrorMessage,
     loadServerHierarchicalMemory,
-} from '@sii-cli/sii-cli-core';
+} from '@gair/sii-cli-core';
 import { MessageType } from '../types.js';
 import {
     CommandKind,

@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import * as ServerConfig from '@sii-cli/sii-cli-core';
+import * as ServerConfig from '@gair/sii-cli-core';
 import * as os from 'os';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CliArgs, loadCliConfig, parseArguments } from './config.js';
@@ -29,9 +29,9 @@ vi.mock('read-package-up', () => ({
   ),
 }));
 
-vi.mock('@sii-cli/sii-cli-core', async () => {
+vi.mock('@gair/sii-cli-core', async () => {
   const actualServer = await vi.importActual<typeof ServerConfig>(
-    '@sii-cli/sii-cli-core',
+    '@gair/sii-cli-core',
   );
   return {
     ...actualServer,

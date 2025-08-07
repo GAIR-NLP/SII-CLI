@@ -7,7 +7,7 @@
 import {
     checkCommandPermissions,
     ShellExecutionService,
-} from '@sii-cli/sii-cli-core';
+} from '@gair/sii-cli-core';
 
 import { CommandContext } from '../../ui/commands/types.js';
 import { IPromptProcessor } from './types.js';

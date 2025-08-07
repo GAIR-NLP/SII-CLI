@@ -347,7 +347,7 @@ export class Config {
     }
 
     // Usage statistics collection completely disabled - Google Clearcut removed
-    console.log('Data collection is disabled (Google Clearcut removed).');
+    // console.log('Data collection is disabled (Google Clearcut removed).');
   }
 
   async initialize(): Promise<void> {

@@ -4,13 +4,13 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { type PartListUnion } from '@google/genai';
 import {
     Config,
     GitService,
     Logger,
     ToolConfirmationOutcome,
-} from '@sii-cli/sii-cli-core';
+} from '@gair/sii-cli-core';
+import { type PartListUnion } from '@google/genai';
 import process from 'node:process';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { LoadedSettings } from '../../config/settings.js';

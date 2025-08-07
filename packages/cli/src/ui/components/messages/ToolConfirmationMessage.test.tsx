@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { ToolCallConfirmationDetails } from '@sii-cli/sii-cli-core';
+import { ToolCallConfirmationDetails } from '@gair/sii-cli-core';
 import { render } from 'ink-testing-library';
 import { describe, expect, it, vi } from 'vitest';
 import { ToolConfirmationMessage } from './ToolConfirmationMessage.js';

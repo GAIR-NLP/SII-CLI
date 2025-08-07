@@ -4,29 +4,29 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import crypto from 'crypto';
 import {
-  OAuth2Client,
-  Credentials,
-  Compute,
-  CodeChallengeMethod,
+    CodeChallengeMethod,
+    Compute,
+    Credentials,
+    OAuth2Client,
 } from 'google-auth-library';
 import * as http from 'http';
-import url from 'url';
-import crypto from 'crypto';
 import * as net from 'net';
-import open from 'open';
-import path from 'node:path';
 import { promises as fs } from 'node:fs';
+import path from 'node:path';
+import readline from 'node:readline';
+import open from 'open';
 import * as os from 'os';
+import url from 'url';
 import { Config } from '../config/config.js';
+import { AuthType } from '../core/contentGenerator.js';
 import { getErrorMessage } from '../utils/errors.js';
 import {
-  cacheGoogleAccount,
-  getCachedGoogleAccount,
-  clearCachedGoogleAccount,
+    cacheGoogleAccount,
+    clearCachedGoogleAccount,
+    getCachedGoogleAccount,
 } from '../utils/user_account.js';
-import { AuthType } from '../core/contentGenerator.js';
-import readline from 'node:readline';
 
 //  OAuth Client ID used to initiate OAuth2Client class.
 const OAUTH_CLIENT_ID =
@@ -238,7 +238,7 @@ async function authWithWeb(client: OAuth2Client): Promise<OauthWebLogin> {
   // The hostname used for the HTTP server binding (e.g., '0.0.0.0' in Docker).
   const host = process.env.OAUTH_CALLBACK_HOST || 'localhost';
   // The `redirectUri` sent to Google's authorization server MUST use a loopback IP literal
-  // (i.e., 'localhost' or '127.0.0.1'). This is a strict security policy for credentials of
+  // (i.e., 'localhost' or '127.0.0.2'). This is a strict security policy for credentials of
   // type 'Desktop app' or 'Web application' (when using loopback flow) to mitigate
   // authorization code interception attacks.
   const redirectUri = `http://localhost:${port}/oauth2callback`;

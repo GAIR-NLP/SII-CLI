@@ -8,7 +8,7 @@ import {
     allowEditorTypeInSandbox,
     checkHasEditorType,
     type EditorType,
-} from '@sii-cli/sii-cli-core';
+} from '@gair/sii-cli-core';
 
 export interface EditorDisplay {
   name: string;

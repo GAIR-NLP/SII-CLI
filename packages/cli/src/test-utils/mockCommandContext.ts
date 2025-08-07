@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { GitService } from '@sii-cli/sii-cli-core';
+import { GitService } from '@gair/sii-cli-core';
 import { vi } from 'vitest';
 import { LoadedSettings } from '../config/settings.js';
 import { CommandContext } from '../ui/commands/types.js';

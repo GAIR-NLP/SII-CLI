@@ -8,16 +8,16 @@ import {
   ApprovalMode,
   Config,
   DEFAULT_GEMINI_EMBEDDING_MODEL,
-  DEFAULT_GEMINI_MODEL,
   DEFAULT_MEMORY_FILE_FILTERING_OPTIONS,
   FileDiscoveryService,
   FileFilteringOptions,
   IdeClient,
+  SiiEnvironmentManager,
   TelemetryTarget,
   getCurrentGeminiMdFilename,
   loadServerHierarchicalMemory,
-  setGeminiMdFilename as setServerGeminiMdFilename,
-} from '@sii-cli/sii-cli-core';
+  setGeminiMdFilename as setServerGeminiMdFilename
+} from '@gair/sii-cli-core';
 import process from 'node:process';
 import { hideBin } from 'yargs/helpers';
 import yargs from 'yargs/yargs';
@@ -36,6 +36,27 @@ const logger = {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   error: (...args: any[]) => console.error('[ERROR]', ...args),
 };
+
+/**
+ * 从 SII 环境变量获取模型配置，如果没有配置则使用命令行参数
+ */
+function getModelFromConfig(fallbackModel: string): string {
+  try {
+    // 优先从 SII 环境变量读取模型
+    const siiConfig = SiiEnvironmentManager.getSiiEnvironmentConfig();
+
+    if (siiConfig.model && siiConfig.model.trim() !== '') {
+      return siiConfig.model;
+    }
+
+    // 如果没有 SII 环境变量，则使用命令行参数或默认值
+    return fallbackModel;
+  } catch (error) {
+    // 如果环境变量读取出错，使用命令行参数
+    logger.warn('Failed to read model from SII environment variables, using fallback:', error);
+    return fallbackModel;
+  }
+}
 
 export interface CliArgs {
   model: string | undefined;
@@ -77,7 +98,7 @@ export async function parseArguments(): Promise<CliArgs> {
       alias: 'm',
       type: 'string',
       description: `Model`,
-      default: process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL,
+      default: '',
     })
     .option('prompt', {
       alias: 'p',
@@ -271,7 +292,7 @@ export async function loadCliConfig(
   // 尝试从新的配置管理系统获取增强的遥测设置
   let enhancedTelemetrySettings: any = null;
   try {
-    const { getGlobalConfigAdapter } = await import('@sii-cli/sii-cli-core');
+    const { getGlobalConfigAdapter } = await import('@gair/sii-cli-core');
     const configAdapter = getGlobalConfigAdapter(process.cwd());
     const configManager = configAdapter.getConfigManager();
     enhancedTelemetrySettings = configManager.get('telemetry');
@@ -302,14 +323,14 @@ export async function loadCliConfig(
   const activeExtensions = extensions.filter(
     (_, i) => allExtensions[i].isActive,
   );
-  // Handle OpenAI API key from command line
+  // Handle OpenAI API key from command line - set SII environment variables
   if (argv.openaiApiKey) {
-    process.env.OPENAI_API_KEY = argv.openaiApiKey;
+    process.env.SII_OPENAI_API_KEY = argv.openaiApiKey;
   }
 
-  // Handle OpenAI base URL from command line
+  // Handle OpenAI base URL from command line - set SII environment variables
   if (argv.openaiBaseUrl) {
-    process.env.OPENAI_BASE_URL = argv.openaiBaseUrl;
+    process.env.SII_OPENAI_BASE_URL = argv.openaiBaseUrl;
   }
 
   // Set the context filename in the server's memoryTool module BEFORE loading memory
@@ -454,7 +475,7 @@ export async function loadCliConfig(
     cwd: process.cwd(),
     fileDiscoveryService: fileService,
     bugCommand: settings.bugCommand,
-    model: argv.model!,
+    model: getModelFromConfig(argv.model!),
     extensionContextFilePaths,
     maxSessionTurns: settings.maxSessionTurns ?? -1,
     sessionTokenLimit: settings.sessionTokenLimit ?? 128000,

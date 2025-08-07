@@ -8,7 +8,7 @@ import {
     Config,
     getProjectCommandsDir,
     getUserCommandsDir,
-} from '@sii-cli/sii-cli-core';
+} from '@gair/sii-cli-core';
 import mock from 'mock-fs';
 import { assert, vi } from 'vitest';
 import { createMockCommandContext } from '../test-utils/mockCommandContext.js';
@@ -53,9 +53,9 @@ vi.mock('./prompt-processors/argumentProcessor.js', async (importOriginal) => {
       .mockImplementation(() => new original.DefaultArgumentProcessor()),
   };
 });
-vi.mock('@sii-cli/sii-cli-core', async (importOriginal) => {
+vi.mock('@gair/sii-cli-core', async (importOriginal) => {
   const original =
-    await importOriginal<typeof import('@sii-cli/sii-cli-core')>();
+    await importOriginal<typeof import('@gair/sii-cli-core')>();
   return {
     ...original,
     isCommandAllowed: vi.fn(),

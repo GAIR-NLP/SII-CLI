@@ -10,7 +10,7 @@ import {
     GlobTool,
     ReadManyFilesTool,
     ToolRegistry,
-} from '@sii-cli/sii-cli-core';
+} from '@gair/sii-cli-core';
 import * as fsPromises from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';

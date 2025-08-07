@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { uiTelemetryService } from '@sii-cli/sii-cli-core';
+import { uiTelemetryService } from '@gair/sii-cli-core';
 import { renderHook } from '@testing-library/react';
 import { render } from 'ink-testing-library';
 import { type MutableRefObject } from 'react';

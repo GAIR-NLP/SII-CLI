@@ -10,8 +10,8 @@ import { clearCommand } from './clearCommand.js';
 import { type CommandContext } from './types.js';
 
 // Mock the telemetry service
-vi.mock('@sii-cli/sii-cli-core', async () => {
-  const actual = await vi.importActual('@sii-cli/sii-cli-core');
+vi.mock('@gair/sii-cli-core', async () => {
+  const actual = await vi.importActual('@gair/sii-cli-core');
   return {
     ...actual,
     uiTelemetryService: {
@@ -20,7 +20,7 @@ vi.mock('@sii-cli/sii-cli-core', async () => {
   };
 });
 
-import { GeminiClient, uiTelemetryService } from '@sii-cli/sii-cli-core';
+import { GeminiClient, uiTelemetryService } from '@gair/sii-cli-core';
 
 describe('clearCommand', () => {
   let mockContext: CommandContext;

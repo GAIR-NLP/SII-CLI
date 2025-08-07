@@ -17,9 +17,9 @@ import {
 
 const mockIsBinary = vi.hoisted(() => vi.fn());
 const mockShellExecutionService = vi.hoisted(() => vi.fn());
-vi.mock('@sii-cli/sii-cli-core', async (importOriginal) => {
+vi.mock('@gair/sii-cli-core', async (importOriginal) => {
   const original =
-    await importOriginal<typeof import('@sii-cli/sii-cli-core')>();
+    await importOriginal<typeof import('@gair/sii-cli-core')>();
   return {
     ...original,
     ShellExecutionService: { execute: mockShellExecutionService },
@@ -36,7 +36,7 @@ import {
     type GeminiClient,
     type ShellExecutionResult,
     type ShellOutputEvent,
-} from '@sii-cli/sii-cli-core';
+} from '@gair/sii-cli-core';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as os from 'os';
