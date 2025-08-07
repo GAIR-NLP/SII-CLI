@@ -35,7 +35,6 @@ import {
 } from 'ink';
 import process from 'node:process';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { validateAuthMethod } from '../config/auth.js';
 import { loadHierarchicalGeminiMemory } from '../config/config.js';
 import { LoadedSettings, SettingScope } from '../config/settings.js';
 import { registerCleanup } from '../utils/cleanup.js';
@@ -356,25 +355,36 @@ const AppInner = ({ config, settings, startupWarnings = [], version }: AppProps)
     }, 500); // Small delay to allow auth system to initialize
   }, [originalHandleAuthSelect, checkAuthStatus]);
 
+  // 简化的认证流程：始终显示认证选择对话框
   useEffect(() => {
-    if (settings.merged.selectedAuthType) {
-      const error = validateAuthMethod(settings.merged.selectedAuthType);
-      if (error) {
-        setAuthError(error);
-        // 不自动打开认证对话框，让用户可以使用配置命令
-        // openAuthDialog();
-      }
-    }
-  }, [settings.merged.selectedAuthType, openAuthDialog, setAuthError]);
+    // 不管什么配置情况，用户启动时都先跳转让用户选择的界面
+    // 这确保用户总是明确选择认证方式
+    setTimeout(() => {
+      openAuthDialog();
+    }, 100);
+  }, [openAuthDialog]);
 
-  // 检查 SII 配置状态并显示配置对话框
+  // SII 配置对话框显示逻辑
+  // 当用户选择 OpenAI 认证方式时，检查是否需要配置
   useEffect(() => {
-    const siiStatus = (global as any).siiConfigStatus;
-    if (siiStatus && (!siiStatus.isComplete || siiStatus.shouldShowMigrationPrompt)) {
-      // 如果配置不完整或需要迁移，显示配置对话框
-      setIsSiiConfigDialogOpen(true);
+    if (settings.merged.selectedAuthType === AuthType.USE_OPENAI) {
+      const siiStatus = (global as any).siiConfigStatus;
+
+      // 检查是否需要配置或迁移
+      const needsConfig = !process.env.SII_OPENAI_API_KEY ||
+                         (siiStatus && (!siiStatus.isComplete || siiStatus.shouldShowMigrationPrompt));
+
+      if (needsConfig) {
+        // 延迟一点时间确保认证对话框已关闭，然后显示 SII 配置对话框
+        setTimeout(() => {
+          setIsSiiConfigDialogOpen(true);
+        }, 200);
+      }
+    } else {
+      // 如果选择了非 OpenAI 认证方式，确保 SII 配置对话框关闭
+      setIsSiiConfigDialogOpen(false);
     }
-  }, []);
+  }, [settings.merged.selectedAuthType]);
 
   // Sync user tier from config when authentication changes
   useEffect(() => {
@@ -613,11 +623,36 @@ const AppInner = ({ config, settings, startupWarnings = [], version }: AppProps)
     setIsSiiConfigDialogOpen(false);
   }, []);
 
-  const handleSiiConfigured = useCallback(() => {
-    // 配置完成后，刷新认证状态
+  const handleSiiConfigured = useCallback(async () => {
+    // 配置完成后，执行完整的刷新流程
     setAuthError(null);
-    // 可以在这里添加其他需要的刷新逻辑
-  }, []);
+
+    try {
+      // 1. 刷新Config对象以使用新的环境变量
+      if (settings.merged.selectedAuthType) {
+        await config.refreshAuth(settings.merged.selectedAuthType, uiNotificationHandler);
+      }
+
+      // 2. 重新检查认证状态
+      setTimeout(() => {
+        checkAuthStatus();
+      }, 500);
+
+      // 3. 刷新全局SII配置状态
+      const { SiiEnvironmentManager } = await import('@gair/sii-cli-core');
+      const envStatus = SiiEnvironmentManager.getEnvironmentStatus();
+      (global as any).siiConfigStatus = {
+        ...((global as any).siiConfigStatus || {}),
+        isComplete: envStatus.isComplete,
+        shouldShowMigrationPrompt: SiiEnvironmentManager.shouldShowMigrationPrompt(),
+      };
+
+      console.log('✅ SII配置已完成，认证状态已刷新');
+    } catch (error) {
+      console.error('刷新认证状态时出错:', error);
+      setAuthError(`认证刷新失败: ${error instanceof Error ? error.message : '未知错误'}`);
+    }
+  }, [config, settings.merged.selectedAuthType, uiNotificationHandler, checkAuthStatus]);
 
   // Core hooks and processors
   const {
@@ -1057,20 +1092,20 @@ const AppInner = ({ config, settings, startupWarnings = [], version }: AppProps)
                 </OverflowProvider>
               )}
             </>
-          ) : isSiiConfigDialogOpen ? (
-            <Box flexDirection="column">
-              <StableSiiConfigDialog
-                onClose={handleSiiConfigClose}
-                onConfigured={handleSiiConfigured}
-                initialErrorMessage={authError || undefined}
-              />
-            </Box>
           ) : isAuthDialogOpen ? (
             <Box flexDirection="column">
               <AuthDialog
                 onSelect={handleAuthSelect}
                 settings={settings}
                 initialErrorMessage={authError}
+              />
+            </Box>
+          ) : isSiiConfigDialogOpen ? (
+            <Box flexDirection="column">
+              <StableSiiConfigDialog
+                onClose={handleSiiConfigClose}
+                onConfigured={handleSiiConfigured}
+                initialErrorMessage={authError || undefined}
               />
             </Box>
           ) : isEditorDialogOpen ? (

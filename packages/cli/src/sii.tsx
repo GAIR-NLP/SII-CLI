@@ -121,12 +121,28 @@ export async function main() {
   // 检查环境变量状态
   const envStatus = SiiEnvironmentManager.getEnvironmentStatus();
 
+  // 检查是否有任何认证配置（包括非 SII 的认证方式）
+  const hasAnyAuthConfig = !!(
+    // SII OpenAI 配置
+    process.env.SII_OPENAI_API_KEY ||
+    // 传统 OpenAI 配置
+    process.env.OPENAI_API_KEY ||
+    // DAIR 配置
+    process.env.SII_DAIR_USERNAME ||
+    // Gemini 配置
+    process.env.GEMINI_API_KEY ||
+    // 已选择的认证方式
+    settings.merged.selectedAuthType
+  );
+
   // 设置全局配置状态，供 UI 组件使用
+  // 只有在没有任何认证配置的情况下，才考虑显示 SII 配置对话框
   (global as any).siiConfigStatus = {
     isComplete: envStatus.isComplete,
     canMigrate: SiiEnvironmentManager.canAutoMigrate(),
     shouldShowMigrationPrompt: SiiEnvironmentManager.shouldShowMigrationPrompt(),
     hasLegacyVars: envStatus.legacyDetection.hasLegacyVars,
+    hasAnyAuthConfig: hasAnyAuthConfig, // 新增：是否有任何认证配置
   };
 
   await cleanupCheckpoints();

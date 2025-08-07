@@ -130,9 +130,8 @@ If you have an older version of SII CLI installed, follow these steps:
 
 ```bash
 # 1. Uninstall old versions (if any)
-npm uninstall -g sii-cli
-npm uninstall -g qwen-code
-npm uninstall -g gemini-cli
+npm uninstall -g @sii-cli/sii-cli
+npm uninstall -g @gair/sii-cli
 
 # 2. Clear npm cache
 npm cache clean --force
@@ -740,7 +739,7 @@ npm install -g @gair/sii-cli
 npm list -g | grep -E "(sii|qwen|gemini)"
 
 # Remove old conflicting packages
-npm uninstall -g sii-cli qwen-code gemini-cli
+npm uninstall -g @sii-cli/sii-cli
 ```
 
 ### Getting Help

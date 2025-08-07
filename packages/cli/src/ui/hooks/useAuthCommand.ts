@@ -40,8 +40,14 @@ export const useAuthCommand = (
         await config.refreshAuth(authType, notificationHandler);
         console.log(`Authenticated via "${authType}".`);
       } catch (e) {
-        setAuthError(`Failed to login. Message: ${getErrorMessage(e)}`);
-        openAuthDialog();
+        const errorMessage = getErrorMessage(e);
+        setAuthError(`Failed to login. Message: ${errorMessage}`);
+
+        // 对于 OpenAI 认证失败，不重新打开认证对话框
+        // 让 SII 配置对话框来处理配置问题
+        if (authType !== AuthType.USE_OPENAI) {
+          openAuthDialog();
+        }
       } finally {
         setIsAuthenticating(false);
       }

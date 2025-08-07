@@ -8,11 +8,11 @@ import { AuthType } from '@gair/sii-cli-core';
 import { Box, Text, useInput } from 'ink';
 import React, { useState } from 'react';
 import {
-  setDAIRCredentials,
-  setOpenAIApiKey,
-  setOpenAIBaseUrl,
-  setOpenAIModel,
-  validateAuthMethod,
+    setDAIRCredentials,
+    setOpenAIApiKey,
+    setOpenAIBaseUrl,
+    setOpenAIModel,
+    validateAuthMethod,
 } from '../../config/auth.js';
 import { LoadedSettings, SettingScope } from '../../config/settings.js';
 import { Colors } from '../colors.js';
@@ -79,8 +79,10 @@ export function AuthDialog({
     const error = validateAuthMethod(authMethod);
     if (error) {
       if (authMethod === AuthType.USE_OPENAI && !process.env.SII_OPENAI_API_KEY) {
-        setShowOpenAIKeyPrompt(true);
+        // 对于 OpenAI 认证，直接选择该认证方式并让 SII 配置对话框处理配置
+        // 这确保与 SII CLI 环境变量命名规范及配置系统保持一致
         setErrorMessage(null);
+        onSelect(authMethod, SettingScope.User);
       } else if (authMethod === AuthType.USE_DAIR && !process.env.SII_DAIR_USERNAME) {
         setShowDAIRLoginPrompt(true);
         setErrorMessage(null);

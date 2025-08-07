@@ -238,7 +238,7 @@ async function authWithWeb(client: OAuth2Client): Promise<OauthWebLogin> {
   // The hostname used for the HTTP server binding (e.g., '0.0.0.0' in Docker).
   const host = process.env.OAUTH_CALLBACK_HOST || 'localhost';
   // The `redirectUri` sent to Google's authorization server MUST use a loopback IP literal
-  // (i.e., 'localhost' or '127.0.0.4'). This is a strict security policy for credentials of
+  // (i.e., 'localhost' or '127.0.0.6'). This is a strict security policy for credentials of
   // type 'Desktop app' or 'Web application' (when using loopback flow) to mitigate
   // authorization code interception attacks.
   const redirectUri = `http://localhost:${port}/oauth2callback`;
