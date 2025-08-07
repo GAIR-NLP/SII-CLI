@@ -390,7 +390,7 @@ SII CLI supports multiple AI providers. You can configure your API settings thro
    # Configure DAIR credentials
    export SII_DAIR_USERNAME="your_username"
    export SII_DAIR_PASSWORD="your_password"
-   export SII_DAIR_BASE_URL="http://www.opensii.ai:8001"  # Optional, defaults to this URL
+   export SII_DAIR_BASE_URL="http://hk.opensii.ai:8001"  # Optional, defaults to this URL
    ```
 
 6. **Project `.env` File**
@@ -404,7 +404,7 @@ SII CLI supports multiple AI providers. You can configure your API settings thro
    # DAIR Authentication
    SII_DAIR_USERNAME=your_username
    SII_DAIR_PASSWORD=your_password
-   SII_DAIR_BASE_URL=http://www.opensii.ai:8001
+   SII_DAIR_BASE_URL=http://hk.opensii.ai:8001
 
    # Legacy variables also supported (with migration prompt)
    OPENAI_API_KEY=your_api_key_here
@@ -420,7 +420,7 @@ SII CLI supports multiple AI providers. You can configure your API settings thro
 # Configure DAIR credentials
 export SII_DAIR_USERNAME="your_username"
 export SII_DAIR_PASSWORD="your_password"
-export SII_DAIR_BASE_URL="http://www.opensii.ai:8001"  # Optional
+export SII_DAIR_BASE_URL="http://hk.opensii.ai:8001"  # Optional
 ```
 
 DAIR provides:

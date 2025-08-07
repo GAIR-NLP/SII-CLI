@@ -8,9 +8,9 @@ import * as path from 'node:path';
 import process from 'node:process';
 import { GeminiClient } from '../core/client.js';
 import {
-    AuthType,
-    ContentGeneratorConfig,
-    createContentGeneratorConfig,
+  AuthType,
+  ContentGeneratorConfig,
+  createContentGeneratorConfig,
 } from '../core/contentGenerator.js';
 import { IdeClient } from '../ide/ide-client.js';
 import { MCPOAuthConfig } from '../mcp/oauth-provider.js';
@@ -18,20 +18,21 @@ import { PromptRegistry } from '../prompts/prompt-registry.js';
 import { FileDiscoveryService } from '../services/fileDiscoveryService.js';
 import { GitService } from '../services/gitService.js';
 import {
-    DEFAULT_OTLP_ENDPOINT,
-    DEFAULT_TELEMETRY_TARGET,
-    initializeTelemetry,
-    TelemetryTarget
+  DEFAULT_OTLP_ENDPOINT,
+  DEFAULT_TELEMETRY_TARGET,
+  initializeTelemetry,
+  TelemetryTarget
 } from '../telemetry/index.js';
+import { DAIRWebFetchTool } from '../tools/dair-web-fetch.js';
 import { DAIRWebSearchTool } from '../tools/dair-web-search.js';
 import { EditTool } from '../tools/edit.js';
 import { GlobTool } from '../tools/glob.js';
 import { GrepTool } from '../tools/grep.js';
 import { LSTool } from '../tools/ls.js';
 import {
-    GEMINI_CONFIG_DIR as GEMINI_DIR,
-    MemoryTool,
-    setGeminiMdFilename,
+  GEMINI_CONFIG_DIR as GEMINI_DIR,
+  MemoryTool,
+  setGeminiMdFilename,
 } from '../tools/memoryTool.js';
 import { ReadFileTool } from '../tools/read-file.js';
 import { ReadManyFilesTool } from '../tools/read-many-files.js';
@@ -44,8 +45,8 @@ import { shouldAttemptBrowserLaunch } from '../utils/browser.js';
 import { getProjectTempDir } from '../utils/paths.js';
 import { DEFAULT_CONFIG } from './configSchema.js';
 import {
-    DEFAULT_GEMINI_EMBEDDING_MODEL,
-    DEFAULT_GEMINI_FLASH_MODEL,
+  DEFAULT_GEMINI_EMBEDDING_MODEL,
+  DEFAULT_GEMINI_FLASH_MODEL,
 } from './models.js';
 
 // Re-export AuthType for use in other modules
@@ -370,8 +371,149 @@ export class Config {
     this.geminiClient = new GeminiClient(this);
     await this.geminiClient.initialize(this.contentGeneratorConfig, notificationHandler);
 
+    // Re-register authentication-dependent tools based on the new auth type
+    await this.refreshAuthDependentTools();
+
     // Reset the session flag since we're explicitly changing auth and using default model
     this.modelSwitchedDuringSession = false;
+  }
+
+  /**
+   * Refresh search tools based on current authentication type
+   */
+  private async refreshSearchTools(): Promise<void> {
+    if (!this.toolRegistry) {
+      return;
+    }
+
+    // Remove existing search tools
+    const searchToolNames = ['dair_web_search', 'google_web_search'];
+    for (const toolName of searchToolNames) {
+      if (this.toolRegistry.getTool(toolName)) {
+        this.toolRegistry.unregisterTool(toolName);
+      }
+    }
+
+    // Register the appropriate search tool based on auth type and availability
+    const authType = this.getContentGeneratorConfig()?.authType;
+    const searchTool = this.selectBestSearchTool(authType);
+    this.toolRegistry.registerTool(searchTool);
+
+    // Update the client with the new tools
+    if (this.geminiClient) {
+      await this.geminiClient.setTools();
+    }
+  }
+
+  /**
+   * Refresh web fetch tools based on current authentication type
+   */
+  private async refreshWebFetchTools(): Promise<void> {
+    if (!this.toolRegistry) {
+      return;
+    }
+
+    // Remove existing web fetch tools
+    const webFetchToolNames = ['dair_web_fetch', 'web_fetch'];
+    for (const toolName of webFetchToolNames) {
+      if (this.toolRegistry.getTool(toolName)) {
+        this.toolRegistry.unregisterTool(toolName);
+      }
+    }
+
+    // Register the appropriate web fetch tool based on auth type and availability
+    const authType = this.getContentGeneratorConfig()?.authType;
+    const webFetchTool = this.selectBestWebFetchTool(authType);
+    this.toolRegistry.registerTool(webFetchTool);
+
+    // Update the client with the new tools
+    if (this.geminiClient) {
+      await this.geminiClient.setTools();
+    }
+  }
+
+  /**
+   * Refresh all authentication-dependent tools based on current authentication type
+   */
+  private async refreshAuthDependentTools(): Promise<void> {
+    await this.refreshSearchTools();
+    await this.refreshWebFetchTools();
+  }
+
+  /**
+   * Select the best available search tool based on authentication type and environment
+   */
+  private selectBestSearchTool(authType?: AuthType): WebSearchTool | DAIRWebSearchTool {
+    // Priority 1: DAIR search if user is authenticated with DAIR
+    if (authType === AuthType.USE_DAIR) {
+      return new DAIRWebSearchTool(this);
+    }
+
+    // Priority 2: Google search for all other auth types
+    // Note: DuckDuckGo has been temporarily disabled due to severe rate limiting issues
+    if (authType !== AuthType.USE_GEMINI && authType !== AuthType.USE_VERTEX_AI &&
+        authType !== AuthType.LOGIN_WITH_GOOGLE && authType !== AuthType.CLOUD_SHELL) {
+    }
+    return new WebSearchTool(this);
+  }
+
+  /**
+   * Select the best available web fetch tool based on authentication type and environment
+   */
+  private selectBestWebFetchTool(authType?: AuthType): WebFetchTool | DAIRWebFetchTool {
+    // Priority 1: DAIR web fetch if user is authenticated with DAIR
+    if (authType === AuthType.USE_DAIR) {
+      return new DAIRWebFetchTool(this);
+    }
+
+    // Priority 2: Standard web fetch for all other auth types
+    return new WebFetchTool(this);
+  }
+
+  /**
+   * Get information about the current search tool configuration
+   */
+  getSearchToolInfo(): { name: string; description: string; limitations?: string } {
+    const authType = this.getContentGeneratorConfig()?.authType;
+
+    if (authType === AuthType.USE_DAIR) {
+      return {
+        name: 'DAIR Search',
+        description: 'Enhanced search service with browsing capabilities',
+      };
+    }
+
+    return {
+      name: 'Google Search',
+      description: 'Google search via Gemini API with grounding support',
+      limitations: authType !== AuthType.USE_GEMINI && authType !== AuthType.USE_VERTEX_AI &&
+                   authType !== AuthType.LOGIN_WITH_GOOGLE && authType !== AuthType.CLOUD_SHELL
+                   ? 'For enhanced search capabilities, consider using DAIR authentication'
+                   : undefined,
+    };
+  }
+
+  /**
+   * Get information about the current web fetch tool configuration
+   */
+  getWebFetchToolInfo(): { name: string; description: string; limitations?: string } {
+    const authType = this.getContentGeneratorConfig()?.authType;
+
+    if (authType === AuthType.USE_DAIR) {
+      return {
+        name: 'DAIR Web Fetch',
+        description: 'Enhanced web content fetching service via DAIR backend',
+      };
+    }
+
+    return {
+      name: 'Standard Web Fetch',
+      description: 'Web content fetching via Gemini API with fallback support',
+      limitations: authType !== AuthType.USE_GEMINI && authType !== AuthType.USE_VERTEX_AI &&
+                   authType !== AuthType.LOGIN_WITH_GOOGLE && authType !== AuthType.CLOUD_SHELL
+                   ? 'For enhanced web fetching capabilities, consider using DAIR authentication'
+                   : undefined,
+    };
   }
 
   getSessionId(): string {
@@ -738,18 +880,20 @@ export class Config {
     registerCoreTool(GlobTool, this);
     registerCoreTool(EditTool, this);
     registerCoreTool(WriteFileTool, this);
-    registerCoreTool(WebFetchTool, this);
     registerCoreTool(ReadManyFilesTool, this);
     registerCoreTool(ShellTool, this);
     registerCoreTool(MemoryTool);
-    
-    // Smart search tool selection based on authentication type
+
+    // Smart tool selection based on authentication type
     const authType = this.getContentGeneratorConfig()?.authType;
-    if (authType === AuthType.USE_DAIR) {
-      registerCoreTool(DAIRWebSearchTool, this);
-    } else {
-      registerCoreTool(WebSearchTool, this);
-    }
+
+    // Smart search tool selection
+    const searchTool = this.selectBestSearchTool(authType);
+    registry.registerTool(searchTool);
+
+    // Smart web fetch tool selection
+    const webFetchTool = this.selectBestWebFetchTool(authType);
+    registry.registerTool(webFetchTool);
 
     await registry.discoverAllTools();
     return registry;

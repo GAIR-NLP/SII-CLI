@@ -5,12 +5,15 @@
  */
 
 import {
+  Content,
   CountTokensResponse,
   EmbedContentResponse,
   FinishReason,
+  FunctionCall,
+  FunctionResponse,
   GenerateContentParameters,
   GenerateContentResponse,
-  Part,
+  Part
 } from '@google/genai';
 import OpenAI from 'openai';
 import { Config } from '../config/config.js';
@@ -20,12 +23,62 @@ import { AuthStatus, AuthStatusProvider } from '../types/auth.js';
 import { NotificationHandler, createConsoleNotificationHandler } from '../types/notifications.js';
 import { ContentGenerator } from './contentGenerator.js';
 
+// OpenAI API type definitions for logging compatibility
+interface OpenAIToolCall {
+  id: string;
+  type: 'function';
+  function: {
+    name: string;
+    arguments: string;
+  };
+}
+
+interface OpenAIMessage {
+  role: 'system' | 'user' | 'assistant' | 'tool';
+  content: string | null;
+  tool_calls?: OpenAIToolCall[];
+  tool_call_id?: string;
+}
+
+interface OpenAIUsage {
+  prompt_tokens: number;
+  completion_tokens: number;
+  total_tokens: number;
+  prompt_tokens_details?: {
+    cached_tokens?: number;
+  };
+}
+
+interface OpenAIChoice {
+  index: number;
+  message: OpenAIMessage;
+  finish_reason: string;
+}
+
+interface OpenAIRequestFormat {
+  model: string;
+  messages: OpenAIMessage[];
+  temperature?: number;
+  max_tokens?: number;
+  top_p?: number;
+  tools?: unknown[];
+}
+
+interface OpenAIResponseFormat {
+  id: string;
+  object: string;
+  created: number;
+  model: string;
+  choices: OpenAIChoice[];
+  usage?: OpenAIUsage;
+}
+
 // DAIR API client for authentication
 class DAIRClient {
   private baseUrl: string;
   private token: string | null = null;
 
-  constructor(baseUrl: string = 'http://www.opensii.ai:8001') {
+  constructor(baseUrl: string = 'http://hk.opensii.ai:8001') {
     this.baseUrl = baseUrl;
   }
 
@@ -72,10 +125,17 @@ export class DAIRContentGenerator implements ContentGenerator, AuthStatusProvide
   private streamRetryCount: number = 0;
   private readonly maxStreamRetries: number = 2;
 
+  // Streaming tool call accumulator (like OpenAI generator)
+  private streamingToolCalls = new Map<number, {
+    id?: string;
+    name?: string;
+    arguments: string;
+  }>();
+
   constructor(_token: string | undefined, model: string, config: Config, notificationHandler?: NotificationHandler) {
     this.model = model || 'gpt-4';
     this.config = config;
-    this.dairBaseUrl = process.env.SII_DAIR_BASE_URL || 'http://www.opensii.ai:8001';
+    this.dairBaseUrl = process.env.SII_DAIR_BASE_URL || 'http://hk.opensii.ai:8001';
     this.dairClient = new DAIRClient(this.dairBaseUrl);
     this.notificationHandler = notificationHandler || createConsoleNotificationHandler();
 
@@ -152,8 +212,10 @@ export class DAIRContentGenerator implements ContentGenerator, AuthStatusProvide
   private async ensureValidToken(): Promise<string> {
     // Check if we already have a token
     let currentToken = this.dairClient.getToken() || process.env.SII_DAIR_TOKEN;
-    
+
     if (currentToken) {
+      // Ensure the OpenAI client is updated with the current token
+      this.updateToken(currentToken);
       return currentToken;
     }
 
@@ -289,10 +351,11 @@ export class DAIRContentGenerator implements ContentGenerator, AuthStatusProvide
     request: GenerateContentParameters,
   ): Promise<GenerateContentResponse> {
     const startTime = Date.now();
-    
+
     try {
       // Ensure we have a valid token before making the request
-      await this.ensureValidToken();
+      const token = await this.ensureValidToken();
+      console.log(`🔑 DAIR: Using token ${token ? `${token.substring(0, 10)}...` : 'None'}`);
 
       // Convert Gemini format to OpenAI format
       const messages = this.convertToOpenAIFormat(request);
@@ -305,32 +368,33 @@ export class DAIRContentGenerator implements ContentGenerator, AuthStatusProvide
       };
 
       if (request.config?.tools) {
-        createParams.tools = await this.convertGeminiToolsToOpenAI();
+        createParams.tools = await this.convertGeminiToolsToOpenAI(request.config.tools);
       }
 
-      const completion = await this.makeRequestWithRetry(() => 
+      // 详细日志：记录发送到DAIR API的完整请求
+      console.log('🚀 DAIR API Request Details:');
+      console.log(`📋 Model: ${createParams.model}`);
+      console.log(`📝 Messages count: ${createParams.messages?.length || 0}`);
+      console.log(`🔧 Tools count: ${createParams.tools?.length || 0}`);
+
+      // Use the detailed logging helper
+      this.logRequestDetails(createParams, false);
+
+      const completion = await this.makeRequestWithRetry(() =>
         this.client.chat.completions.create(createParams)
       );
       const response = this.convertFromOpenAIFormat(completion);
 
       // Log API response for telemetry
       if (this.config.getTelemetryEnabled()) {
-        const usageData = {
-          promptTokenCount: (completion as any).usage?.prompt_tokens || 0,
-          candidatesTokenCount: (completion as any).usage?.completion_tokens || 0,
-          cachedContentTokenCount: 0,
-          thoughtsTokenCount: 0,
-          toolUsePromptTokenCount: 0,
-          totalTokenCount: (completion as any).usage?.total_tokens || 0,
-        };
-        
+        const durationMs = Date.now() - startTime;
+
         const apiEvent = new ApiResponseEvent(
           this.model,
-          Date.now() - startTime,
-          'dair-prompt-id', // placeholder prompt ID
+          durationMs,
+          `dair-${Date.now()}`, // Generate a prompt ID like OpenAI
           'dair',
-          usageData,
-          response.text
+          response.usageMetadata, // Use the response's usage metadata directly
         );
         logApiResponse(this.config, apiEvent);
       }
@@ -356,17 +420,14 @@ export class DAIRContentGenerator implements ContentGenerator, AuthStatusProvide
   async generateContentStream(
     request: GenerateContentParameters,
   ): Promise<AsyncGenerator<GenerateContentResponse>> {
-    // 如果已知流式不支持，直接使用非流式回退
-    if (this.streamingSupported === false) {
-      this.notificationHandler.showInfo('非流式模式', '已知流式不支持，使用非流式模式', 2000);
-      const response = await this.generateContent(request);
-      return this.convertNonStreamingToStreaming(response);
-    }
+    const startTime = Date.now();
 
-    // 尝试流式请求
     try {
-      await this.ensureValidToken();
+      // Ensure we have a valid token before making the request
+      const token = await this.ensureValidToken();
+      console.log(`🔑 DAIR Stream: Using token ${token ? `${token.substring(0, 10)}...` : 'None'}`);
 
+      // Convert Gemini format to OpenAI format (same as non-streaming)
       const messages = this.convertToOpenAIFormat(request);
       const samplingParams = this.buildSamplingParameters(request);
 
@@ -374,68 +435,223 @@ export class DAIRContentGenerator implements ContentGenerator, AuthStatusProvide
         model: this.model,
         messages,
         stream: true,
+        stream_options: { include_usage: true }, // Request usage info in stream like OpenAI
         ...samplingParams,
       };
 
       if (request.config?.tools) {
-        createParams.tools = await this.convertGeminiToolsToOpenAI();
+        createParams.tools = await this.convertGeminiToolsToOpenAI(request.config.tools);
       }
 
-      const stream = await this.client.chat.completions.create(createParams) as any;
+      // Log request details (same as non-streaming but for stream)
+      console.log('🚀 DAIR Streaming API Request Details:');
+      console.log(`📋 Model: ${createParams.model}`);
+      console.log(`📝 Messages count: ${createParams.messages?.length || 0}`);
+      console.log(`🔧 Tools count: ${createParams.tools?.length || 0}`);
+      console.log(`🌊 Stream: true`);
+      console.log(`📊 Stream options: ${JSON.stringify(createParams.stream_options)}`);
 
-      // 流式请求成功，标记为支持
+      // Enhanced request logging for streaming
+      this.logRequestDetails(createParams);
+
+      console.log(`🚀 DAIR Stream: Sending streaming request to ${this.dairBaseUrl}/engineer/v1/chat/completions`);
+      
+      const stream = await this.makeRequestWithRetry(() =>
+        this.client.chat.completions.create(createParams)
+      ) as AsyncIterable<any>;
+
+      console.log('✅ DAIR Stream: Streaming connection established successfully');
+      
+      // Mark streaming as supported and reset retry count
       this.streamingSupported = true;
-      this.streamRetryCount = 0; // 重置重试计数
+      this.streamRetryCount = 0;
 
-      return this.createAsyncGenerator(stream);
+      // Return the enhanced stream generator (matching OpenAI implementation)
+      return this.createEnhancedStreamGenerator(stream, request, startTime);
 
     } catch (error: any) {
-      // 检测是否为流式相关错误
+      const durationMs = Date.now() - startTime;
+      console.error('🚨 DAIR Streaming error details:', {
+        message: error?.message,
+        status: error?.status,
+        code: error?.code,
+        duration: durationMs,
+        stack: error?.stack?.split('\n').slice(0, 3).join('\n')
+      });
+
+      // Check if this is a streaming-specific error that should trigger fallback
       const isStreamError = this.isStreamingError(error);
       const shouldFallback = isStreamError && this.shouldRetryWithNonStreaming();
 
       this.logStreamingFallback(error, shouldFallback);
 
       if (shouldFallback) {
-        // 增加重试计数
         this.streamRetryCount++;
 
-        // 如果多次失败，标记流式为不支持
+        // If multiple failures, mark streaming as unsupported
         if (this.streamRetryCount >= this.maxStreamRetries) {
           this.streamingSupported = false;
           this.notificationHandler.showStreamingDisabled();
         }
 
         try {
-          // 回退到非流式请求
+          console.log(`🔄 DAIR: Streaming fallback to non-streaming mode`);
           this.notificationHandler.showStreamingFallback(error.message);
           const response = await this.generateContent(request);
           return this.convertNonStreamingToStreaming(response);
-
         } catch (fallbackError: any) {
           this.notificationHandler.showError('请求失败', `流式和非流式请求都失败了: ${fallbackError.message}`);
           throw new Error(`DAIR请求失败: 流式错误 (${error.message}), 非流式回退也失败 (${fallbackError.message})`);
         }
       } else {
-        // 不是流式错误或不应该重试，直接抛出原错误
-        throw error;
+        // Not a streaming error, throw the original error
+        throw new Error(`DAIR streaming error: ${error?.message || 'Unknown error'}`);
       }
     }
   }
 
-  private async *createAsyncGenerator(stream: any): AsyncGenerator<GenerateContentResponse> {
-    for await (const chunk of stream) {
-      const response = this.convertFromOpenAIStreamFormat(chunk);
-      if (response) {
-        yield response;
+  /**
+   * Enhanced stream generator that matches OpenAI implementation exactly
+   * Includes proper usage tracking, error handling, and telemetry
+   */
+  private async *createEnhancedStreamGenerator(
+    stream: AsyncIterable<any>, 
+    request: GenerateContentParameters, 
+    startTime: number
+  ): AsyncGenerator<GenerateContentResponse> {
+    // Reset the accumulator for each new stream (exactly like OpenAI generator)
+    this.streamingToolCalls.clear();
+    
+    // Collect all responses for final logging (like OpenAI)
+    const responses: GenerateContentResponse[] = [];
+    
+    try {
+      let chunkCount = 0;
+      
+      for await (const chunk of stream) {
+        chunkCount++;
+        
+        // Log first few chunks for debugging
+        if (chunkCount <= 3) {
+          console.log(`🌊 DAIR Stream: Chunk ${chunkCount} received`);
+          console.log(`  - Chunk ID: ${chunk.id || 'none'}`);
+          console.log(`  - Choices: ${chunk.choices?.length || 0}`);
+          if (chunk.choices?.[0]) {
+            console.log(`  - Delta content: ${chunk.choices[0].delta?.content ? 'yes' : 'no'}`);
+            console.log(`  - Delta tool_calls: ${chunk.choices[0].delta?.tool_calls ? 'yes' : 'no'}`);
+            console.log(`  - Finish reason: ${chunk.choices[0].finish_reason || 'none'}`);
+          }
+          if (chunk.usage) {
+            console.log(`  - Usage info: ${JSON.stringify(chunk.usage)}`);
+          }
+        }
+        
+        const response = this.convertFromOpenAIStreamFormat(chunk);
+        if (response) {
+          responses.push(response);
+          yield response;
+        }
       }
+      
+      console.log(`🌊 DAIR Stream: Completed with ${chunkCount} chunks, ${responses.length} responses`);
+
+      const durationMs = Date.now() - startTime;
+
+      // Get final usage metadata from the last response that has it (like OpenAI)
+      const finalUsageMetadata = responses
+        .slice()
+        .reverse()
+        .find((r) => r.usageMetadata)?.usageMetadata;
+
+      console.log(`📊 DAIR Stream: Final usage metadata:`, finalUsageMetadata);
+
+      // Log API response event for UI telemetry (exactly like OpenAI)
+      if (this.config.getTelemetryEnabled()) {
+        const responseEvent = new ApiResponseEvent(
+          this.model,
+          durationMs,
+          `dair-stream-${Date.now()}`, // Generate a prompt ID
+          'dair',
+          finalUsageMetadata,
+        );
+        logApiResponse(this.config, responseEvent);
+      }
+      
+    } catch (error) {
+      const durationMs = Date.now() - startTime;
+      console.error('🚨 DAIR Stream: Error in stream processing:', error);
+
+      // Estimate token usage even when there's an error (like OpenAI)
+      let estimatedUsage;
+      try {
+        const tokenCountResult = await this.countTokens({
+          contents: request.contents,
+          model: this.model,
+        });
+        estimatedUsage = {
+          promptTokenCount: tokenCountResult.totalTokens,
+          candidatesTokenCount: 0, // No completion tokens since request failed
+          totalTokenCount: tokenCountResult.totalTokens,
+          cachedContentTokenCount: 0,
+        };
+      } catch {
+        // If token counting also fails, provide a minimal estimate
+        const contentStr = JSON.stringify(request.contents);
+        const estimatedTokens = Math.ceil(contentStr.length / 4);
+        estimatedUsage = {
+          promptTokenCount: estimatedTokens,
+          candidatesTokenCount: 0,
+          totalTokenCount: estimatedTokens,
+          cachedContentTokenCount: 0,
+        };
+      }
+
+      // Log API error event for UI telemetry with estimated usage (like OpenAI)
+      if (this.config.getTelemetryEnabled()) {
+        const errorEvent = new ApiResponseEvent(
+          this.model,
+          durationMs,
+          `dair-stream-${Date.now()}`, // Generate a prompt ID
+          'dair',
+          estimatedUsage,
+          undefined,
+          error instanceof Error ? error.message : 'Stream processing error',
+        );
+        logApiResponse(this.config, errorEvent);
+      }
+
+      throw error;
     }
   }
 
-  async countTokens(): Promise<CountTokensResponse> {
-    // DAIR doesn't have a specific count tokens endpoint, so we return a placeholder
+  async countTokens(request?: { contents: any; model: string }): Promise<CountTokensResponse> {
+    // Enhanced token counting to match OpenAI implementation
+    if (!request) {
+      return { totalTokens: 0 };
+    }
+    
+    // Use tiktoken for accurate token counting (same as OpenAI generator)
+    const content = JSON.stringify(request.contents);
+    let totalTokens = 0;
+
+    try {
+      const { get_encoding } = await import('tiktoken');
+      const encoding = get_encoding('cl100k_base'); // GPT-4 encoding, good estimate for DAIR
+      totalTokens = encoding.encode(content).length;
+      encoding.free();
+      console.log(`📊 DAIR: Token count using tiktoken: ${totalTokens}`);
+    } catch (error) {
+      console.warn(
+        'Failed to load tiktoken, falling back to character approximation:',
+        error,
+      );
+      // Fallback: rough approximation using character count
+      totalTokens = Math.ceil(content.length / 4); // Rough estimate: 1 token ≈ 4 characters
+      console.log(`📊 DAIR: Token count fallback estimate: ${totalTokens}`);
+    }
+
     return {
-      totalTokens: 0,
+      totalTokens,
     };
   }
 
@@ -444,32 +660,58 @@ export class DAIRContentGenerator implements ContentGenerator, AuthStatusProvide
     throw new Error('Embedding is not supported by DAIR backend');
   }
 
-  // 流式回退机制辅助方法
+  // Enhanced streaming error detection - IMPROVED for better fallback decisions
   private isStreamingError(error: any): boolean {
     if (!error) return false;
 
     const errorMessage = error.message || error.toString() || '';
     const errorStatus = error.status || error.code;
+    
+    console.log(`🔍 DAIR: Analyzing error for streaming fallback:`);
+    console.log(`  - Status/Code: ${errorStatus}`);
+    console.log(`  - Message: ${errorMessage}`);
 
-    // 检测已知的流式不支持错误模式
+    // Detect known streaming-unsupported error patterns
     const streamingErrorPatterns = [
       '__aiter__ method',
       'async for.*requires.*object',
       'coroutine.*__aiter__',
       'streaming.*not.*supported',
       'stream.*error',
-      'async.*iterator.*error'
+      'async.*iterator.*error',
+      'expected.*AsyncIterable',
+      'stream.*unavailable'
     ];
 
-    // 检测错误消息中的流式相关问题
-    const hasStreamingErrorPattern = streamingErrorPatterns.some(pattern =>
-      new RegExp(pattern, 'i').test(errorMessage)
-    );
+    // Check error message for streaming-related issues
+    const hasStreamingErrorPattern = streamingErrorPatterns.some(pattern => {
+      const matches = new RegExp(pattern, 'i').test(errorMessage);
+      if (matches) {
+        console.log(`  - Matched streaming error pattern: ${pattern}`);
+      }
+      return matches;
+    });
 
-    // 500错误通常表示服务器端流式处理问题
-    const isServerError = errorStatus === 500;
+    // 500 errors often indicate server-side streaming issues
+    // 501 "Not Implemented" might indicate streaming not supported
+    const isServerError = errorStatus === 500 || errorStatus === 501;
+    if (isServerError) {
+      console.log(`  - Server error detected (${errorStatus}), likely streaming issue`);
+    }
+    
+    // Check for specific DAIR streaming errors
+    const isDairStreamingError = errorMessage.includes('stream') && 
+                                (errorMessage.includes('not supported') || 
+                                 errorMessage.includes('unavailable') ||
+                                 errorMessage.includes('disabled'));
+    if (isDairStreamingError) {
+      console.log(`  - DAIR-specific streaming error detected`);
+    }
 
-    return hasStreamingErrorPattern || isServerError;
+    const result = hasStreamingErrorPattern || isServerError || isDairStreamingError;
+    console.log(`  - Is streaming error: ${result}`);
+    
+    return result;
   }
 
   private shouldRetryWithNonStreaming(): boolean {
@@ -484,14 +726,25 @@ export class DAIRContentGenerator implements ContentGenerator, AuthStatusProvide
 
   private logStreamingFallback(error: any, willRetry: boolean): void {
     const errorMessage = error.message || error.toString() || 'Unknown error';
+    const errorStatus = error.status || error.code;
+
+    console.log(`🔄 DAIR: Streaming fallback decision:`);
+    console.log(`  - Error: ${errorMessage}`);
+    console.log(`  - Status: ${errorStatus}`);
+    console.log(`  - Will retry with non-streaming: ${willRetry}`);
+    console.log(`  - Current retry count: ${this.streamRetryCount}`);
+    console.log(`  - Max retries: ${this.maxStreamRetries}`);
+    console.log(`  - Streaming supported status: ${this.streamingSupported}`);
 
     if (willRetry) {
+      console.log(`🔄 DAIR: Initiating fallback to non-streaming mode`);
       this.notificationHandler.showStreamingFallback(errorMessage);
     } else {
+      console.log(`🚨 DAIR: Not retrying - throwing original streaming error`);
       this.notificationHandler.showError('流式请求失败', errorMessage);
     }
 
-    // 记录错误用于调试
+    // Store error for debugging
     this.lastStreamError = errorMessage;
   }
 
@@ -542,69 +795,340 @@ export class DAIRContentGenerator implements ContentGenerator, AuthStatusProvide
     }
   }
 
-  // Helper methods (adapted from OpenAIContentGenerator)
-  private convertToOpenAIFormat(request: GenerateContentParameters): any[] {
-    const messages: any[] = [];
+  // Helper methods (fully adapted from OpenAI ContentGenerator)
+  private convertToOpenAIFormat(request: GenerateContentParameters): OpenAI.Chat.ChatCompletionMessageParam[] {
+    const messages: OpenAI.Chat.ChatCompletionMessageParam[] = [];
 
-    // Convert system instructions if present
-    if (request.config?.systemInstruction && typeof request.config.systemInstruction === 'object') {
-      const systemInstruction = request.config.systemInstruction as any;
-      if (systemInstruction.parts) {
-        const systemContent = systemInstruction.parts
-          .map((part: any) => typeof part === 'string' ? part : part.text || '')
+    // Debug: Log the entire request.config structure
+    console.log('🔍 DAIR: Request config structure:');
+    console.log(`  - config exists: ${!!request.config}`);
+    console.log(`  - systemInstruction exists: ${!!request.config?.systemInstruction}`);
+    console.log(`  - systemInstruction type: ${typeof request.config?.systemInstruction}`);
+
+    if (request.config?.systemInstruction) {
+      console.log(`  - systemInstruction content: ${JSON.stringify(request.config.systemInstruction).substring(0, 200)}...`);
+    }
+
+    // Handle system instruction from config (EXACTLY like OpenAI)
+    if (request.config?.systemInstruction) {
+      const systemInstruction = request.config.systemInstruction;
+      let systemText = '';
+
+      if (Array.isArray(systemInstruction)) {
+        systemText = systemInstruction
+          .map((content) => {
+            if (typeof content === 'string') return content;
+            if ('parts' in content) {
+              const contentObj = content as Content;
+              return (
+                contentObj.parts
+                  ?.map((p: Part) =>
+                    typeof p === 'string' ? p : 'text' in p ? p.text : '',
+                  )
+                  .join('\n') || ''
+              );
+            }
+            return '';
+          })
           .join('\n');
-        
-        if (systemContent.trim()) {
-          messages.push({
-            role: 'system',
-            content: systemContent,
-          });
+      } else if (typeof systemInstruction === 'string') {
+        systemText = systemInstruction;
+      } else if (
+        typeof systemInstruction === 'object' &&
+        'parts' in systemInstruction
+      ) {
+        const systemContent = systemInstruction as Content;
+        systemText =
+          systemContent.parts
+            ?.map((p: Part) =>
+              typeof p === 'string' ? p : 'text' in p ? p.text : '',
+            )
+            .join('\n') || '';
+      }
+
+      if (systemText) {
+        console.log(`🤖 DAIR: Adding system prompt (${systemText.length} chars)`);
+        console.log(`🤖 DAIR: System prompt preview: "${systemText.substring(0, 100)}..."`);
+        messages.push({
+          role: 'system' as const,
+          content: systemText,
+        });
+      } else {
+        console.log('⚠️ DAIR: systemInstruction processed but resulted in empty content');
+      }
+    } else {
+      console.log('⚠️ DAIR: No valid system instruction found in request.config');
+      console.log('⚠️ DAIR: This may cause identity recognition issues');
+    }
+
+    // Handle contents (EXACTLY like OpenAI with proper tool call handling)
+    const contentsLength = Array.isArray(request.contents) ? request.contents.length : 0;
+    console.log(`🔍 DAIR: Processing ${contentsLength} conversation contents`);
+    
+    if (Array.isArray(request.contents)) {
+      for (const content of request.contents) {
+        if (typeof content === 'string') {
+          messages.push({ role: 'user' as const, content });
+        } else if ('role' in content && 'parts' in content) {
+          // Check if this content has function calls or responses
+          const functionCalls: FunctionCall[] = [];
+          const functionResponses: FunctionResponse[] = [];
+          const textParts: string[] = [];
+
+          for (const part of content.parts || []) {
+            if (typeof part === 'string') {
+              textParts.push(part);
+            } else if ('text' in part && part.text) {
+              textParts.push(part.text);
+            } else if ('functionCall' in part && part.functionCall) {
+              functionCalls.push(part.functionCall);
+            } else if ('functionResponse' in part && part.functionResponse) {
+              functionResponses.push(part.functionResponse);
+            }
+          }
+
+          // Handle function responses (tool results) - CRITICAL MISSING FEATURE
+          if (functionResponses.length > 0) {
+            for (const funcResponse of functionResponses) {
+              messages.push({
+                role: 'tool' as const,
+                tool_call_id: funcResponse.id || '',
+                content:
+                  typeof funcResponse.response === 'string'
+                    ? funcResponse.response
+                    : JSON.stringify(funcResponse.response),
+              });
+              console.log(`✅ DAIR: Added tool response for ${funcResponse.id}`);
+            }
+          }
+          // Handle model messages with function calls
+          else if (content.role === 'model' && functionCalls.length > 0) {
+            const toolCalls = functionCalls.map((fc, index) => ({
+              id: fc.id || `call_${Date.now()}_${index}`,
+              type: 'function' as const,
+              function: {
+                name: fc.name || 'unknown_function',
+                arguments: JSON.stringify(fc.args || {}),
+              },
+            }));
+
+            messages.push({
+              role: 'assistant' as const,
+              content: textParts.join('\n') || null,
+              tool_calls: toolCalls,
+            });
+            console.log(`✅ DAIR: Added assistant message with ${toolCalls.length} tool calls`);
+          }
+          // Handle regular text messages
+          else {
+            const role =
+              content.role === 'model'
+                ? ('assistant' as const)
+                : ('user' as const);
+            const text = textParts.join('\n');
+            if (text) {
+              messages.push({ role, content: text });
+              console.log(`✅ DAIR: Added ${role} message (${text.length} chars)`);
+            } else {
+              console.log(`⚠️ DAIR: Skipped empty text content`);
+            }
+          }
+        }
+      }
+    } else if (request.contents) {
+      if (typeof request.contents === 'string') {
+        messages.push({ role: 'user' as const, content: request.contents });
+      } else if ('role' in request.contents && 'parts' in request.contents) {
+        const content = request.contents;
+        const role =
+          content.role === 'model' ? ('assistant' as const) : ('user' as const);
+        const text =
+          content.parts
+            ?.map((p: Part) =>
+              typeof p === 'string' ? p : 'text' in p ? p.text : '',
+            )
+            .join('\n') || '';
+        messages.push({ role, content: text });
+      }
+    }
+
+    // Clean up orphaned tool calls and merge consecutive assistant messages (MISSING CRITICAL FEATURES)
+    const cleanedMessages = this.cleanOrphanedToolCalls(messages);
+    const finalMessages = this.mergeConsecutiveAssistantMessages(cleanedMessages);
+
+    console.log(`📝 DAIR: Converted ${finalMessages.length} messages for API call`);
+    if (finalMessages.length > 0) {
+      console.log(`📝 DAIR: First message role: ${finalMessages[0].role}, content length: ${finalMessages[0].content?.length || 0}`);
+      if (finalMessages.length > 1) {
+        console.log(`📝 DAIR: Last message role: ${finalMessages[finalMessages.length - 1].role}`);
+      }
+    }
+    
+    return finalMessages;
+  }
+
+  /**
+   * Build sampling parameters with clear priority (EXACTLY like OpenAI):
+   * 1. Config-level sampling parameters (highest priority)
+   * 2. Request-level parameters (medium priority)
+   * 3. Default values (lowest priority)
+   */
+  private buildSamplingParameters(
+    request: GenerateContentParameters,
+  ): Record<string, unknown> {
+    const configSamplingParams =
+      this.config.getContentGeneratorConfig()?.samplingParams;
+
+    const params = {
+      // Temperature: config > request > default
+      temperature:
+        configSamplingParams?.temperature !== undefined
+          ? configSamplingParams.temperature
+          : request.config?.temperature !== undefined
+            ? request.config.temperature
+            : 0.0,
+
+      // Max tokens: config > request > undefined
+      ...(configSamplingParams?.max_tokens !== undefined
+        ? { max_tokens: configSamplingParams.max_tokens }
+        : request.config?.maxOutputTokens !== undefined
+          ? { max_tokens: request.config.maxOutputTokens }
+          : {}),
+
+      // Top-p: config > request > default
+      top_p:
+        configSamplingParams?.top_p !== undefined
+          ? configSamplingParams.top_p
+          : request.config?.topP !== undefined
+            ? request.config.topP
+            : 1.0,
+
+      // Top-k: config only (not available in request)
+      ...(configSamplingParams?.top_k !== undefined
+        ? { top_k: configSamplingParams.top_k }
+        : {}),
+
+      // Repetition penalty: config only
+      ...(configSamplingParams?.repetition_penalty !== undefined
+        ? { repetition_penalty: configSamplingParams.repetition_penalty }
+        : {}),
+
+      // Presence penalty: config only
+      ...(configSamplingParams?.presence_penalty !== undefined
+        ? { presence_penalty: configSamplingParams.presence_penalty }
+        : {}),
+
+      // Frequency penalty: config only
+      ...(configSamplingParams?.frequency_penalty !== undefined
+        ? { frequency_penalty: configSamplingParams.frequency_penalty }
+        : {}),
+    };
+
+    console.log(`🌡️ DAIR: Sampling params - temp: ${params.temperature}, max_tokens: ${params.max_tokens || 'default'}, top_p: ${params.top_p}`);
+    return params;
+  }
+
+  private async convertGeminiToolsToOpenAI(geminiTools: any[]): Promise<any[]> {
+    // Convert Gemini tools format to OpenAI tools format
+    const openAITools: any[] = [];
+
+    for (const tool of geminiTools) {
+      let actualTool: any;
+
+      // Handle CallableTool vs Tool
+      if ('tool' in tool) {
+        // This is a CallableTool
+        actualTool = await (tool as any).tool();
+      } else {
+        // This is already a Tool
+        actualTool = tool;
+      }
+
+      if (actualTool.functionDeclarations) {
+        for (const func of actualTool.functionDeclarations) {
+          if (func.name && func.description) {
+            openAITools.push({
+              type: 'function',
+              function: {
+                name: func.name,
+                description: func.description,
+                parameters: this.convertGeminiParametersToOpenAI(
+                  (func.parameters || {}) as Record<string, unknown>,
+                ),
+              },
+            });
+          }
         }
       }
     }
 
-    // Convert conversation contents
-    if (Array.isArray(request.contents)) {
-      request.contents.forEach((content: any) => {
-        const role = content.role === 'model' ? 'assistant' : 'user';
-        const textContent = content.parts
-          ?.map((part: any) => typeof part === 'string' ? part : part.text || '')
-          .join('\n') || '';
+    console.log(`🔧 DAIR: Converted ${openAITools.length} tools for API call`);
+    return openAITools;
+  }
 
-        if (textContent.trim()) {
-          messages.push({
-            role,
-            content: textContent,
-          });
+  private convertGeminiParametersToOpenAI(
+    parameters: Record<string, unknown>,
+  ): Record<string, unknown> | undefined {
+    if (!parameters || typeof parameters !== 'object') {
+      return parameters;
+    }
+
+    const converted = JSON.parse(JSON.stringify(parameters));
+
+    const convertTypes = (obj: unknown): unknown => {
+      if (typeof obj !== 'object' || obj === null) {
+        return obj;
+      }
+
+      if (Array.isArray(obj)) {
+        return obj.map(convertTypes);
+      }
+
+      const result: Record<string, unknown> = {};
+      for (const [key, value] of Object.entries(obj)) {
+        if (key === 'type' && typeof value === 'string') {
+          // Convert Gemini types to OpenAI JSON Schema types
+          const lowerValue = value.toLowerCase();
+          if (lowerValue === 'integer') {
+            result[key] = 'integer';
+          } else if (lowerValue === 'number') {
+            result[key] = 'number';
+          } else {
+            result[key] = lowerValue;
+          }
+        } else if (
+          key === 'minimum' ||
+          key === 'maximum' ||
+          key === 'multipleOf'
+        ) {
+          // Ensure numeric constraints are actual numbers, not strings
+          if (typeof value === 'string' && !isNaN(Number(value))) {
+            result[key] = Number(value);
+          } else {
+            result[key] = value;
+          }
+        } else if (
+          key === 'minLength' ||
+          key === 'maxLength' ||
+          key === 'minItems' ||
+          key === 'maxItems'
+        ) {
+          // Ensure length constraints are integers, not strings
+          if (typeof value === 'string' && !isNaN(Number(value))) {
+            result[key] = parseInt(value, 10);
+          } else {
+            result[key] = value;
+          }
+        } else if (typeof value === 'object') {
+          result[key] = convertTypes(value);
+        } else {
+          result[key] = value;
         }
-      });
-    }
+      }
+      return result;
+    };
 
-    return messages;
-  }
-
-  private buildSamplingParameters(request: GenerateContentParameters): any {
-    const params: any = {};
-    
-    // Use sampling parameters from config if available
-    const configParams = this.config.getSamplingParams();
-    if (configParams?.temperature !== undefined) {
-      params.temperature = configParams.temperature;
-    }
-    if (configParams?.max_tokens !== undefined) {
-      params.max_tokens = configParams.max_tokens;
-    }
-    if (configParams?.top_p !== undefined) {
-      params.top_p = configParams.top_p;
-    }
-
-    return params;
-  }
-
-  private async convertGeminiToolsToOpenAI(): Promise<any[]> {
-    // Convert Gemini tools format to OpenAI tools format
-    // This is a simplified conversion - you may need to extend this based on your needs
-    return [];
+    return convertTypes(converted) as Record<string, unknown> | undefined;
   }
 
   private convertFromOpenAIFormat(completion: any): GenerateContentResponse {
@@ -613,61 +1137,233 @@ export class DAIRContentGenerator implements ContentGenerator, AuthStatusProvide
       throw new Error('No response from DAIR API');
     }
 
+    // Use the same structure as OpenAI content generator
+    const response = new GenerateContentResponse();
     const parts: Part[] = [];
+
+    // Handle text content
     if (choice.message?.content) {
       parts.push({ text: choice.message.content });
     }
 
-    const response: GenerateContentResponse = {
-      candidates: [{
+    // Handle tool calls - CRITICAL FIX for tool functionality
+    if (choice.message?.tool_calls) {
+      console.log(`🔧 DAIR: Processing ${choice.message.tool_calls.length} tool calls from API response`);
+
+      for (const toolCall of choice.message.tool_calls) {
+        if (toolCall.function) {
+          let args: Record<string, unknown> = {};
+          if (toolCall.function.arguments) {
+            try {
+              args = JSON.parse(toolCall.function.arguments);
+              console.log(`🔧 DAIR: Tool call - ${toolCall.function.name} with args:`, Object.keys(args));
+            } catch (error) {
+              console.error('🚨 DAIR: Failed to parse function arguments:', error);
+              args = {};
+            }
+          }
+
+          // Add function call to parts (for Gemini format compatibility)
+          parts.push({
+            functionCall: {
+              id: toolCall.id,
+              name: toolCall.function.name,
+              args,
+            },
+          });
+        }
+      }
+    }
+
+    // Set response ID and creation time like OpenAI generator
+    response.responseId = completion.id;
+    response.createTime = completion.created
+      ? completion.created.toString()
+      : new Date().getTime().toString();
+
+    // Build candidates array like OpenAI generator
+    response.candidates = [
+      {
         content: {
           parts,
-          role: 'model',
+          role: 'model' as const,
         },
-        finishReason: this.mapFinishReason(choice.finish_reason),
+        finishReason: this.mapFinishReason(choice.finish_reason || 'stop'),
         index: 0,
-      }],
-      usageMetadata: {
-        promptTokenCount: completion.usage?.prompt_tokens || 0,
-        candidatesTokenCount: completion.usage?.completion_tokens || 0,
-        totalTokenCount: completion.usage?.total_tokens || 0,
+        safetyRatings: [],
       },
-      text: choice.message?.content || '',
-      data: undefined,
-      functionCalls: undefined,
-      executableCode: undefined,
-      codeExecutionResult: undefined,
-    };
+    ];
 
+    // Set model version and prompt feedback
+    response.modelVersion = this.model;
+    response.promptFeedback = { safetyRatings: [] };
+
+    // Add usage metadata if available (exactly like OpenAI generator)
+    if (completion.usage) {
+      const usage = completion.usage;
+      const promptTokens = usage.prompt_tokens || 0;
+      const completionTokens = usage.completion_tokens || 0;
+      const totalTokens = usage.total_tokens || 0;
+      const cachedTokens = usage.prompt_tokens_details?.cached_tokens || 0;
+
+      // If we only have total tokens but no breakdown, estimate the split
+      // Typically input is ~70% and output is ~30% for most conversations
+      let finalPromptTokens = promptTokens;
+      let finalCompletionTokens = completionTokens;
+
+      if (totalTokens > 0 && promptTokens === 0 && completionTokens === 0) {
+        // Estimate: assume 70% input, 30% output
+        finalPromptTokens = Math.round(totalTokens * 0.7);
+        finalCompletionTokens = Math.round(totalTokens * 0.3);
+      }
+
+      response.usageMetadata = {
+        promptTokenCount: finalPromptTokens,
+        candidatesTokenCount: finalCompletionTokens,
+        totalTokenCount: totalTokens,
+        cachedContentTokenCount: cachedTokens,
+      };
+    }
+
+    // Note: text property is computed from parts, not set directly like OpenAI generator
+
+    console.log(`🔧 DAIR: Converted response - ${parts.length} parts, responseId: ${response.responseId}`);
     return response;
   }
 
+  /**
+   * Convert OpenAI streaming chunk to Gemini format - ENHANCED to match OpenAI exactly
+   * Includes proper tool call handling, usage metadata, and error prevention
+   */
   private convertFromOpenAIStreamFormat(chunk: any): GenerateContentResponse | null {
     const choice = chunk.choices?.[0];
-    if (!choice?.delta) {
+    if (!choice) {
+      // Some chunks might not have choices (like usage-only chunks), that's normal
       return null;
     }
 
+    // Use the same structure as OpenAI content generator
+    const response = new GenerateContentResponse();
     const parts: Part[] = [];
-    if (choice.delta.content) {
+
+    // Handle text content
+    if (choice.delta?.content) {
       parts.push({ text: choice.delta.content });
     }
 
-    const response: GenerateContentResponse = {
-      candidates: [{
+    // Handle tool calls - only accumulate during streaming, emit when complete (exactly like OpenAI generator)
+    if (choice.delta?.tool_calls) {
+      for (const toolCall of choice.delta.tool_calls) {
+        const index = toolCall.index ?? 0;
+
+        // Get or create the tool call accumulator for this index
+        let accumulatedCall = this.streamingToolCalls.get(index);
+        if (!accumulatedCall) {
+          accumulatedCall = { arguments: '' };
+          this.streamingToolCalls.set(index, accumulatedCall);
+        }
+
+        // Update accumulated data
+        if (toolCall.id) {
+          accumulatedCall.id = toolCall.id;
+        }
+        if (toolCall.function?.name) {
+          accumulatedCall.name = toolCall.function.name;
+        }
+        if (toolCall.function?.arguments) {
+          accumulatedCall.arguments += toolCall.function.arguments;
+        }
+      }
+    }
+
+    // Only emit function calls when streaming is complete (finish_reason is present)
+    // This matches OpenAI's behavior exactly
+    if (choice.finish_reason) {
+      for (const [, accumulatedCall] of this.streamingToolCalls) {
+        // Enhanced validation to prevent undefined_tool_name
+        if (accumulatedCall.name && typeof accumulatedCall.name === 'string' && accumulatedCall.name.trim()) {
+          let args: Record<string, unknown> = {};
+          if (accumulatedCall.arguments) {
+            try {
+              args = JSON.parse(accumulatedCall.arguments);
+              console.log(`🔧 DAIR Stream: Final tool call - ${accumulatedCall.name} with args:`, Object.keys(args));
+            } catch (error) {
+              console.error(`🚨 DAIR Stream: Failed to parse tool arguments for ${accumulatedCall.name}:`, error);
+              console.error(`🚨 DAIR Stream: Raw arguments:`, accumulatedCall.arguments);
+              args = {};
+            }
+          }
+
+          // Generate stable ID if missing
+          const toolId = accumulatedCall.id || `dair_stream_tool_${Date.now()}`;
+
+          parts.push({
+            functionCall: {
+              id: toolId,
+              name: accumulatedCall.name,
+              args,
+            },
+          });
+          
+          console.log(`✅ DAIR Stream: Successfully processed tool call: ${accumulatedCall.name} (${toolId})`);
+        } else {
+          console.error('🚨 DAIR Stream: Skipped tool call with invalid/missing name:', accumulatedCall);
+        }
+      }
+      // Clear all accumulated tool calls
+      this.streamingToolCalls.clear();
+    }
+
+    // Build candidates array exactly like OpenAI generator
+    response.candidates = [
+      {
         content: {
           parts,
-          role: 'model',
+          role: 'model' as const,
         },
-        finishReason: choice.finish_reason ? this.mapFinishReason(choice.finish_reason) : undefined,
+        finishReason: choice.finish_reason
+          ? this.mapFinishReason(choice.finish_reason)
+          : FinishReason.FINISH_REASON_UNSPECIFIED,
         index: 0,
-      }],
-      text: choice.delta?.content || '',
-      data: undefined,
-      functionCalls: undefined,
-      executableCode: undefined,
-      codeExecutionResult: undefined,
-    };
+        safetyRatings: [],
+      },
+    ];
+
+    // Set response metadata like OpenAI
+    response.responseId = chunk.id || `dair_stream_${Date.now()}`;
+    response.createTime = chunk.created
+      ? chunk.created.toString()
+      : new Date().getTime().toString();
+    response.modelVersion = this.model;
+    response.promptFeedback = { safetyRatings: [] };
+
+    // Handle usage metadata if available in the chunk (exactly like OpenAI)
+    if (chunk.usage) {
+      const usage = chunk.usage;
+      const promptTokens = usage.prompt_tokens || 0;
+      const completionTokens = usage.completion_tokens || 0;
+      const totalTokens = usage.total_tokens || 0;
+      const cachedTokens = usage.prompt_tokens_details?.cached_tokens || 0;
+
+      // If we only have total tokens but no breakdown, estimate the split (like OpenAI)
+      let finalPromptTokens = promptTokens;
+      let finalCompletionTokens = completionTokens;
+
+      if (totalTokens > 0 && promptTokens === 0 && completionTokens === 0) {
+        // Estimate: assume 70% input, 30% output
+        finalPromptTokens = Math.round(totalTokens * 0.7);
+        finalCompletionTokens = Math.round(totalTokens * 0.3);
+      }
+
+      response.usageMetadata = {
+        promptTokenCount: finalPromptTokens,
+        candidatesTokenCount: finalCompletionTokens,
+        totalTokenCount: totalTokens,
+        cachedContentTokenCount: cachedTokens,
+      };
+      
+      console.log(`📊 DAIR Stream: Usage in chunk - prompt: ${finalPromptTokens}, completion: ${finalCompletionTokens}, total: ${totalTokens}`);
+    }
 
     return response;
   }
@@ -686,4 +1382,726 @@ export class DAIRContentGenerator implements ContentGenerator, AuthStatusProvide
         return FinishReason.OTHER;
     }
   }
+  /**
+   * Helper method to log detailed request information consistently
+   * Used by both streaming and non-streaming requests
+   */
+  private logRequestDetails(createParams: any, isStreaming: boolean = false): void {
+    const prefix = isStreaming ? 'Stream' : 'API';
+    
+    // Log detailed message information - CRITICAL FOR CONTEXT PRESERVATION
+    createParams.messages?.forEach((msg: any, index: number) => {
+      console.log(`📨 DAIR ${prefix}: Message ${index + 1}: role=${msg.role}, content_length=${msg.content?.length || 0}`);
+      
+      if (msg.role === 'system') {
+        const content = typeof msg.content === 'string' ? msg.content : JSON.stringify(msg.content);
+        console.log(`🤖 DAIR ${prefix}: System message (CRITICAL FOR IDENTITY): "${content.substring(0, 150)}..."`);
+        // Validate system message is not empty
+        if (!content || content.trim().length === 0) {
+          console.error(`🚨 DAIR ${prefix}: EMPTY SYSTEM MESSAGE - This will cause identity loss!`);
+        }
+      } else if (msg.role === 'user') {
+        console.log(`👤 DAIR ${prefix}: User message: "${typeof msg.content === 'string' ? msg.content.substring(0, 200) : JSON.stringify(msg.content).substring(0, 200)}..."`);
+      } else if (msg.role === 'assistant') {
+        const content = typeof msg.content === 'string' ? msg.content : JSON.stringify(msg.content);
+        console.log(`🤖 DAIR ${prefix}: Assistant message: "${content.substring(0, 200)}..."`);
+        if (msg.tool_calls) {
+          console.log(`🔧 DAIR ${prefix}: Assistant has ${msg.tool_calls.length} tool calls`);
+          msg.tool_calls.forEach((tc: any, tcIndex: number) => {
+            console.log(`  Tool call ${tcIndex + 1}: ${tc.function?.name || 'UNNAMED'} (${tc.id || 'NO_ID'})`);
+          });
+        }
+      } else if (msg.role === 'tool') {
+        console.log(`🔧 DAIR ${prefix}: Tool response for call_id: ${msg.tool_call_id}, length: ${msg.content?.length || 0}`);
+      }
+    });
+
+    // Log tool information - CRITICAL FOR TOOL CALLING RELIABILITY
+    if (createParams.tools && createParams.tools.length > 0) {
+      console.log(`🔧 DAIR ${prefix}: Tools being sent (${createParams.tools.length} total):`);
+      createParams.tools.forEach((tool: any, index: number) => {
+        const name = tool.function?.name || 'UNNAMED_TOOL';
+        const desc = tool.function?.description || 'No description';
+        console.log(`  ${index + 1}. ${name}: ${desc.substring(0, 80)}...`);
+        
+        // Validate tool structure to prevent undefined_tool_name
+        if (!tool.function?.name) {
+          console.error(`🚨 DAIR ${prefix}: Tool ${index + 1} has no name - this will cause undefined_tool_name error!`);
+        }
+        if (!tool.function?.description) {
+          console.warn(`⚠️ DAIR ${prefix}: Tool ${index + 1} (${name}) has no description`);
+        }
+      });
+    } else {
+      console.log(`🔧 DAIR ${prefix}: No tools in this request`);
+    }
+  }
+
+  /**
+   * Clean up orphaned tool calls from message history to prevent OpenAI API errors
+   */
+  private cleanOrphanedToolCalls(
+    messages: OpenAI.Chat.ChatCompletionMessageParam[],
+  ): OpenAI.Chat.ChatCompletionMessageParam[] {
+    const cleaned: OpenAI.Chat.ChatCompletionMessageParam[] = [];
+    const toolCallIds = new Set<string>();
+    const toolResponseIds = new Set<string>();
+
+    // First pass: collect all tool call IDs and tool response IDs
+    for (const message of messages) {
+      if (
+        message.role === 'assistant' &&
+        'tool_calls' in message &&
+        message.tool_calls
+      ) {
+        for (const toolCall of message.tool_calls) {
+          if (toolCall.id) {
+            toolCallIds.add(toolCall.id);
+          }
+        }
+      } else if (
+        message.role === 'tool' &&
+        'tool_call_id' in message &&
+        message.tool_call_id
+      ) {
+        toolResponseIds.add(message.tool_call_id);
+      }
+    }
+
+    // Second pass: filter out orphaned messages
+    for (const message of messages) {
+      if (
+        message.role === 'assistant' &&
+        'tool_calls' in message &&
+        message.tool_calls
+      ) {
+        // Filter out tool calls that don't have corresponding responses
+        const validToolCalls = message.tool_calls.filter(
+          (toolCall) => toolCall.id && toolResponseIds.has(toolCall.id),
+        );
+
+        if (validToolCalls.length > 0) {
+          // Keep the message but only with valid tool calls
+          const cleanedMessage = { ...message };
+          (
+            cleanedMessage as OpenAI.Chat.ChatCompletionMessageParam & {
+              tool_calls?: OpenAI.Chat.ChatCompletionMessageToolCall[];
+            }
+          ).tool_calls = validToolCalls;
+          cleaned.push(cleanedMessage);
+        } else if (
+          typeof message.content === 'string' &&
+          message.content.trim()
+        ) {
+          // Keep the message if it has text content, but remove tool calls
+          const cleanedMessage = { ...message };
+          delete (
+            cleanedMessage as OpenAI.Chat.ChatCompletionMessageParam & {
+              tool_calls?: OpenAI.Chat.ChatCompletionMessageToolCall[];
+            }
+          ).tool_calls;
+          cleaned.push(cleanedMessage);
+        }
+        // If no valid tool calls and no content, skip the message entirely
+      } else if (
+        message.role === 'tool' &&
+        'tool_call_id' in message &&
+        message.tool_call_id
+      ) {
+        // Only keep tool responses that have corresponding tool calls
+        if (toolCallIds.has(message.tool_call_id)) {
+          cleaned.push(message);
+        }
+      } else {
+        // Keep all other messages as-is
+        cleaned.push(message);
+      }
+    }
+
+    // Final validation: ensure every assistant message with tool_calls has corresponding tool responses
+    const finalCleaned: OpenAI.Chat.ChatCompletionMessageParam[] = [];
+    const finalToolCallIds = new Set<string>();
+
+    // Collect all remaining tool call IDs
+    for (const message of cleaned) {
+      if (
+        message.role === 'assistant' &&
+        'tool_calls' in message &&
+        message.tool_calls
+      ) {
+        for (const toolCall of message.tool_calls) {
+          if (toolCall.id) {
+            finalToolCallIds.add(toolCall.id);
+          }
+        }
+      }
+    }
+
+    // Verify all tool calls have responses
+    const finalToolResponseIds = new Set<string>();
+    for (const message of cleaned) {
+      if (
+        message.role === 'tool' &&
+        'tool_call_id' in message &&
+        message.tool_call_id
+      ) {
+        finalToolResponseIds.add(message.tool_call_id);
+      }
+    }
+
+    // Remove any remaining orphaned tool calls
+    for (const message of cleaned) {
+      if (
+        message.role === 'assistant' &&
+        'tool_calls' in message &&
+        message.tool_calls
+      ) {
+        const finalValidToolCalls = message.tool_calls.filter(
+          (toolCall) => toolCall.id && finalToolResponseIds.has(toolCall.id),
+        );
+
+        if (finalValidToolCalls.length > 0) {
+          const cleanedMessage = { ...message };
+          (
+            cleanedMessage as OpenAI.Chat.ChatCompletionMessageParam & {
+              tool_calls?: OpenAI.Chat.ChatCompletionMessageToolCall[];
+            }
+          ).tool_calls = finalValidToolCalls;
+          finalCleaned.push(cleanedMessage);
+        } else if (
+          typeof message.content === 'string' &&
+          message.content.trim()
+        ) {
+          const cleanedMessage = { ...message };
+          delete (
+            cleanedMessage as OpenAI.Chat.ChatCompletionMessageParam & {
+              tool_calls?: OpenAI.Chat.ChatCompletionMessageToolCall[];
+            }
+          ).tool_calls;
+          finalCleaned.push(cleanedMessage);
+        }
+      } else {
+        finalCleaned.push(message);
+      }
+    }
+
+    return finalCleaned;
+  }
+
+  /**
+   * Merge consecutive assistant messages to combine split text and tool calls
+   */
+  private mergeConsecutiveAssistantMessages(
+    messages: OpenAI.Chat.ChatCompletionMessageParam[],
+  ): OpenAI.Chat.ChatCompletionMessageParam[] {
+    const merged: OpenAI.Chat.ChatCompletionMessageParam[] = [];
+
+    for (const message of messages) {
+      if (message.role === 'assistant' && merged.length > 0) {
+        const lastMessage = merged[merged.length - 1];
+
+        // If the last message is also an assistant message, merge them
+        if (lastMessage.role === 'assistant') {
+          // Combine content
+          const combinedContent = [
+            typeof lastMessage.content === 'string' ? lastMessage.content : '',
+            typeof message.content === 'string' ? message.content : '',
+          ]
+            .filter(Boolean)
+            .join('');
+
+          // Combine tool calls
+          const lastToolCalls =
+            'tool_calls' in lastMessage ? lastMessage.tool_calls || [] : [];
+          const currentToolCalls =
+            'tool_calls' in message ? message.tool_calls || [] : [];
+          const combinedToolCalls = [...lastToolCalls, ...currentToolCalls];
+
+          // Update the last message with combined data
+          (
+            lastMessage as OpenAI.Chat.ChatCompletionMessageParam & {
+              content: string | null;
+              tool_calls?: OpenAI.Chat.ChatCompletionMessageToolCall[];
+            }
+          ).content = combinedContent || null;
+          if (combinedToolCalls.length > 0) {
+            (
+              lastMessage as OpenAI.Chat.ChatCompletionMessageParam & {
+                content: string | null;
+                tool_calls?: OpenAI.Chat.ChatCompletionMessageToolCall[];
+              }
+            ).tool_calls = combinedToolCalls;
+          }
+
+          continue; // Skip adding the current message since it's been merged
+        }
+      }
+
+      // Add the message as-is if no merging is needed
+      merged.push(message);
+    }
+
+    return merged;
+  }
+
+  /**
+   * Check if an error is a timeout error
+   */
+  private isTimeoutError(error: unknown): boolean {
+    if (!error) return false;
+
+    const errorMessage =
+      error instanceof Error
+        ? error.message.toLowerCase()
+        : String(error).toLowerCase();
+    const errorCode = (error as any)?.code;
+    const errorType = (error as any)?.type;
+
+    // Check for common timeout indicators
+    return (
+      errorMessage.includes('timeout') ||
+      errorMessage.includes('timed out') ||
+      errorMessage.includes('connection timeout') ||
+      errorMessage.includes('request timeout') ||
+      errorMessage.includes('read timeout') ||
+      errorMessage.includes('etimedout') ||
+      errorMessage.includes('esockettimedout') ||
+      errorCode === 'ETIMEDOUT' ||
+      errorCode === 'ESOCKETTIMEDOUT' ||
+      errorType === 'timeout' ||
+      // OpenAI specific timeout indicators
+      errorMessage.includes('request timed out') ||
+      errorMessage.includes('deadline exceeded')
+    );
+  }
+
+  /**
+   * Convert Gemini request format to OpenAI chat completion format for logging
+   */
+  private async convertGeminiRequestToOpenAI(
+    request: GenerateContentParameters,
+  ): Promise<OpenAIRequestFormat> {
+    const messages: OpenAIMessage[] = [];
+
+    // Handle system instruction (same logic as main convertToOpenAIFormat)
+    if (request.config?.systemInstruction) {
+      const systemInstruction = request.config.systemInstruction;
+      let systemText = '';
+
+      if (Array.isArray(systemInstruction)) {
+        systemText = systemInstruction
+          .map((content) => {
+            if (typeof content === 'string') return content;
+            if ('parts' in content) {
+              const contentObj = content as Content;
+              return (
+                contentObj.parts
+                  ?.map((p: Part) =>
+                    typeof p === 'string' ? p : 'text' in p ? p.text : '',
+                  )
+                  .join('\n') || ''
+              );
+            }
+            return '';
+          })
+          .join('\n');
+      } else if (typeof systemInstruction === 'string') {
+        systemText = systemInstruction;
+      } else if (
+        typeof systemInstruction === 'object' &&
+        'parts' in systemInstruction
+      ) {
+        const systemContent = systemInstruction as Content;
+        systemText =
+          systemContent.parts
+            ?.map((p: Part) =>
+              typeof p === 'string' ? p : 'text' in p ? p.text : '',
+            )
+            .join('\n') || '';
+      }
+
+      if (systemText) {
+        messages.push({
+          role: 'system',
+          content: systemText,
+        });
+      }
+    }
+
+    // Handle contents (same logic as main convertToOpenAIFormat)
+    if (Array.isArray(request.contents)) {
+      for (const content of request.contents) {
+        if (typeof content === 'string') {
+          messages.push({ role: 'user', content });
+        } else if ('role' in content && 'parts' in content) {
+          const functionCalls: FunctionCall[] = [];
+          const functionResponses: FunctionResponse[] = [];
+          const textParts: string[] = [];
+
+          for (const part of content.parts || []) {
+            if (typeof part === 'string') {
+              textParts.push(part);
+            } else if ('text' in part && part.text) {
+              textParts.push(part.text);
+            } else if ('functionCall' in part && part.functionCall) {
+              functionCalls.push(part.functionCall);
+            } else if ('functionResponse' in part && part.functionResponse) {
+              functionResponses.push(part.functionResponse);
+            }
+          }
+
+          // Handle function responses (tool results)
+          if (functionResponses.length > 0) {
+            for (const funcResponse of functionResponses) {
+              messages.push({
+                role: 'tool',
+                tool_call_id: funcResponse.id || '',
+                content:
+                  typeof funcResponse.response === 'string'
+                    ? funcResponse.response
+                    : JSON.stringify(funcResponse.response),
+              });
+            }
+          }
+          // Handle model messages with function calls
+          else if (content.role === 'model' && functionCalls.length > 0) {
+            const toolCalls = functionCalls.map((fc, index) => ({
+              id: fc.id || `call_${index}`,
+              type: 'function' as const,
+              function: {
+                name: fc.name || '',
+                arguments: JSON.stringify(fc.args || {}),
+              },
+            }));
+
+            messages.push({
+              role: 'assistant',
+              content: textParts.join('\n') || null,
+              tool_calls: toolCalls,
+            });
+          }
+          // Handle regular text messages
+          else {
+            const role = content.role === 'model' ? 'assistant' : 'user';
+            const text = textParts.join('\n');
+            if (text) {
+              messages.push({ role, content: text });
+            }
+          }
+        }
+      }
+    } else if (request.contents) {
+      if (typeof request.contents === 'string') {
+        messages.push({ role: 'user', content: request.contents });
+      } else if ('role' in request.contents && 'parts' in request.contents) {
+        const content = request.contents;
+        const role = content.role === 'model' ? 'assistant' : 'user';
+        const text =
+          content.parts
+            ?.map((p: Part) =>
+              typeof p === 'string' ? p : 'text' in p ? p.text : '',
+            )
+            .join('\n') || '';
+        messages.push({ role, content: text });
+      }
+    }
+
+    // Clean up orphaned tool calls and merge consecutive assistant messages
+    const cleanedMessages = this.cleanOrphanedToolCallsForLogging(messages);
+    const mergedMessages = this.mergeConsecutiveAssistantMessagesForLogging(cleanedMessages);
+
+    const openaiRequest: OpenAIRequestFormat = {
+      model: this.model,
+      messages: mergedMessages,
+    };
+
+    // Add sampling parameters using the same logic as actual API calls
+    const samplingParams = this.buildSamplingParameters(request);
+    Object.assign(openaiRequest, samplingParams);
+
+    // Convert tools if present
+    if (request.config?.tools) {
+      openaiRequest.tools = await this.convertGeminiToolsToOpenAI(
+        request.config.tools,
+      );
+    }
+
+    return openaiRequest;
+  }
+
+  /**
+   * Convert Gemini response format to OpenAI chat completion format for logging
+   */
+  private convertGeminiResponseToOpenAI(
+    response: GenerateContentResponse,
+  ): OpenAIResponseFormat {
+    const candidate = response.candidates?.[0];
+    const content = candidate?.content;
+
+    let messageContent: string | null = null;
+    const toolCalls: OpenAIToolCall[] = [];
+
+    if (content?.parts) {
+      const textParts: string[] = [];
+
+      for (const part of content.parts) {
+        if ('text' in part && part.text) {
+          textParts.push(part.text);
+        } else if ('functionCall' in part && part.functionCall) {
+          toolCalls.push({
+            id: part.functionCall.id || `call_${toolCalls.length}`,
+            type: 'function' as const,
+            function: {
+              name: part.functionCall.name || '',
+              arguments: JSON.stringify(part.functionCall.args || {}),
+            },
+          });
+        }
+      }
+
+      messageContent = textParts.join('');
+    }
+
+    const choice: OpenAIChoice = {
+      index: 0,
+      message: {
+        role: 'assistant',
+        content: messageContent,
+      },
+      finish_reason: this.mapGeminiFinishReasonToOpenAI(
+        candidate?.finishReason,
+      ),
+    };
+
+    if (toolCalls.length > 0) {
+      choice.message.tool_calls = toolCalls;
+    }
+
+    const openaiResponse: OpenAIResponseFormat = {
+      id: response.responseId || `chatcmpl-${Date.now()}`,
+      object: 'chat.completion',
+      created: response.createTime
+        ? Number(response.createTime)
+        : Math.floor(Date.now() / 1000),
+      model: this.model,
+      choices: [choice],
+    };
+
+    // Add usage metadata if available
+    if (response.usageMetadata) {
+      openaiResponse.usage = {
+        prompt_tokens: response.usageMetadata.promptTokenCount || 0,
+        completion_tokens: response.usageMetadata.candidatesTokenCount || 0,
+        total_tokens: response.usageMetadata.totalTokenCount || 0,
+      };
+
+      if (response.usageMetadata.cachedContentTokenCount) {
+        openaiResponse.usage.prompt_tokens_details = {
+          cached_tokens: response.usageMetadata.cachedContentTokenCount,
+        };
+      }
+    }
+
+    return openaiResponse;
+  }
+
+  /**
+   * Clean up orphaned tool calls for logging purposes
+   */
+  private cleanOrphanedToolCallsForLogging(
+    messages: OpenAIMessage[],
+  ): OpenAIMessage[] {
+    const cleaned: OpenAIMessage[] = [];
+    const toolCallIds = new Set<string>();
+    const toolResponseIds = new Set<string>();
+
+    // First pass: collect all tool call IDs and tool response IDs
+    for (const message of messages) {
+      if (message.role === 'assistant' && message.tool_calls) {
+        for (const toolCall of message.tool_calls) {
+          if (toolCall.id) {
+            toolCallIds.add(toolCall.id);
+          }
+        }
+      } else if (message.role === 'tool' && message.tool_call_id) {
+        toolResponseIds.add(message.tool_call_id);
+      }
+    }
+
+    // Second pass: filter out orphaned messages
+    for (const message of messages) {
+      if (message.role === 'assistant' && message.tool_calls) {
+        // Filter out tool calls that don't have corresponding responses
+        const validToolCalls = message.tool_calls.filter(
+          (toolCall) => toolCall.id && toolResponseIds.has(toolCall.id),
+        );
+
+        if (validToolCalls.length > 0) {
+          // Keep the message but only with valid tool calls
+          const cleanedMessage = { ...message };
+          cleanedMessage.tool_calls = validToolCalls;
+          cleaned.push(cleanedMessage);
+        } else if (
+          typeof message.content === 'string' &&
+          message.content.trim()
+        ) {
+          // Keep the message if it has text content, but remove tool calls
+          const cleanedMessage = { ...message };
+          delete cleanedMessage.tool_calls;
+          cleaned.push(cleanedMessage);
+        }
+        // If no valid tool calls and no content, skip the message entirely
+      } else if (message.role === 'tool' && message.tool_call_id) {
+        // Only keep tool responses that have corresponding tool calls
+        if (toolCallIds.has(message.tool_call_id)) {
+          cleaned.push(message);
+        }
+      } else {
+        // Keep all other messages as-is
+        cleaned.push(message);
+      }
+    }
+
+    return cleaned;
+  }
+
+  /**
+   * Merge consecutive assistant messages to combine split text and tool calls for logging
+   */
+  private mergeConsecutiveAssistantMessagesForLogging(
+    messages: OpenAIMessage[],
+  ): OpenAIMessage[] {
+    const merged: OpenAIMessage[] = [];
+
+    for (const message of messages) {
+      if (message.role === 'assistant' && merged.length > 0) {
+        const lastMessage = merged[merged.length - 1];
+
+        // If the last message is also an assistant message, merge them
+        if (lastMessage.role === 'assistant') {
+          // Combine content
+          const combinedContent = [
+            lastMessage.content || '',
+            message.content || '',
+          ]
+            .filter(Boolean)
+            .join('');
+
+          // Combine tool calls
+          const combinedToolCalls = [
+            ...(lastMessage.tool_calls || []),
+            ...(message.tool_calls || []),
+          ];
+
+          // Update the last message with combined data
+          lastMessage.content = combinedContent || null;
+          if (combinedToolCalls.length > 0) {
+            lastMessage.tool_calls = combinedToolCalls;
+          }
+
+          continue; // Skip adding the current message since it's been merged
+        }
+      }
+
+      // Add the message as-is if no merging is needed
+      merged.push(message);
+    }
+
+    return merged;
+  }
+
+  /**
+   * Map Gemini finish reasons to OpenAI finish reasons for logging compatibility
+   */
+  private mapGeminiFinishReasonToOpenAI(geminiReason?: unknown): string {
+    if (!geminiReason) return 'stop';
+
+    switch (geminiReason) {
+      case 'STOP':
+      case 1: // FinishReason.STOP
+        return 'stop';
+      case 'MAX_TOKENS':
+      case 2: // FinishReason.MAX_TOKENS
+        return 'length';
+      case 'SAFETY':
+      case 3: // FinishReason.SAFETY
+        return 'content_filter';
+      case 'RECITATION':
+      case 4: // FinishReason.RECITATION
+        return 'content_filter';
+      case 'OTHER':
+      case 5: // FinishReason.OTHER
+        return 'stop';
+      default:
+        return 'stop';
+    }
+  }
+
+  /**
+   * Combine streaming responses for logging purposes
+   */
+  private combineStreamResponsesForLogging(
+    responses: GenerateContentResponse[],
+  ): GenerateContentResponse {
+    if (responses.length === 0) {
+      return new GenerateContentResponse();
+    }
+
+    const lastResponse = responses[responses.length - 1];
+
+    // Find the last response with usage metadata
+    const finalUsageMetadata = responses
+      .slice()
+      .reverse()
+      .find((r) => r.usageMetadata)?.usageMetadata;
+
+    // Combine all text content from the stream
+    const combinedParts: Part[] = [];
+    let combinedText = '';
+    const functionCalls: Part[] = [];
+
+    for (const response of responses) {
+      if (response.candidates?.[0]?.content?.parts) {
+        for (const part of response.candidates[0].content.parts) {
+          if ('text' in part && part.text) {
+            combinedText += part.text;
+          } else if ('functionCall' in part && part.functionCall) {
+            functionCalls.push(part);
+          }
+        }
+      }
+    }
+
+    // Add combined text if any
+    if (combinedText) {
+      combinedParts.push({ text: combinedText });
+    }
+
+    // Add function calls
+    combinedParts.push(...functionCalls);
+
+    // Create combined response
+    const combinedResponse = new GenerateContentResponse();
+    combinedResponse.candidates = [
+      {
+        content: {
+          parts: combinedParts,
+          role: 'model' as const,
+        },
+        finishReason:
+          responses[responses.length - 1]?.candidates?.[0]?.finishReason ||
+          FinishReason.FINISH_REASON_UNSPECIFIED,
+        index: 0,
+        safetyRatings: [],
+      },
+    ];
+    combinedResponse.responseId = lastResponse?.responseId;
+    combinedResponse.createTime = lastResponse?.createTime;
+    combinedResponse.modelVersion = this.model;
+    combinedResponse.promptFeedback = { safetyRatings: [] };
+    combinedResponse.usageMetadata = finalUsageMetadata;
+
+    return combinedResponse;
+  }
+
 }

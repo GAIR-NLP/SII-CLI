@@ -14,7 +14,7 @@ The SII CLI now supports two authentication methods:
 When you run the CLI and select "DAIR Account" from the authentication dialog, you'll be prompted to enter:
 - **Username**: Your DAIR account username
 - **Password**: Your DAIR account password  
-- **Server URL**: DAIR backend URL (default: http://www.opensii.ai:8001)
+- **Server URL**: DAIR backend URL (default: http://hk.opensii.ai:8001)
 
 ### Option 2: Environment Variables
 You can pre-configure DAIR authentication using environment variables:
@@ -23,11 +23,11 @@ You can pre-configure DAIR authentication using environment variables:
 # Option A: Using username and password
 export SII_DAIR_USERNAME="your_username"
 export SII_DAIR_PASSWORD="your_password"
-export SII_DAIR_BASE_URL="http://www.opensii.ai:8001"  # optional
+export SII_DAIR_BASE_URL="http://hk.opensii.ai:8001"  # optional
 
 # Option B: Using pre-obtained token
 export SII_DAIR_TOKEN="your_access_token"
-export SII_DAIR_BASE_URL="http://www.opensii.ai:8001"  # optional
+export SII_DAIR_BASE_URL="http://hk.opensii.ai:8001"  # optional
 ```
 
 ### Option 3: .env File
@@ -37,7 +37,7 @@ Create a `.env` file in your project root:
 # DAIR Authentication
 SII_DAIR_USERNAME=your_username
 SII_DAIR_PASSWORD=your_password
-SII_DAIR_BASE_URL=http://www.opensii.ai:8001
+SII_DAIR_BASE_URL=http://hk.opensii.ai:8001
 
 # Or use token directly
 # SII_DAIR_TOKEN=your_access_token
@@ -50,9 +50,10 @@ The CLI automatically selects the appropriate search tool based on your authenti
 - **DAIR Account**: Uses DAIR backend search API
 - **OpenAI/Other**: Uses Google Search via Gemini API
 
-### DAIR Search Capabilities
-When using DAIR authentication, you get access to:
+### DAIR Enhanced Capabilities
+When using DAIR authentication, you get access to enhanced tools:
 
+#### Web Search
 1. **Web Search**: Basic web search functionality
    ```bash
    search for "Python async programming best practices"
@@ -63,9 +64,20 @@ When using DAIR authentication, you get access to:
    search for "machine learning tutorials" and browse the results
    ```
 
-3. **Direct URL Browsing**: Extract content from specific URLs
+#### Web Content Fetching
+1. **Direct URL Browsing**: Extract content from specific URLs
    ```bash
-   browse https://example.com/article
+   web_fetch(prompt="Summarize the content from https://example.com/article")
+   ```
+
+2. **Multiple URL Processing**: Process multiple URLs in one request
+   ```bash
+   web_fetch(prompt="Compare https://site1.com and https://site2.com")
+   ```
+
+3. **GitHub Content Extraction**: Automatic handling of GitHub URLs
+   ```bash
+   web_fetch(prompt="Extract features from https://github.com/user/repo/blob/main/README.md")
    ```
 
 ## Usage Examples
@@ -146,6 +158,7 @@ The DAIR integration maintains compatibility with the existing CLI interface:
 ### Architecture
 - `DAIRContentGenerator`: Handles DAIR API communication
 - `DAIRWebSearchTool`: Implements DAIR-specific search functionality
+- `DAIRWebFetchTool`: Implements DAIR-specific web content fetching
 - `DAIRLoginPrompt`: Interactive login component
 - Smart tool selection in `Config.createToolRegistry()`
 
@@ -156,7 +169,8 @@ packages/core/src/
 │   ├── dairContentGenerator.ts    # DAIR API client
 │   └── contentGenerator.ts        # Extended with DAIR support
 ├── tools/
-│   └── dair-web-search.ts        # DAIR search tool
+│   ├── dair-web-search.ts        # DAIR search tool
+│   └── dair-web-fetch.ts         # DAIR web fetch tool
 packages/cli/src/
 ├── ui/components/
 │   ├── DAIRLoginPrompt.tsx       # Login interface

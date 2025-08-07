@@ -161,7 +161,7 @@ function entrypoint(workdir: string): string[] {
 
   ports().forEach((p) =>
     shellCmds.push(
-      `socat TCP4-LISTEN:${p},bind=$(hostname -i),fork,reuseaddr TCP4:127.0.0.2:${p} 2> /dev/null &`,
+      `socat TCP4-LISTEN:${p},bind=$(hostname -i),fork,reuseaddr TCP4:127.0.0.3:${p} 2> /dev/null &`,
     ),
   );
 

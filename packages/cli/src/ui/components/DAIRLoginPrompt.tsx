@@ -20,7 +20,7 @@ export function DAIRLoginPrompt({
 }: DAIRLoginPromptProps): React.JSX.Element {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [baseUrl, setBaseUrl] = useState('http://www.opensii.ai:8001');
+  const [baseUrl, setBaseUrl] = useState('http://hk.opensii.ai:8001');
   const [currentField, setCurrentField] = useState<
     'username' | 'password' | 'baseUrl'
   >('username');

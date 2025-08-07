@@ -13,7 +13,7 @@
     "url": "git+https://github.com/GAIR-NLP/sii-cli.git"
   },
   "config": {
-    "sandboxImageUri": "ghcr.io/GAIR-NLP/sii-cli:0.0.2"
+    "sandboxImageUri": "ghcr.io/GAIR-NLP/sii-cli:0.0.3"
   },
   "scripts": {
     "start": "node scripts/start.js",
@@ -86,6 +86,7 @@
     "yargs": "^17.7.2"
   },
   "dependencies": {
+    "duck-duck-scrape": "^2.2.7",
     "fast-uri": "^3.0.6",
     "tiktoken": "^1.0.21"
   }

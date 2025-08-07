@@ -5,13 +5,13 @@
  */
 
 import { FunctionDeclaration, Schema, Type } from '@google/genai';
-import { Tool, ToolResult, BaseTool, Icon } from './tools.js';
-import { Config } from '../config/config.js';
 import { spawn } from 'node:child_process';
 import { StringDecoder } from 'node:string_decoder';
+import { parse } from 'shell-quote';
+import { Config } from '../config/config.js';
 import { discoverMcpTools } from './mcp-client.js';
 import { DiscoveredMCPTool } from './mcp-tool.js';
-import { parse } from 'shell-quote';
+import { BaseTool, Icon, Tool, ToolResult } from './tools.js';
 
 type ToolParams = Record<string, unknown>;
 
@@ -148,6 +148,15 @@ export class ToolRegistry {
       }
     }
     this.tools.set(tool.name, tool);
+  }
+
+  /**
+   * Unregisters a tool by name.
+   * @param name - The name of the tool to unregister.
+   * @returns true if the tool was found and removed, false otherwise.
+   */
+  unregisterTool(name: string): boolean {
+    return this.tools.delete(name);
   }
 
   /**

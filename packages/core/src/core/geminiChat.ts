@@ -8,30 +8,30 @@
 // where function responses are not treated as "valid" responses: https://b.corp.google.com/issues/420354090
 
 import {
-  GenerateContentResponse,
   Content,
-  GenerateContentConfig,
-  SendMessageParameters,
   createUserContent,
-  Part,
+  GenerateContentConfig,
+  GenerateContentResponse,
   GenerateContentResponseUsageMetadata,
+  Part,
+  SendMessageParameters,
   Tool,
 } from '@google/genai';
-import { retryWithBackoff } from '../utils/retry.js';
-import { isFunctionResponse } from '../utils/messageInspectors.js';
-import { ContentGenerator, AuthType } from './contentGenerator.js';
 import { Config } from '../config/config.js';
+import { DEFAULT_GEMINI_FLASH_MODEL } from '../config/models.js';
 import {
+  logApiError,
   logApiRequest,
   logApiResponse,
-  logApiError,
 } from '../telemetry/loggers.js';
 import {
   ApiErrorEvent,
   ApiRequestEvent,
   ApiResponseEvent,
 } from '../telemetry/types.js';
-import { DEFAULT_GEMINI_FLASH_MODEL } from '../config/models.js';
+import { isFunctionResponse } from '../utils/messageInspectors.js';
+import { retryWithBackoff } from '../utils/retry.js';
+import { AuthType, ContentGenerator } from './contentGenerator.js';
 
 /**
  * Returns true if the response is valid, false otherwise.
@@ -286,10 +286,38 @@ export class GeminiChat {
           );
         }
 
+        // Enhanced config merging with systemInstruction protection
+        const mergedConfig = { ...this.generationConfig, ...params.config };
+
+        // Ensure systemInstruction is preserved if it exists in generationConfig
+        // but not in params.config (prevent accidental override)
+        if (this.generationConfig.systemInstruction &&
+            params.config &&
+            !params.config.systemInstruction) {
+          mergedConfig.systemInstruction = this.generationConfig.systemInstruction;
+        }
+
+        // Debug: Log config merging for DAIR
+        if (this.contentGenerator.constructor.name === 'DAIRContentGenerator') {
+          console.log('🔧 GeminiChat: Config merging for DAIR (sendMessage)');
+          console.log(`  - generationConfig.systemInstruction exists: ${!!this.generationConfig.systemInstruction}`);
+          console.log(`  - params.config exists: ${!!params.config}`);
+          console.log(`  - params.config.systemInstruction exists: ${!!params.config?.systemInstruction}`);
+          console.log(`  - merged.systemInstruction exists: ${!!mergedConfig.systemInstruction}`);
+          console.log(`  - systemInstruction protected: ${!!this.generationConfig.systemInstruction && !!params.config && !params.config.systemInstruction}`);
+
+          if (this.generationConfig.systemInstruction && typeof this.generationConfig.systemInstruction === 'string') {
+            console.log(`  - generationConfig.systemInstruction preview: "${this.generationConfig.systemInstruction.substring(0, 100)}..."`);
+          }
+          if (mergedConfig.systemInstruction && typeof mergedConfig.systemInstruction === 'string') {
+            console.log(`  - merged.systemInstruction preview: "${mergedConfig.systemInstruction.substring(0, 100)}..."`);
+          }
+        }
+
         return this.contentGenerator.generateContent({
           model: modelToUse,
           contents: requestContents,
-          config: { ...this.generationConfig, ...params.config },
+          config: mergedConfig,
         });
       };
 
@@ -393,10 +421,38 @@ export class GeminiChat {
           );
         }
 
+        // Enhanced config merging with systemInstruction protection
+        const mergedConfig = { ...this.generationConfig, ...params.config };
+
+        // Ensure systemInstruction is preserved if it exists in generationConfig
+        // but not in params.config (prevent accidental override)
+        if (this.generationConfig.systemInstruction &&
+            params.config &&
+            !params.config.systemInstruction) {
+          mergedConfig.systemInstruction = this.generationConfig.systemInstruction;
+        }
+
+        // Debug: Log config merging for DAIR
+        if (this.contentGenerator.constructor.name === 'DAIRContentGenerator') {
+          console.log('🔧 GeminiChat: Config merging for DAIR (sendMessageStream)');
+          console.log(`  - generationConfig.systemInstruction exists: ${!!this.generationConfig.systemInstruction}`);
+          console.log(`  - params.config exists: ${!!params.config}`);
+          console.log(`  - params.config.systemInstruction exists: ${!!params.config?.systemInstruction}`);
+          console.log(`  - merged.systemInstruction exists: ${!!mergedConfig.systemInstruction}`);
+          console.log(`  - systemInstruction protected: ${!!this.generationConfig.systemInstruction && !!params.config && !params.config.systemInstruction}`);
+
+          if (this.generationConfig.systemInstruction && typeof this.generationConfig.systemInstruction === 'string') {
+            console.log(`  - generationConfig.systemInstruction preview: "${this.generationConfig.systemInstruction.substring(0, 100)}..."`);
+          }
+          if (mergedConfig.systemInstruction && typeof mergedConfig.systemInstruction === 'string') {
+            console.log(`  - merged.systemInstruction preview: "${mergedConfig.systemInstruction.substring(0, 100)}..."`);
+          }
+        }
+
         return this.contentGenerator.generateContentStream({
           model: modelToUse,
           contents: requestContents,
-          config: { ...this.generationConfig, ...params.config },
+          config: mergedConfig,
         });
       };
 
