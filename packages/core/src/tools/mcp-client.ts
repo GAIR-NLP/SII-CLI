@@ -566,7 +566,7 @@ export async function connectToMcpServer(
 ): Promise<Client> {
   const mcpClient = new Client({
     name: 'gemini-cli-mcp-client',
-    version: '0.0.3',
+    version: '0.0.4',
   });
 
   // patch Client.callTool to use request timeout as genai McpCallTool.callTool does not do it
