@@ -384,7 +384,7 @@ export const InputPrompt: React.FC<InputPromptProps> = ({
                 <Text color={Colors.Gray}>{placeholder.slice(1)}</Text>
               </Text>
             ) : (
-              <Text color={Colors.Gray}>{placeholder}</Text>
+              <Text color={Colors.Foreground}>{placeholder}</Text>
             )
           ) : (
             linesToRender.map((lineText, visualIdxInRenderedSet) => {

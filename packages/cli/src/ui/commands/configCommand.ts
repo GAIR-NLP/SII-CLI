@@ -11,6 +11,9 @@ import {
   ConfigScope,
   ConfigStatusChecker,
   FirstTimeSetupGuide,
+  formatAuthStatusDetailed,
+  getAuthErrorGuidance,
+  getAuthStatusFromGenerator,
   getGlobalConfigAdapter,
   SiiEnvironmentManager,
   UserAction
@@ -1243,6 +1246,118 @@ export const configCommand: SlashCommand = {
             {
               type: MessageType.ERROR,
               text: `持久化配置时出错: ${error}`,
+            },
+            Date.now(),
+          );
+        }
+      },
+    },
+    {
+      name: 'auth-status',
+      description: 'Check authentication status and connection health.',
+      kind: CommandKind.BUILT_IN,
+      action: async (context) => {
+        try {
+          // Get the current content generator from config
+          const config = context.services.config;
+          if (!config) {
+            context.ui.addItem(
+              {
+                type: MessageType.ERROR,
+                text: '❌ Configuration not available to check authentication status.',
+              },
+              Date.now(),
+            );
+            return;
+          }
+
+          const geminiClient = config.getGeminiClient();
+          if (!geminiClient) {
+            context.ui.addItem(
+              {
+                type: MessageType.ERROR,
+                text: '❌ No Gemini client available to check authentication status.',
+              },
+              Date.now(),
+            );
+            return;
+          }
+
+          const contentGenerator = geminiClient.getContentGenerator();
+          if (!contentGenerator) {
+            context.ui.addItem(
+              {
+                type: MessageType.ERROR,
+                text: '❌ No content generator available to check authentication status.',
+              },
+              Date.now(),
+            );
+            return;
+          }
+
+          // Check authentication status
+          const authStatus = await getAuthStatusFromGenerator(contentGenerator);
+          
+          if (!authStatus) {
+            context.ui.addItem(
+              {
+                type: MessageType.INFO,
+                text: '❓ Authentication status check not supported for current authentication method.',
+              },
+              Date.now(),
+            );
+            return;
+          }
+
+          // Format the detailed status report
+          const { summary, details, color } = formatAuthStatusDetailed(authStatus);
+          
+          let output = `## 🔐 Authentication Status Report\n\n`;
+          output += `${summary}\n\n`;
+          
+          output += `### Details\n\n`;
+          for (const detail of details) {
+            output += `- ${detail}\n`;
+          }
+          output += '\n';
+
+          // Add error guidance if authentication failed
+          if (!authStatus.isAuthenticated) {
+            const guidance = getAuthErrorGuidance(authStatus);
+            if (guidance) {
+              output += `### 💡 Troubleshooting\n\n`;
+              output += `${guidance}\n\n`;
+            }
+          }
+
+          // Add configuration information
+          output += `### 📋 Quick Actions\n\n`;
+          if (authStatus.isAuthenticated) {
+            output += `- Use \`/about\` to see system information\n`;
+            output += `- Use \`/config env-status\` to check environment variables\n`;
+          } else {
+            output += `- Use \`/config env-status\` to check environment variables\n`;
+            output += `- Use \`/config env-guide\` for setup instructions\n`;
+            if (authStatus.method === 'DAIR') {
+              output += `- Check that SII_DAIR_USERNAME and SII_DAIR_PASSWORD are set correctly\n`;
+            } else if (authStatus.method === 'OpenAI') {
+              output += `- Check that SII_OPENAI_API_KEY is set correctly\n`;
+            }
+          }
+
+          context.ui.addItem(
+            {
+              type: authStatus.isAuthenticated ? MessageType.INFO : MessageType.ERROR,
+              text: output,
+            },
+            Date.now(),
+          );
+
+        } catch (error) {
+          context.ui.addItem(
+            {
+              type: MessageType.ERROR,
+              text: `Failed to check authentication status: ${error}`,
             },
             Date.now(),
           );

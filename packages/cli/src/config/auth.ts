@@ -45,6 +45,14 @@ export const validateAuthMethod = (authMethod: string): string | null => {
     return null;
   }
 
+  if (authMethod === AuthType.USE_DAIR) {
+    // Check for username/password as primary auth method
+    if (!process.env.SII_DAIR_USERNAME) {
+      return 'DAIR credentials not found. You can enter them interactively or add SII_DAIR_USERNAME/SII_DAIR_PASSWORD to your .env file.';
+    }
+    return null;
+  }
+
   return 'Invalid auth method selected.';
 };
 
@@ -58,4 +66,12 @@ export const setOpenAIBaseUrl = (baseUrl: string): void => {
 
 export const setOpenAIModel = (model: string): void => {
   process.env.SII_OPENAI_MODEL = model;
+};
+
+export const setDAIRCredentials = (username: string, password: string, baseUrl?: string): void => {
+  process.env.SII_DAIR_USERNAME = username;
+  process.env.SII_DAIR_PASSWORD = password;
+  if (baseUrl) {
+    process.env.SII_DAIR_BASE_URL = baseUrl;
+  }
 };

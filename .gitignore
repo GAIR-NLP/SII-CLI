@@ -51,3 +51,6 @@ comparison-analysis/
 .augment/
 TELEMETRY_RESTORATION_PROGRESS.md
 DEV.md
+test_engineer_integration.py
+PROGRESS.md
+REACT.pdf

@@ -8,6 +8,7 @@ import { AuthType } from '@gair/sii-cli-core';
 import { Box, Text, useInput } from 'ink';
 import React, { useState } from 'react';
 import {
+  setDAIRCredentials,
   setOpenAIApiKey,
   setOpenAIBaseUrl,
   setOpenAIModel,
@@ -15,6 +16,7 @@ import {
 } from '../../config/auth.js';
 import { LoadedSettings, SettingScope } from '../../config/settings.js';
 import { Colors } from '../colors.js';
+import { DAIRLoginPrompt } from './DAIRLoginPrompt.js';
 import { OpenAIKeyPrompt } from './OpenAIKeyPrompt.js';
 import { RadioButtonSelect } from './shared/RadioButtonSelect.js';
 
@@ -45,7 +47,11 @@ export function AuthDialog({
     initialErrorMessage || null,
   );
   const [showOpenAIKeyPrompt, setShowOpenAIKeyPrompt] = useState(false);
-  const items = [{ label: 'OpenAI', value: AuthType.USE_OPENAI }];
+  const [showDAIRLoginPrompt, setShowDAIRLoginPrompt] = useState(false);
+  const items = [
+    { label: 'OpenAI', value: AuthType.USE_OPENAI },
+    { label: 'DAIR Account', value: AuthType.USE_DAIR },
+  ];
 
   const initialAuthIndex = Math.max(
     0,
@@ -75,6 +81,9 @@ export function AuthDialog({
       if (authMethod === AuthType.USE_OPENAI && !process.env.SII_OPENAI_API_KEY) {
         setShowOpenAIKeyPrompt(true);
         setErrorMessage(null);
+      } else if (authMethod === AuthType.USE_DAIR && !process.env.SII_DAIR_USERNAME) {
+        setShowDAIRLoginPrompt(true);
+        setErrorMessage(null);
       } else {
         setErrorMessage(error);
       }
@@ -101,8 +110,47 @@ export function AuthDialog({
     setErrorMessage('OpenAI API key is required to use OpenAI authentication.');
   };
 
+  const handleDAIRLoginSubmit = async (
+    username: string,
+    password: string,
+    baseUrl: string,
+  ) => {
+    try {
+      // Test login to validate credentials
+      const response = await fetch(`${baseUrl}/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: `username=${encodeURIComponent(username)}&password=${encodeURIComponent(password)}`
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        
+        // Verify we got a valid access_token
+        if (data.access_token) {
+          // Save credentials for later token acquisition
+          setDAIRCredentials(username, password, baseUrl);
+          setShowDAIRLoginPrompt(false);
+          onSelect(AuthType.USE_DAIR, SettingScope.User);
+        } else {
+          setErrorMessage('DAIR login failed: Invalid response format.');
+        }
+      } else {
+        const errorText = await response.text();
+        setErrorMessage(`DAIR login failed (${response.status}): ${errorText || 'Please check your credentials.'}`);
+      }
+    } catch (error) {
+      setErrorMessage('DAIR login failed. Please check your connection and credentials.');
+    }
+  };
+
+  const handleDAIRLoginCancel = () => {
+    setShowDAIRLoginPrompt(false);
+    setErrorMessage('DAIR credentials are required to use DAIR authentication.');
+  };
+
   useInput((_input, key) => {
-    if (showOpenAIKeyPrompt) {
+    if (showOpenAIKeyPrompt || showDAIRLoginPrompt) {
       return;
     }
 
@@ -128,6 +176,15 @@ export function AuthDialog({
       <OpenAIKeyPrompt
         onSubmit={handleOpenAIKeySubmit}
         onCancel={handleOpenAIKeyCancel}
+      />
+    );
+  }
+
+  if (showDAIRLoginPrompt) {
+    return (
+      <DAIRLoginPrompt
+        onSubmit={handleDAIRLoginSubmit}
+        onCancel={handleDAIRLoginCancel}
       />
     );
   }

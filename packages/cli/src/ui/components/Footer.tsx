@@ -17,6 +17,8 @@ import { Colors } from '../colors.js';
 import { SessionStatsState } from '../contexts/SessionContext.js';
 import { ConsoleSummaryDisplay } from './ConsoleSummaryDisplay.js';
 import { MemoryUsageDisplay } from './MemoryUsageDisplay.js';
+import { FooterNotificationIndicator } from './NotificationDisplay.js';
+import { SystemStatusIndicator } from './SystemStatusIndicator.js';
 
 interface FooterProps {
   model: string;
@@ -32,6 +34,7 @@ interface FooterProps {
   nightly: boolean;
   vimMode?: string;
   sessionStats?: SessionStatsState;
+  authStatus?: any;
 }
 
 export const Footer: React.FC<FooterProps> = ({
@@ -48,6 +51,7 @@ export const Footer: React.FC<FooterProps> = ({
   nightly,
   vimMode,
   sessionStats,
+  authStatus,
 }) => {
   const limit = tokenLimit(model);
   const percentage = promptTokenCount / limit;
@@ -109,8 +113,29 @@ export const Footer: React.FC<FooterProps> = ({
         )}
       </Box>
 
-      {/* Right Section: Gemini Label and Console Summary */}
+      {/* Right Section: System Status, Auth Status, Model Label and Console Summary */}
       <Box alignItems="center">
+        <SystemStatusIndicator />
+        <FooterNotificationIndicator />
+        {authStatus && (
+          <Text
+            color={
+              authStatus.connectionStatus === 'checking'
+                ? Colors.AccentYellow
+                : authStatus.isAuthenticated && authStatus.connectionStatus === 'connected'
+                ? Colors.AccentGreen
+                : Colors.AccentRed
+            }
+          >
+            {authStatus.connectionStatus === 'checking'
+              ? `⏳ Auth: 正在检查${authStatus.method ? ` ${authStatus.method}` : ''}...`
+              : authStatus.isAuthenticated
+              ? `✅ Auth: ${authStatus.method}${authStatus.username ? ` (${authStatus.username})` : ''}`
+              : `❌ Auth: ${authStatus.method || 'Unknown'}${authStatus.error ? ` - ${authStatus.error}` : ''}`
+            }
+            <Text color={Colors.Gray}> | </Text>
+          </Text>
+        )}
         <Text color={Colors.AccentBlue}>
           {' '}
           {model}{' '}

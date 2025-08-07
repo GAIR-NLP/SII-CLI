@@ -18,6 +18,7 @@ export const useAuthCommand = (
   settings: LoadedSettings,
   setAuthError: (error: string | null) => void,
   config: Config,
+  notificationHandler?: any,
 ) => {
   const [isAuthDialogOpen, setIsAuthDialogOpen] = useState(false);
 
@@ -36,7 +37,7 @@ export const useAuthCommand = (
 
       try {
         setIsAuthenticating(true);
-        await config.refreshAuth(authType);
+        await config.refreshAuth(authType, notificationHandler);
         console.log(`Authenticated via "${authType}".`);
       } catch (e) {
         setAuthError(`Failed to login. Message: ${getErrorMessage(e)}`);

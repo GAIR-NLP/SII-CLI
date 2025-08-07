@@ -5,39 +5,39 @@
  */
 
 import {
-  ApprovalMode,
-  AuthType,
-  EditorType,
-  FlashFallbackEvent,
-  getAllGeminiMdFilenames,
-  getErrorMessage,
-  ideContext,
-  isEditorAvailable,
-  isGenericQuotaExceededError,
-  isProQuotaExceededError,
-  logFlashFallback,
-  UserTierId,
-  type Config,
-  type OpenFiles,
+    ApprovalMode,
+    AuthType,
+    EditorType,
+    FlashFallbackEvent,
+    getAllGeminiMdFilenames,
+    getErrorMessage,
+    ideContext,
+    isEditorAvailable,
+    isGenericQuotaExceededError,
+    isProQuotaExceededError,
+    logFlashFallback,
+    UserTierId,
+    type Config,
+    type OpenFiles
 } from '@gair/sii-cli-core';
 import ansiEscapes from 'ansi-escapes';
 import * as fs from 'fs';
 import {
-  Box,
-  DOMElement,
-  measureElement,
-  Static,
-  Text,
-  useInput,
-  useStdin,
-  useStdout,
-  type Key as InkKeyType,
+    Box,
+    DOMElement,
+    measureElement,
+    Static,
+    Text,
+    useInput,
+    useStdin,
+    useStdout,
+    type Key as InkKeyType,
 } from 'ink';
 import process from 'node:process';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { validateAuthMethod } from '../config/auth.js';
 import { loadHierarchicalGeminiMemory } from '../config/config.js';
-import { LoadedSettings } from '../config/settings.js';
+import { LoadedSettings, SettingScope } from '../config/settings.js';
 import { registerCleanup } from '../utils/cleanup.js';
 import { AppEvent, appEvents } from '../utils/events.js';
 import { Colors } from './colors.js';
@@ -54,6 +54,7 @@ import { HistoryItemDisplay } from './components/HistoryItemDisplay.js';
 import { IDEContextDetailDisplay } from './components/IDEContextDetailDisplay.js';
 import { InputPrompt } from './components/InputPrompt.js';
 import { LoadingIndicator } from './components/LoadingIndicator.js';
+import { NotificationDisplay } from './components/NotificationDisplay.js';
 import { useTextBuffer } from './components/shared/text-buffer.js';
 import { ShellConfirmationDialog } from './components/ShellConfirmationDialog.js';
 import { ShellModeIndicator } from './components/ShellModeIndicator.js';
@@ -62,12 +63,14 @@ import { StableSiiConfigDialog } from './components/StableSiiConfigDialog.js';
 import { ThemeDialog } from './components/ThemeDialog.js';
 import { Tips } from './components/Tips.js';
 import { UpdateNotification } from './components/UpdateNotification.js';
+import { NotificationProvider } from './contexts/NotificationContext.js';
 import { OverflowProvider } from './contexts/OverflowContext.js';
 import {
-  SessionStatsProvider,
-  useSessionStats,
+    SessionStatsProvider,
+    useSessionStats,
 } from './contexts/SessionContext.js';
 import { StreamingContext } from './contexts/StreamingContext.js';
+import { SystemStatusProvider, useSystemStatusHelpers } from './contexts/SystemStatusContext.js';
 import { useVimMode, VimModeProvider } from './contexts/VimModeContext.js';
 import { useSlashCommandProcessor } from './hooks/slashCommandProcessor.js';
 import { useAuthCommand } from './hooks/useAuthCommand.js';
@@ -87,6 +90,7 @@ import { useVim } from './hooks/vim.js';
 import { PrivacyNotice } from './privacy/PrivacyNotice.js';
 import { MessageType, StreamingState, type HistoryItem } from './types.js';
 import { ConsolePatcher } from './utils/ConsolePatcher.js';
+import { UINotificationHandler } from './utils/uiNotificationHandler.js';
 import { checkForUpdates } from './utils/updateCheck.js';
 
 const CTRL_EXIT_PROMPT_DURATION_MS = 1000;
@@ -98,6 +102,14 @@ interface AppProps {
   version: string;
 }
 
+const App = (props: AppProps) => (
+  <NotificationProvider>
+    <SystemStatusProvider>
+      <AppInner {...props} />
+    </SystemStatusProvider>
+  </NotificationProvider>
+);
+
 export const AppWrapper = (props: AppProps) => (
   <SessionStatsProvider>
     <VimModeProvider settings={props.settings}>
@@ -106,7 +118,16 @@ export const AppWrapper = (props: AppProps) => (
   </SessionStatsProvider>
 );
 
-const App = ({ config, settings, startupWarnings = [], version }: AppProps) => {
+const AppInner = ({ config, settings, startupWarnings = [], version }: AppProps) => {
+  // 获取系统状态管理器
+  const systemStatusHelpers = useSystemStatusHelpers();
+
+  // 创建UI通知处理器（现在使用全局API，不需要参数）
+  const uiNotificationHandler = useMemo(
+    () => new UINotificationHandler(),
+    []
+  );
+
   const isFocused = useFocus();
   useBracketedPaste();
   const [updateMessage, setUpdateMessage] = useState<string | null>(null);
@@ -152,6 +173,13 @@ const App = ({ config, settings, startupWarnings = [], version }: AppProps) => {
   const [corgiMode, setCorgiMode] = useState(false);
   const [currentModel, setCurrentModel] = useState(config.getModel());
   const [shellModeActive, setShellModeActive] = useState(false);
+  const [authStatus, setAuthStatus] = useState<any>({
+    isAuthenticated: false,
+    method: 'Unknown',
+    connectionStatus: 'checking',
+    lastChecked: new Date(),
+    error: undefined
+  });
   const [showErrorDetails, setShowErrorDetails] = useState<boolean>(false);
   const [showToolDescriptions, setShowToolDescriptions] =
     useState<boolean>(false);
@@ -221,13 +249,112 @@ const App = ({ config, settings, startupWarnings = [], version }: AppProps) => {
     handleThemeHighlight,
   } = useThemeCommand(settings, setThemeError, addItem);
 
+  // Check authentication status function (defined early for use in handleAuthSelect)
+  const checkAuthStatus = useCallback(async () => {
+    try {
+      // First get the current auth configuration to determine the correct method name
+      const geminiClient = config.getGeminiClient();
+      const authConfig = config.getContentGeneratorConfig();
+      const authType = authConfig?.authType;
+
+      const currentMethod = authType === AuthType.USE_DAIR ? 'DAIR' :
+                           authType === AuthType.USE_OPENAI ? 'OpenAI' :
+                           authType === AuthType.USE_GEMINI ? 'Gemini' :
+                           authType === AuthType.USE_VERTEX_AI ? 'VertexAI' : 'Unknown';
+
+      // Set checking status with the correct method name
+      setAuthStatus((prev: any) => ({
+        ...prev,
+        connectionStatus: 'checking',
+        method: currentMethod,
+        lastChecked: new Date()
+      }));
+
+      if (geminiClient) {
+        const contentGenerator = geminiClient.getContentGenerator();
+        if (contentGenerator) {
+          let status: any = {
+            isAuthenticated: false,
+            method: currentMethod,
+            connectionStatus: 'checking',
+            lastChecked: new Date(),
+            error: undefined
+          };
+
+          // Check if content generator has checkAuthStatus method
+          if (contentGenerator && typeof (contentGenerator as any).checkAuthStatus === 'function') {
+            try {
+              status = await (contentGenerator as any).checkAuthStatus();
+              // Ensure the method name is consistent
+              status.method = currentMethod;
+            } catch (error) {
+              status = {
+                isAuthenticated: false,
+                method: currentMethod,
+                connectionStatus: 'error',
+                lastChecked: new Date(),
+                error: error instanceof Error ? error.message : 'Status check failed'
+              };
+            }
+          } else {
+            // Fallback: assume authenticated if we have a content generator
+            status = {
+              isAuthenticated: true,
+              method: currentMethod,
+              connectionStatus: 'connected',
+              lastChecked: new Date(),
+              error: undefined
+            };
+          }
+
+          setAuthStatus(status);
+        } else {
+          // No content generator available
+          setAuthStatus({
+            isAuthenticated: false,
+            method: currentMethod,
+            connectionStatus: 'error',
+            lastChecked: new Date(),
+            error: 'No content generator available'
+          });
+        }
+      } else {
+        // No client available
+        setAuthStatus({
+          isAuthenticated: false,
+          method: currentMethod,
+          connectionStatus: 'error',
+          lastChecked: new Date(),
+          error: 'No client available'
+        });
+      }
+    } catch (error) {
+      console.debug('Auth status check failed:', error);
+      setAuthStatus((prev: any) => ({
+        ...prev,
+        connectionStatus: 'error',
+        lastChecked: new Date(),
+        error: error instanceof Error ? error.message : 'Status check failed'
+      }));
+    }
+  }, [config]);
+
   const {
     isAuthDialogOpen,
     openAuthDialog,
-    handleAuthSelect,
+    handleAuthSelect: originalHandleAuthSelect,
     isAuthenticating,
     cancelAuthentication,
-  } = useAuthCommand(settings, setAuthError, config);
+  } = useAuthCommand(settings, setAuthError, config, uiNotificationHandler);
+
+  // Wrap handleAuthSelect to trigger auth status refresh
+  const handleAuthSelect = useCallback(async (authType: AuthType | undefined, scope: SettingScope) => {
+    await originalHandleAuthSelect(authType, scope);
+    // Trigger immediate auth status check after auth method change
+    setTimeout(() => {
+      checkAuthStatus();
+    }, 500); // Small delay to allow auth system to initialize
+  }, [originalHandleAuthSelect, checkAuthStatus]);
 
   useEffect(() => {
     if (settings.merged.selectedAuthType) {
@@ -256,6 +383,35 @@ const App = ({ config, settings, startupWarnings = [], version }: AppProps) => {
       setUserTier(config.getGeminiClient()?.getUserTier());
     }
   }, [config, isAuthenticating]);
+
+  // Periodic authentication status checking
+
+  useEffect(() => {
+    let isCheckingAuth = false;
+
+    const throttledCheckAuthStatus = async () => {
+      // Prevent concurrent checks
+      if (isCheckingAuth) return;
+      isCheckingAuth = true;
+
+      try {
+        await checkAuthStatus();
+      } finally {
+        isCheckingAuth = false;
+      }
+    };
+
+    // Check immediately after a short delay to allow UI to render
+    const initialTimeout = setTimeout(throttledCheckAuthStatus, 1000);
+
+    // Check every 60 seconds (reduced frequency)
+    const interval = setInterval(throttledCheckAuthStatus, 60000);
+
+    return () => {
+      clearTimeout(initialTimeout);
+      clearInterval(interval);
+    };
+  }, [checkAuthStatus]);
 
   const {
     isEditorDialogOpen,
@@ -1078,9 +1234,11 @@ const App = ({ config, settings, startupWarnings = [], version }: AppProps) => {
             nightly={nightly}
             vimMode={vimModeEnabled ? vimMode : undefined}
             sessionStats={sessionStats}
+            authStatus={authStatus}
           />
         </Box>
       </Box>
+      <NotificationDisplay maxVisible={3} position="top" />
     </StreamingContext.Provider>
   );
 };

@@ -48,6 +48,10 @@ export * from './utils/quotaErrorDetection.js';
 export * from './utils/retry.js';
 export * from './utils/schemaValidator.js';
 export * from './utils/shell-utils.js';
+export * from './utils/authStatusUtils.js';
+
+// Export types
+export * from './types/auth.js';
 export * from './utils/systemEncoding.js';
 export * from './utils/textUtils.js';
 

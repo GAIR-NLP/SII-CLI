@@ -385,13 +385,26 @@ SII CLI supports multiple AI providers. You can configure your API settings thro
    # SII_OPENAI_API_KEY, SII_OPENAI_BASE_URL, SII_OPENAI_MODEL
    ```
 
-5. **Project `.env` File**
+5. **DAIR Account Authentication**
+   ```bash
+   # Configure DAIR credentials
+   export SII_DAIR_USERNAME="your_username"
+   export SII_DAIR_PASSWORD="your_password"
+   export SII_DAIR_BASE_URL="http://www.opensii.ai:8001"  # Optional, defaults to this URL
+   ```
+
+6. **Project `.env` File**
    Create a `.env` file in your project root:
    ```env
    # Recommended: Use SII_ prefixed variables
    SII_OPENAI_API_KEY=your_api_key_here
    SII_OPENAI_BASE_URL=your_api_endpoint
    SII_OPENAI_MODEL=your_model_choice
+
+   # DAIR Authentication
+   SII_DAIR_USERNAME=your_username
+   SII_DAIR_PASSWORD=your_password
+   SII_DAIR_BASE_URL=http://www.opensii.ai:8001
 
    # Legacy variables also supported (with migration prompt)
    OPENAI_API_KEY=your_api_key_here
@@ -401,7 +414,22 @@ SII CLI supports multiple AI providers. You can configure your API settings thro
 
 #### API Provider Options
 
-> ⚠️ **Regional Notice:**
+**DAIR Account (Recommended)** - GAIR-NLP's AI Research Infrastructure
+
+```bash
+# Configure DAIR credentials
+export SII_DAIR_USERNAME="your_username"
+export SII_DAIR_PASSWORD="your_password"
+export SII_DAIR_BASE_URL="http://www.opensii.ai:8001"  # Optional
+```
+
+DAIR provides:
+- ✅ **Specialized Models**: Fine-tuned models for software engineering tasks
+- ✅ **Enhanced Search**: Integrated web search capabilities optimized for development
+- ✅ **Token Management**: Automatic authentication and token lifecycle management
+- ✅ **Research-grade Performance**: Models optimized by GAIR-NLP research team
+
+> ⚠️ **Regional Notice for Other Providers:**
 >
 > - **Mainland China**: Use Alibaba Cloud Bailian or ModelScope
 > - **International**: Use Alibaba Cloud ModelStudio or OpenRouter

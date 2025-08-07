@@ -27,6 +27,7 @@ import { logApiResponse } from '../telemetry/loggers.js';
 import { ApiResponseEvent } from '../telemetry/types.js';
 import { openaiLogger } from '../utils/openaiLogger.js';
 import { ContentGenerator } from './contentGenerator.js';
+import { AuthStatus, AuthStatusProvider } from '../types/auth.js';
 
 // OpenAI API type definitions for logging
 interface OpenAIToolCall {
@@ -78,7 +79,7 @@ interface OpenAIResponseFormat {
   usage?: OpenAIUsage;
 }
 
-export class OpenAIContentGenerator implements ContentGenerator {
+export class OpenAIContentGenerator implements ContentGenerator, AuthStatusProvider {
   private client: OpenAI;
   private model: string;
   private config: Config;
@@ -134,6 +135,76 @@ export class OpenAIContentGenerator implements ContentGenerator {
       maxRetries: timeoutConfig.maxRetries,
       defaultHeaders,
     });
+  }
+
+  // Implementation of AuthStatusProvider interface
+  async checkAuthStatus(): Promise<AuthStatus> {
+    try {
+      // Get configuration details
+      const siiConfig = SiiEnvironmentManager.getSiiEnvironmentConfig();
+      
+      // Test API connection with a simple models request
+      const response = await this.client.models.list();
+      
+      if (response && response.data) {
+        return {
+          isAuthenticated: true,
+          method: 'OpenAI',
+          connectionStatus: 'connected',
+          lastChecked: new Date(),
+          serviceInfo: {
+            baseUrl: siiConfig.baseUrl,
+            model: this.model,
+            availableModels: response.data.length
+          }
+        };
+      } else {
+        return {
+          isAuthenticated: false,
+          method: 'OpenAI',
+          connectionStatus: 'failed',
+          error: 'Invalid API response',
+          lastChecked: new Date(),
+          serviceInfo: {
+            baseUrl: siiConfig.baseUrl,
+            model: this.model
+          }
+        };
+      }
+    } catch (error: any) {
+      let errorMessage = 'Connection error';
+      let connectionStatus: 'failed' | 'error' = 'error';
+      
+      if (error?.status === 401) {
+        errorMessage = 'Invalid API key';
+        connectionStatus = 'failed';
+      } else if (error?.status === 403) {
+        errorMessage = 'API access forbidden';
+        connectionStatus = 'failed';
+      } else if (error?.status === 429) {
+        errorMessage = 'Rate limit exceeded';
+        connectionStatus = 'failed';
+      } else if (this.isTimeoutError(error)) {
+        errorMessage = 'Connection timeout';
+        connectionStatus = 'error';
+      } else if (error?.message) {
+        errorMessage = error.message;
+      }
+
+      const siiConfig = SiiEnvironmentManager.getSiiEnvironmentConfig();
+      
+      return {
+        isAuthenticated: false,
+        method: 'OpenAI',
+        connectionStatus,
+        error: errorMessage,
+        lastChecked: new Date(),
+        serviceInfo: {
+          baseUrl: siiConfig.baseUrl,
+          model: this.model
+        }
+      };
+    }
   }
 
   /**

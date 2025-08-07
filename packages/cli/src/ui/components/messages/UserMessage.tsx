@@ -4,8 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { Box, Text } from 'ink';
 import React from 'react';
-import { Text, Box } from 'ink';
 import { Colors } from '../../colors.js';
 
 interface UserMessageProps {
@@ -19,7 +19,7 @@ export const UserMessage: React.FC<UserMessageProps> = ({ text }) => {
   return (
     <Box
       borderStyle="round"
-      borderColor={Colors.Gray}
+      borderColor={Colors.AccentBlue}
       flexDirection="row"
       paddingX={2}
       paddingY={0}
@@ -27,10 +27,10 @@ export const UserMessage: React.FC<UserMessageProps> = ({ text }) => {
       alignSelf="flex-start"
     >
       <Box width={prefixWidth}>
-        <Text color={Colors.Gray}>{prefix}</Text>
+        <Text color={Colors.AccentBlue}>{prefix}</Text>
       </Box>
       <Box flexGrow={1}>
-        <Text wrap="wrap" color={Colors.Gray}>
+        <Text wrap="wrap" color={Colors.Foreground}>
           {text}
         </Text>
       </Box>

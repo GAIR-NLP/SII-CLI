@@ -117,11 +117,12 @@ export class GeminiClient {
     this.loopDetector = new LoopDetectionService(config);
   }
 
-  async initialize(contentGeneratorConfig: ContentGeneratorConfig) {
+  async initialize(contentGeneratorConfig: ContentGeneratorConfig, notificationHandler?: any) {
     this.contentGenerator = await createContentGenerator(
       contentGeneratorConfig,
       this.config,
       this.config.getSessionId(),
+      notificationHandler,
     );
     this.chat = await this.startChat();
   }

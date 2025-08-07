@@ -44,6 +44,7 @@ export enum AuthType {
   USE_VERTEX_AI = 'vertex-ai',
   CLOUD_SHELL = 'cloud-shell',
   USE_OPENAI = 'openai',
+  USE_DAIR = 'dair',
 }
 
 export type ContentGeneratorConfig = {
@@ -131,6 +132,11 @@ export function createContentGeneratorConfig(
     return contentGeneratorConfig;
   }
 
+  if (authType === AuthType.USE_DAIR) {
+    // DAIR认证不需要在配置中指定token，会动态获取
+    return contentGeneratorConfig;
+  }
+
   return contentGeneratorConfig;
 }
 
@@ -138,6 +144,7 @@ export async function createContentGenerator(
   config: ContentGeneratorConfig,
   gcConfig: Config,
   sessionId?: string,
+  notificationHandler?: any, // Import type later to avoid circular dependency
 ): Promise<ContentGenerator> {
   const version = process.env.CLI_VERSION || process.version;
   const httpOptions = {
@@ -182,6 +189,16 @@ export async function createContentGenerator(
 
     // Always use OpenAIContentGenerator, logging is controlled by enableOpenAILogging flag
     return new OpenAIContentGenerator(config.apiKey, config.model, gcConfig);
+  }
+
+  if (config.authType === AuthType.USE_DAIR) {
+    // Import DAIRContentGenerator dynamically to avoid circular dependencies
+    const { DAIRContentGenerator } = await import(
+      './dairContentGenerator.js'
+    );
+
+    // Pass undefined for token since DAIR will acquire it dynamically
+    return new DAIRContentGenerator(undefined, config.model, gcConfig, notificationHandler);
   }
 
   throw new Error(
