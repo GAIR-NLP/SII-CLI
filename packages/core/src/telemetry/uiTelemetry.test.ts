@@ -4,25 +4,26 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { UiTelemetryService } from './uiTelemetry.js';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  ApiErrorEvent,
-  ApiResponseEvent,
-  ToolCallEvent,
-  ToolCallDecision,
-} from './types.js';
-import {
-  EVENT_API_ERROR,
-  EVENT_API_RESPONSE,
-  EVENT_TOOL_CALL,
-} from './constants.js';
-import {
-  CompletedToolCall,
-  ErroredToolCall,
-  SuccessfulToolCall,
+    CompletedToolCall,
+    ErroredToolCall,
+    SuccessfulToolCall,
 } from '../core/coreToolScheduler.js';
 import { Tool, ToolConfirmationOutcome } from '../tools/tools.js';
+import {
+    EVENT_API_ERROR,
+    EVENT_API_RESPONSE,
+    EVENT_TOOL_CALL,
+} from './constants.js';
+import { conversationLogger } from './conversationLogger.js';
+import {
+    ApiErrorEvent,
+    ApiResponseEvent,
+    ToolCallDecision,
+    ToolCallEvent,
+} from './types.js';
+import { UiTelemetryService } from './uiTelemetry.js';
 
 const createFakeCompletedToolCall = (
   name: string,
@@ -618,6 +619,91 @@ describe('UiTelemetryService', () => {
       service.resetLastPromptTokenCount();
       expect(service.getLastPromptTokenCount()).toBe(0);
       expect(spy).toHaveBeenCalledOnce();
+    });
+  });
+
+  describe('Conversation Logger Integration', () => {
+    beforeEach(() => {
+      // Mock the conversationLogger.addApiCall method
+      vi.spyOn(conversationLogger, 'addApiCall').mockImplementation(() => {});
+    });
+
+    it('should call conversationLogger.addApiCall when processing ApiResponseEvent', () => {
+      const event = {
+        'event.name': EVENT_API_RESPONSE,
+        model: 'gemini-2.5-pro',
+        duration_ms: 500,
+        input_token_count: 10,
+        output_token_count: 20,
+        total_token_count: 30,
+        cached_content_token_count: 5,
+        thoughts_token_count: 2,
+        tool_token_count: 3,
+        prompt_id: 'test-prompt-123',
+        status_code: 200,
+        response_text: 'Test response text',
+        auth_type: 'api_key',
+      } as ApiResponseEvent & { 'event.name': typeof EVENT_API_RESPONSE };
+
+      service.addEvent(event);
+
+      expect(conversationLogger.addApiCall).toHaveBeenCalledWith(
+        'response',
+        'gemini-2.5-pro',
+        false, // isInternal should be false for normal API calls
+        {
+          prompt_id: 'test-prompt-123',
+          status_code: 200,
+          response_text: 'Test response text',
+          auth_type: 'api_key',
+        },
+        {
+          duration_ms: 500,
+          tokens: {
+            input: 10,
+            output: 20,
+            total: 30,
+            cached: 5,
+          },
+        }
+      );
+    });
+
+    it('should mark internal calls correctly in conversationLogger', () => {
+      // Create an event that should be detected as internal
+      const event = {
+        'event.name': EVENT_API_RESPONSE,
+        model: 'gemini-2.5-pro',
+        duration_ms: 100,
+        input_token_count: 5,
+        output_token_count: 10,
+        total_token_count: 15,
+        cached_content_token_count: 0,
+        thoughts_token_count: 0,
+        tool_token_count: 0,
+        prompt_id: 'nextSpeakerChecker-123',
+        status_code: 200,
+        response_text: 'continue',
+        auth_type: 'api_key',
+      } as ApiResponseEvent & { 'event.name': typeof EVENT_API_RESPONSE };
+
+      service.addEvent(event);
+
+      expect(conversationLogger.addApiCall).toHaveBeenCalledWith(
+        'response',
+        'gemini-2.5-pro',
+        true, // isInternal should be true for nextSpeakerChecker calls
+        expect.any(Object),
+        expect.objectContaining({
+          duration_ms: 100,
+          tokens: {
+            input: 5,
+            output: 10,
+            total: 15,
+            cached: 0,
+          },
+        })
+      );
     });
   });
 });

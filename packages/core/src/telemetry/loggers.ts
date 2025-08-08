@@ -265,6 +265,10 @@ export function logApiResponse(config: Config, event: ApiResponseEvent): void {
     'event.name': EVENT_API_RESPONSE,
     'event.timestamp': new Date().toISOString(),
   } as UiEvent;
+  
+  // Ensure uiTelemetryService is configured with the current config
+  uiTelemetryService.setConfig(config);
+  
   uiTelemetryService.addEvent(uiEvent);
   if (!isTelemetrySdkInitialized()) return;
   const attributes: LogAttributes = {

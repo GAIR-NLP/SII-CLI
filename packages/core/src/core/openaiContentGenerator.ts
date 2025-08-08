@@ -25,9 +25,9 @@ import { Config } from '../config/config.js';
 import { SiiEnvironmentManager } from '../config/siiEnvironmentManager.js';
 import { logApiResponse } from '../telemetry/loggers.js';
 import { ApiResponseEvent } from '../telemetry/types.js';
+import { AuthStatus, AuthStatusProvider } from '../types/auth.js';
 import { openaiLogger } from '../utils/openaiLogger.js';
 import { ContentGenerator } from './contentGenerator.js';
-import { AuthStatus, AuthStatusProvider } from '../types/auth.js';
 
 // OpenAI API type definitions for logging
 interface OpenAIToolCall {
@@ -246,6 +246,8 @@ export class OpenAIContentGenerator implements ContentGenerator, AuthStatusProvi
     const startTime = Date.now();
     const messages = this.convertToOpenAIFormat(request);
 
+    // Note: API request logging is handled at the GeminiChat layer to avoid duplicate records
+
     try {
       // Build sampling parameters with clear priority:
       // 1. Request-level parameters (highest priority)
@@ -372,6 +374,8 @@ export class OpenAIContentGenerator implements ContentGenerator, AuthStatusProvi
   ): Promise<AsyncGenerator<GenerateContentResponse>> {
     const startTime = Date.now();
     const messages = this.convertToOpenAIFormat(request);
+
+    // Note: API request logging is handled at the GeminiChat layer to avoid duplicate records
 
     try {
       // Build sampling parameters with clear priority

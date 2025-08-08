@@ -8,26 +8,25 @@
 // where function responses are not treated as "valid" responses: https://b.corp.google.com/issues/420354090
 
 import {
-  Content,
-  createUserContent,
-  GenerateContentConfig,
-  GenerateContentResponse,
-  GenerateContentResponseUsageMetadata,
-  Part,
-  SendMessageParameters,
-  Tool,
+    Content,
+    createUserContent,
+    GenerateContentConfig,
+    GenerateContentResponse,
+    GenerateContentResponseUsageMetadata,
+    Part,
+    SendMessageParameters,
+    Tool,
 } from '@google/genai';
 import { Config } from '../config/config.js';
 import { DEFAULT_GEMINI_FLASH_MODEL } from '../config/models.js';
+import { conversationLogger } from '../telemetry/conversationLogger.js';
 import {
-  logApiError,
-  logApiRequest,
-  logApiResponse,
+    logApiError,
+    logApiRequest
 } from '../telemetry/loggers.js';
 import {
-  ApiErrorEvent,
-  ApiRequestEvent,
-  ApiResponseEvent,
+    ApiErrorEvent,
+    ApiRequestEvent
 } from '../telemetry/types.js';
 import { isFunctionResponse } from '../utils/messageInspectors.js';
 import { retryWithBackoff } from '../utils/retry.js';
@@ -141,36 +140,94 @@ export class GeminiChat {
     return JSON.stringify(contents);
   }
 
+  private getProviderInfo(): { provider: string; actualModel: string; authType: string } {
+    const contentGeneratorName = this.contentGenerator.constructor.name;
+    const configAuthType = this.config.getContentGeneratorConfig()?.authType || 'unknown';
+
+    if (contentGeneratorName === 'OpenAIContentGenerator') {
+      return {
+        provider: 'openai',
+        actualModel: this.config.getModel() || 'unknown',
+        authType: 'openai'
+      };
+    } else if (contentGeneratorName === 'DAIRContentGenerator') {
+      return {
+        provider: 'dair',
+        actualModel: this.config.getModel() || 'unknown',
+        authType: 'dair'
+      };
+    } else {
+      return {
+        provider: 'gemini',
+        actualModel: this.config.getModel() || 'unknown',
+        authType: configAuthType
+      };
+    }
+  }
+
   private async _logApiRequest(
     contents: Content[],
     model: string,
     prompt_id: string,
+    config?: GenerateContentConfig,
+    isStreaming: boolean = false,
+    triggerSource: string = 'user_input',
+    triggerContext?: any,
   ): Promise<void> {
     const requestText = this._getRequestTextFromContents(contents);
+
+    // 原有的简单请求记录（保持兼容性）
     logApiRequest(
       this.config,
       new ApiRequestEvent(model, prompt_id, requestText),
     );
+
+    // 新的完整请求记录
+    try {
+      // 获取调用栈信息（用于调试）
+      const callStack = new Error().stack?.split('\n').slice(1, 6).join('\n') || '';
+
+      // Determine the actual provider based on the content generator
+      const providerInfo = this.getProviderInfo();
+
+      conversationLogger.addApiRequest(
+        model,
+        prompt_id,
+        {
+          messages: contents,
+          system_instruction: config?.systemInstruction as string,
+          tools: config?.tools,
+          config: {
+            temperature: config?.temperature,
+            maxOutputTokens: config?.maxOutputTokens,
+            topP: config?.topP,
+            topK: config?.topK,
+            candidateCount: config?.candidateCount,
+            stopSequences: config?.stopSequences,
+            responseMimeType: config?.responseMimeType,
+            responseSchema: config?.responseSchema,
+          },
+          request_text: requestText,
+        },
+        {
+          trigger_source: triggerSource,
+          trigger_context: {
+            ...triggerContext,
+            provider: providerInfo.provider,
+            actualModel: providerInfo.actualModel,
+          },
+          is_internal: false, // geminiChat通常是用户面向的
+          is_streaming: isStreaming,
+          auth_type: providerInfo.authType,
+          call_stack: callStack,
+        }
+      );
+    } catch (error) {
+      console.warn('Failed to log complete API request:', error);
+    }
   }
 
-  private async _logApiResponse(
-    durationMs: number,
-    prompt_id: string,
-    usageMetadata?: GenerateContentResponseUsageMetadata,
-    responseText?: string,
-  ): Promise<void> {
-    logApiResponse(
-      this.config,
-      new ApiResponseEvent(
-        this.config.getModel(),
-        durationMs,
-        prompt_id,
-        this.config.getContentGeneratorConfig()?.authType,
-        usageMetadata,
-        responseText,
-      ),
-    );
-  }
+  // _logApiResponse 方法已移除，因为现在由底层的 contentGenerator 负责记录，避免重复
 
   private _logApiError(
     durationMs: number,
@@ -267,8 +324,6 @@ export class GeminiChat {
     const userContent = createUserContent(params.message);
     const requestContents = this.getHistory(true).concat(userContent);
 
-    this._logApiRequest(requestContents, this.config.getModel(), prompt_id);
-
     const startTime = Date.now();
     let response: GenerateContentResponse;
 
@@ -288,6 +343,17 @@ export class GeminiChat {
 
         // Enhanced config merging with systemInstruction protection
         const mergedConfig = { ...this.generationConfig, ...params.config };
+
+        // Log API request with complete information
+        this._logApiRequest(
+          requestContents,
+          modelToUse,
+          prompt_id,
+          mergedConfig,
+          false, // 非流式
+          'user_input',
+          { userMessage: params.message }
+        );
 
         // Ensure systemInstruction is preserved if it exists in generationConfig
         // but not in params.config (prevent accidental override)
@@ -333,13 +399,8 @@ export class GeminiChat {
           await this.handleFlashFallback(authType, error),
         authType: this.config.getContentGeneratorConfig()?.authType,
       });
-      const durationMs = Date.now() - startTime;
-      await this._logApiResponse(
-        durationMs,
-        prompt_id,
-        response.usageMetadata,
-        JSON.stringify(response),
-      );
+      // 注意：不再在 geminiChat 中记录 API 响应，因为底层的 contentGenerator
+      // (dairContentGenerator/openaiContentGenerator) 已经记录了，避免重复记录
 
       this.sendPromise = (async () => {
         const outputContent = response.candidates?.[0]?.content;
@@ -403,7 +464,6 @@ export class GeminiChat {
     await this.sendPromise;
     const userContent = createUserContent(params.message);
     const requestContents = this.getHistory(true).concat(userContent);
-    this._logApiRequest(requestContents, this.config.getModel(), prompt_id);
 
     const startTime = Date.now();
 
@@ -423,6 +483,17 @@ export class GeminiChat {
 
         // Enhanced config merging with systemInstruction protection
         const mergedConfig = { ...this.generationConfig, ...params.config };
+
+        // Log API request with complete information for streaming
+        this._logApiRequest(
+          requestContents,
+          modelToUse,
+          prompt_id,
+          mergedConfig,
+          true, // 流式
+          'user_input',
+          { userMessage: params.message }
+        );
 
         // Ensure systemInstruction is preserved if it exists in generationConfig
         // but not in params.config (prevent accidental override)
@@ -595,19 +666,15 @@ export class GeminiChat {
     }
 
     if (!errorOccurred) {
-      const durationMs = Date.now() - startTime;
+      // 注意：不再在 geminiChat 中记录 API 响应，因为底层的 contentGenerator
+      // (dairContentGenerator/openaiContentGenerator) 已经记录了，避免重复记录
+
       const allParts: Part[] = [];
       for (const content of outputContent) {
         if (content.parts) {
           allParts.push(...content.parts);
         }
       }
-      await this._logApiResponse(
-        durationMs,
-        prompt_id,
-        this.getFinalUsageMetadata(chunks),
-        JSON.stringify(chunks),
-      );
     }
     this.recordHistory(inputContent, outputContent);
   }

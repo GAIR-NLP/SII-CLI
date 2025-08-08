@@ -5,9 +5,13 @@
  */
 
 import { Content, SchemaUnion, Type } from '@google/genai';
+import { Config } from '../config/config.js';
 import { DEFAULT_GEMINI_FLASH_MODEL } from '../config/models.js';
 import { GeminiClient } from '../core/client.js';
 import { GeminiChat } from '../core/geminiChat.js';
+import { conversationLogger } from '../telemetry/conversationLogger.js';
+import { logApiResponse } from '../telemetry/loggers.js';
+import { ApiResponseEvent } from '../telemetry/types.js';
 import { isFunctionResponse } from './messageInspectors.js';
 
 const CHECK_PROMPT = `Analyze *only* the content and structure of your immediately preceding response (your last turn in the conversation history). Based *strictly* on that response, determine who should logically speak next: the 'user' or the 'model' (you).
@@ -63,6 +67,7 @@ export async function checkNextSpeaker(
   chat: GeminiChat,
   geminiClient: GeminiClient,
   abortSignal: AbortSignal,
+  config?: Config, // Add config parameter
 ): Promise<NextSpeakerResponse | null> {
   // We need to capture the curated history because there are many moments when the model will return invalid turns
   // that when passed back up to the endpoint will break subsequent calls. An example of this is when the model decides
@@ -128,12 +133,82 @@ export async function checkNextSpeaker(
   ];
 
   try {
-    const parsedResponse = (await geminiClient.generateJson(
+    const startTime = Date.now();
+
+    // Use the configured model instead of hardcoded Flash
+    // Priority: configured model -> Flash fallback (for cases where configured model doesn't support JSON)
+    const configuredModel = config?.getModel() || DEFAULT_GEMINI_FLASH_MODEL;
+    const modelToUse = configuredModel || DEFAULT_GEMINI_FLASH_MODEL;
+
+    // Log complete API request for next-speaker-check (internal call)
+    const prompt_id = `next-speaker-check-${Date.now()}-${Math.random().toString(36).substring(2, 11)}`;
+    const requestConfig = {
+      responseSchema: RESPONSE_SCHEMA,
+      responseMimeType: 'application/json',
+    };
+
+    try {
+      conversationLogger.addApiRequest(
+        modelToUse,
+        prompt_id,
+        {
+          messages: contents,
+          system_instruction: undefined, // next-speaker-check doesn't use system instruction
+          tools: undefined,
+          config: requestConfig,
+          request_text: JSON.stringify(contents),
+        },
+        {
+          trigger_source: 'next_speaker_check',
+          trigger_context: {
+            method: 'checkNextSpeaker',
+            lastMessageRole: lastMessage.role,
+            historyLength: curatedHistory.length
+          },
+          is_internal: true,
+          is_streaming: false,
+          auth_type: config?.getContentGeneratorConfig()?.authType,
+          call_stack: new Error().stack?.split('\n').slice(1, 6).join('\n') || '',
+        }
+      );
+    } catch (error) {
+      console.warn('Failed to log next-speaker-check API request:', error);
+    }
+
+    // Use generateContent instead of generateJson to get usage metadata
+    const response = await geminiClient.generateContent(
       contents,
-      RESPONSE_SCHEMA,
+      requestConfig,
       abortSignal,
-      DEFAULT_GEMINI_FLASH_MODEL,
-    )) as unknown as NextSpeakerResponse;
+      modelToUse,
+    );
+
+    const responseText = response.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!responseText) {
+      throw new Error('No response text from next speaker check');
+    }
+
+    const parsedResponse = JSON.parse(responseText) as NextSpeakerResponse;
+
+    // Log this as an internal call for telemetry if config is provided
+    if (config) {
+      const duration = Date.now() - startTime;
+      const responseEvent = new ApiResponseEvent(
+        modelToUse,
+        duration,
+        `next-speaker-check-${Date.now()}`,
+        config.getContentGeneratorConfig()?.authType?.toString() || 'gemini',
+        response.usageMetadata, // Now we have actual usage data
+        JSON.stringify(parsedResponse),
+        undefined,
+        true // Mark as internal call
+      );
+
+      logApiResponse(config, responseEvent);
+
+      // 注意：不再单独调用 conversationLogger.addApiCall，因为 uiTelemetry.ts 中的
+      // processApiResponse 已经会自动处理这个记录，避免重复记录
+    }
 
     if (
       parsedResponse &&
@@ -148,6 +223,10 @@ export async function checkNextSpeaker(
       'Failed to talk to Gemini endpoint when seeing if conversation should continue.',
       error,
     );
+
+    // 不再记录错误的API响应事件，因为这会导致重复记录
+    // 错误信息已经通过 console.warn 记录了
+
     return null;
   }
 }

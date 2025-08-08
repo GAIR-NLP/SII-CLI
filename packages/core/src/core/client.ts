@@ -431,6 +431,7 @@ export class GeminiClient {
         this.getChat(),
         this,
         signal,
+        this.config,
       );
       if (nextSpeakerCheck?.next_speaker === 'model') {
         logFlashDecidedToContinue(
@@ -474,15 +475,19 @@ export class GeminiClient {
         ...config,
       };
 
+      const finalConfig = {
+        ...requestConfig,
+        systemInstruction,
+        responseSchema: schema,
+        responseMimeType: 'application/json',
+      };
+
+      // Note: API request logging is handled at higher levels to avoid duplicates
+
       const apiCall = () =>
         this.getContentGenerator().generateContent({
           model: modelToUse,
-          config: {
-            ...requestConfig,
-            systemInstruction,
-            responseSchema: schema,
-            responseMimeType: 'application/json',
-          },
+          config: finalConfig,
           contents,
         });
 
@@ -593,6 +598,8 @@ export class GeminiClient {
         ...configToUse,
         systemInstruction,
       };
+
+      // Note: API request logging is handled at higher levels (GeminiChat/nextSpeakerChecker) to avoid duplicates
 
       const apiCall = () =>
         this.getContentGenerator().generateContent({

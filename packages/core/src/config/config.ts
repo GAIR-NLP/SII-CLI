@@ -86,6 +86,9 @@ export interface TelemetrySettings {
   logFilePrefix?: string;        // 日志文件前缀 (默认: sii-telemetry)
   sessionContinuation?: boolean; // 是否支持会话续写 (默认: true)
   timestampFormat?: string;      // 时间戳格式 (默认: YYYY-MM-DD-HH-mm-ss-SSS)
+  
+  // Token display configuration
+  includeInternalTokensInDisplay?: boolean; // 是否在用户界面显示内部调用的token (默认: false)
 }
 
 export interface GeminiCLIExtension {
@@ -699,6 +702,10 @@ export class Config {
 
   getTelemetryTimestampFormat(): string {
     return this.telemetrySettings.timestampFormat ?? (DEFAULT_CONFIG.telemetry?.timestampFormat ?? 'YYYY-MM-DD-HH-mm-ss');
+  }
+
+  getTelemetryIncludeInternalTokensInDisplay(): boolean {
+    return this.telemetrySettings.includeInternalTokensInDisplay ?? false;
   }
 
   getTelemetrySettings(): TelemetrySettings {

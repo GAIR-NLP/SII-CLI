@@ -149,12 +149,63 @@ export class ApiRequestEvent {
   prompt_id: string;
   request_text?: string;
 
-  constructor(model: string, prompt_id: string, request_text?: string) {
+  // 完整请求内容
+  full_request?: {
+    messages?: any[]; // 完整的messages/contents数组
+    system_instruction?: string; // 系统指令
+    tools?: any[]; // 工具定义
+    config?: any; // 请求配置参数
+  };
+
+  // 请求触发信息
+  trigger_source?: string; // 触发源：'user_input' | 'tool_call' | 'internal_logic' | 'next_speaker_check' | 'retry'
+  trigger_context?: any; // 触发上下文信息
+
+  // 请求类型和标识
+  is_internal_call?: boolean; // 是否为内部调用
+  is_streaming?: boolean; // 是否为流式请求
+  auth_type?: string; // 认证类型
+
+  // 调用栈信息
+  call_stack?: string; // 调用栈信息（用于调试）
+  parent_request_id?: string; // 父请求ID（用于关联重试或相关请求）
+
+  constructor(
+    model: string,
+    prompt_id: string,
+    request_text?: string,
+    options?: {
+      full_request?: {
+        messages?: any[];
+        system_instruction?: string;
+        tools?: any[];
+        config?: any;
+      };
+      trigger_source?: string;
+      trigger_context?: any;
+      is_internal_call?: boolean;
+      is_streaming?: boolean;
+      auth_type?: string;
+      call_stack?: string;
+      parent_request_id?: string;
+    }
+  ) {
     this['event.name'] = 'api_request';
     this['event.timestamp'] = new Date().toISOString();
     this.model = model;
     this.prompt_id = prompt_id;
     this.request_text = request_text;
+
+    if (options) {
+      this.full_request = options.full_request;
+      this.trigger_source = options.trigger_source;
+      this.trigger_context = options.trigger_context;
+      this.is_internal_call = options.is_internal_call;
+      this.is_streaming = options.is_streaming;
+      this.auth_type = options.auth_type;
+      this.call_stack = options.call_stack;
+      this.parent_request_id = options.parent_request_id;
+    }
   }
 }
 
@@ -206,6 +257,7 @@ export class ApiResponseEvent {
   response_text?: string;
   prompt_id: string;
   auth_type?: string;
+  is_internal_call?: boolean; // 标记内部调用（如 Next Speaker Check）
 
   constructor(
     model: string,
@@ -215,6 +267,7 @@ export class ApiResponseEvent {
     usage_data?: GenerateContentResponseUsageMetadata,
     response_text?: string,
     error?: string,
+    is_internal_call?: boolean,
   ) {
     this['event.name'] = 'api_response';
     this['event.timestamp'] = new Date().toISOString();
@@ -231,6 +284,7 @@ export class ApiResponseEvent {
     this.error = error;
     this.prompt_id = prompt_id;
     this.auth_type = auth_type;
+    this.is_internal_call = is_internal_call;
   }
 }
 

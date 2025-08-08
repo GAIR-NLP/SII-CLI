@@ -19,6 +19,7 @@ import {
   logToolCall,
   ToolCallEvent,
   ToolConfirmationPayload,
+  conversationLogger,
 } from '../index.js';
 import { Part, PartListUnion } from '@google/genai';
 import { getResponseTextFromParts } from '../utils/generateContentResponseUtilities.js';
@@ -717,6 +718,32 @@ export class CoreToolScheduler {
 
       for (const call of completedCalls) {
         logToolCall(this.config, new ToolCallEvent(call));
+        
+        // Log tool call to conversation logger
+        try {
+          const isInternal = false; // Most tool calls are user-facing
+          conversationLogger.addToolCall(
+            call.request.name,
+            JSON.stringify(call.request.args),
+            call.request.callId,
+            isInternal,
+            undefined, // model_used
+            call.durationMs
+          );
+          
+          // Log tool result as assistant message
+          if (call.status === 'success' && call.response?.resultDisplay) {
+            const resultText = typeof call.response.resultDisplay === 'string' 
+              ? call.response.resultDisplay 
+              : JSON.stringify(call.response.resultDisplay);
+            conversationLogger.addMessage('tool', resultText, {
+              tool_call_id: call.request.callId,
+              is_internal: isInternal,
+            });
+          }
+        } catch (error) {
+          // Silently handle logging errors to avoid interrupting user flow
+        }
       }
 
       if (this.onAllToolCallsComplete) {

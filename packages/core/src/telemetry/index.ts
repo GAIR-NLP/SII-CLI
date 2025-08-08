@@ -28,5 +28,6 @@ export {
     ApiErrorEvent, ApiRequestEvent, ApiResponseEvent, EndSessionEvent, FlashDecidedToContinueEvent, FlashFallbackEvent, LoopDetectedEvent, MalformedJsonResponseEvent, NextSpeakerCheckEvent, SlashCommandEvent, StartSessionEvent, TelemetryEvent, ToolCallEvent, UserPromptEvent
 } from './types.js';
 export * from './uiTelemetry.js';
+export { conversationLogger } from './conversationLogger.js';
 export { DEFAULT_OTLP_ENDPOINT, DEFAULT_TELEMETRY_TARGET };
 

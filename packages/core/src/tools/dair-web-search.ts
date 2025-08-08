@@ -265,7 +265,7 @@ export class DAIRWebSearchTool extends BaseTool<
     const searchUrl = `${this.dairBaseUrl}/engineer/search`;
     
     const requestBody = {
-      query: query,
+      query,
       max_results: 5
     };
 
@@ -311,7 +311,7 @@ export class DAIRWebSearchTool extends BaseTool<
     const searchBrowseUrl = `${this.dairBaseUrl}/engineer/search-and-browse`;
     
     const requestBody = {
-      query: query,
+      query,
       max_results: 3,
       browse_top_results: true
     };
@@ -354,7 +354,7 @@ export class DAIRWebSearchTool extends BaseTool<
     const browseUrl = `${this.dairBaseUrl}/engineer/browse`;
     
     const requestBody = {
-      url: url
+      url
     };
 
     try {

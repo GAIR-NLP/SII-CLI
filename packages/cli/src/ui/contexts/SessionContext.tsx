@@ -5,18 +5,20 @@
  */
 
 import React, {
-    createContext,
-    useCallback,
-    useContext,
-    useEffect,
-    useMemo,
-    useState,
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
 } from 'react';
 
 import {
-    ModelMetrics,
-    SessionMetrics,
-    uiTelemetryService,
+  ModelMetrics,
+  SessionMetrics,
+  uiTelemetryService,
+  conversationLogger,
+  Config,
 } from '@gair/sii-cli-core';
 
 // --- Interface Definitions ---
@@ -27,6 +29,7 @@ export interface SessionStatsState {
   sessionStartTime: Date;
   metrics: SessionMetrics;
   lastPromptTokenCount: number;
+  currentSessionTokenCount: number; // 新增：当前会话的总 token 数量
   promptCount: number;
 }
 
@@ -51,6 +54,7 @@ interface SessionStatsContextValue {
   startNewPrompt: () => void;
   getPromptCount: () => number;
   resetSession: () => void;
+  startConversationLogging: () => void;
 }
 
 // --- Context Definition ---
@@ -61,42 +65,62 @@ const SessionStatsContext = createContext<SessionStatsContextValue | undefined>(
 
 // --- Provider Component ---
 
-export const SessionStatsProvider: React.FC<{ children: React.ReactNode }> = ({
+export const SessionStatsProvider: React.FC<{ children: React.ReactNode; config: Config }> = ({
   children,
+  config,
 }) => {
   const [stats, setStats] = useState<SessionStatsState>({
     sessionStartTime: new Date(),
     metrics: uiTelemetryService.getMetrics(),
     lastPromptTokenCount: 0,
+    currentSessionTokenCount: 0,
     promptCount: 0,
   });
+
+  // Initialize conversation logger configuration (but don't start session yet)
+  useEffect(() => {
+    // Set the config to initialize the global conversation logger
+    conversationLogger.setConfig(config);
+    
+    // Clean up on unmount
+    return () => {
+      conversationLogger.endSession();
+    };
+  }, [config]);
 
   useEffect(() => {
     const handleUpdate = ({
       metrics,
       lastPromptTokenCount,
+      currentSessionTokenCount,
     }: {
       metrics: SessionMetrics;
       lastPromptTokenCount: number;
+      currentSessionTokenCount: number;
     }) => {
       setStats((prevState) => ({
         ...prevState,
         metrics,
         lastPromptTokenCount,
+        currentSessionTokenCount,
       }));
     };
 
+    // Configure uiTelemetryService with config
+    uiTelemetryService.setConfig(config);
+    
     uiTelemetryService.on('update', handleUpdate);
     // Set initial state
     handleUpdate({
       metrics: uiTelemetryService.getMetrics(),
       lastPromptTokenCount: uiTelemetryService.getLastPromptTokenCount(),
+      currentSessionTokenCount: uiTelemetryService.getCurrentSessionTokenCount(),
     });
 
     return () => {
       uiTelemetryService.off('update', handleUpdate);
     };
-  }, []);
+  }, [config]);
 
   const startNewPrompt = useCallback(() => {
     setStats((prevState) => ({
@@ -115,9 +139,27 @@ export const SessionStatsProvider: React.FC<{ children: React.ReactNode }> = ({
       sessionStartTime: new Date(),
       metrics: uiTelemetryService.getMetrics(),
       lastPromptTokenCount: uiTelemetryService.getLastPromptTokenCount(),
+      currentSessionTokenCount: uiTelemetryService.getCurrentSessionTokenCount(),
       promptCount: 0,
     });
   }, []);
+
+  const startConversationLogging = useCallback(() => {
+    if (conversationLogger.isLoggingEnabled()) {
+      const authType = config.getContentGeneratorConfig()?.authType;
+      // Only start if we have a valid authentication type
+      if (authType) {
+        const model = config.getModel();
+        const sessionId = config.getSessionId();
+        
+        // Get system instruction from prompts
+        const systemPromptMappings = config.getSystemPromptMappings();
+        const systemInstruction = systemPromptMappings?.[0]?.template || undefined;
+        
+        conversationLogger.startSession(sessionId, model, authType.toString(), systemInstruction);
+      }
+    }
+  }, [config]);
 
   const value = useMemo(
     () => ({
@@ -125,8 +167,9 @@ export const SessionStatsProvider: React.FC<{ children: React.ReactNode }> = ({
       startNewPrompt,
       getPromptCount,
       resetSession,
+      startConversationLogging,
     }),
-    [stats, startNewPrompt, getPromptCount, resetSession],
+    [stats, startNewPrompt, getPromptCount, resetSession, startConversationLogging],
   );
 
   return (

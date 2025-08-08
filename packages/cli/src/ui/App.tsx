@@ -17,6 +17,7 @@ import {
     isProQuotaExceededError,
     logFlashFallback,
     UserTierId,
+    conversationLogger,
     type Config,
     type OpenFiles
 } from '@gair/sii-cli-core';
@@ -110,7 +111,7 @@ const App = (props: AppProps) => (
 );
 
 export const AppWrapper = (props: AppProps) => (
-  <SessionStatsProvider>
+  <SessionStatsProvider config={props.config}>
     <VimModeProvider settings={props.settings}>
       <App {...props} />
     </VimModeProvider>
@@ -153,7 +154,7 @@ const AppInner = ({ config, settings, startupWarnings = [], version }: AppProps)
     registerCleanup(consolePatcher.cleanup);
   }, [handleNewMessage, config]);
 
-  const { stats: sessionStats } = useSessionStats();
+  const { stats: sessionStats, startConversationLogging } = useSessionStats();
   const [staticNeedsRefresh, setStaticNeedsRefresh] = useState(false);
   const [staticKey, setStaticKey] = useState(0);
   const refreshStatic = useCallback(() => {
@@ -307,6 +308,11 @@ const AppInner = ({ config, settings, startupWarnings = [], version }: AppProps)
           }
 
           setAuthStatus(status);
+          
+          // Start conversation logging if authentication is successful and not already started
+          if (status.isAuthenticated && !conversationLogger.getCurrentSession()) {
+            startConversationLogging();
+          }
         } else {
           // No content generator available
           setAuthStatus({
@@ -336,7 +342,7 @@ const AppInner = ({ config, settings, startupWarnings = [], version }: AppProps)
         error: error instanceof Error ? error.message : 'Status check failed'
       }));
     }
-  }, [config]);
+  }, [config, startConversationLogging]);
 
   const {
     isAuthDialogOpen,

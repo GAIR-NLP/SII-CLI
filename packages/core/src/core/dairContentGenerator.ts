@@ -17,6 +17,7 @@ import {
 } from '@google/genai';
 import OpenAI from 'openai';
 import { Config } from '../config/config.js';
+import { conversationLogger } from '../telemetry/conversationLogger.js';
 import { logApiResponse } from '../telemetry/loggers.js';
 import { ApiResponseEvent } from '../telemetry/types.js';
 import { AuthStatus, AuthStatusProvider } from '../types/auth.js';
@@ -139,6 +140,9 @@ export class DAIRContentGenerator implements ContentGenerator, AuthStatusProvide
     this.dairClient = new DAIRClient(this.dairBaseUrl);
     this.notificationHandler = notificationHandler || createConsoleNotificationHandler();
 
+    // Initialize conversation logger
+    conversationLogger.setConfig(config);
+
     // Initialize without token - will be acquired dynamically
     this.client = new OpenAI({
       apiKey: 'dummy-key', // DAIR uses dummy key, real auth via Bearer token
@@ -211,7 +215,7 @@ export class DAIRContentGenerator implements ContentGenerator, AuthStatusProvide
   // Method to ensure we have a valid token
   private async ensureValidToken(): Promise<string> {
     // Check if we already have a token
-    let currentToken = this.dairClient.getToken() || process.env.SII_DAIR_TOKEN;
+    const currentToken = this.dairClient.getToken() || process.env.SII_DAIR_TOKEN;
 
     if (currentToken) {
       // Ensure the OpenAI client is updated with the current token
@@ -303,7 +307,7 @@ export class DAIRContentGenerator implements ContentGenerator, AuthStatusProvide
         return {
           isAuthenticated: true,
           method: 'DAIR',
-          username: username,
+          username,
           connectionStatus: 'connected',
           lastChecked: new Date(),
           serviceInfo: {
@@ -384,20 +388,30 @@ export class DAIRContentGenerator implements ContentGenerator, AuthStatusProvide
         this.client.chat.completions.create(createParams)
       );
       const response = this.convertFromOpenAIFormat(completion);
+      const durationMs = Date.now() - startTime;
 
-      // Log API response for telemetry
-      if (this.config.getTelemetryEnabled()) {
-        const durationMs = Date.now() - startTime;
+      // 提取响应文本用于记录
+      const responseText = response.candidates?.[0]?.content?.parts
+        ?.filter(part => 'text' in part && part.text)
+        .map(part => 'text' in part ? part.text : '')
+        .join('') || '';
 
-        const apiEvent = new ApiResponseEvent(
-          this.model,
-          durationMs,
-          `dair-${Date.now()}`, // Generate a prompt ID like OpenAI
-          'dair',
-          response.usageMetadata, // Use the response's usage metadata directly
-        );
-        logApiResponse(this.config, apiEvent);
-      }
+      // 复用 OpenAI 的 telemetry 逻辑
+      const responseEvent = new ApiResponseEvent(
+        this.model,
+        durationMs,
+        `dair-${Date.now()}`, // Generate a prompt ID
+        'dair',
+        response.usageMetadata,
+        responseText || undefined, // 包含实际的响应文本
+        undefined, // no error
+        false // NOT an internal call - this is user-facing
+      );
+
+      logApiResponse(this.config, responseEvent);
+
+      // 注意：不再单独调用 conversationLogger.logTurn，因为 uiTelemetry.ts 中的
+      // conversationLogger.addApiCall 已经会记录这个信息，避免重复记录
 
       return response;
     } catch (error: any) {
@@ -511,71 +525,61 @@ export class DAIRContentGenerator implements ContentGenerator, AuthStatusProvide
   }
 
   /**
-   * Enhanced stream generator that matches OpenAI implementation exactly
-   * Includes proper usage tracking, error handling, and telemetry
+   * 复用 OpenAI 的流式处理逻辑
    */
   private async *createEnhancedStreamGenerator(
-    stream: AsyncIterable<any>, 
-    request: GenerateContentParameters, 
+    stream: AsyncIterable<any>,
+    request: GenerateContentParameters,
     startTime: number
   ): AsyncGenerator<GenerateContentResponse> {
     // Reset the accumulator for each new stream (exactly like OpenAI generator)
     this.streamingToolCalls.clear();
-    
+
     // Collect all responses for final logging (like OpenAI)
     const responses: GenerateContentResponse[] = [];
-    
+
     try {
-      let chunkCount = 0;
-      
       for await (const chunk of stream) {
-        chunkCount++;
-        
-        // Log first few chunks for debugging
-        if (chunkCount <= 3) {
-          console.log(`🌊 DAIR Stream: Chunk ${chunkCount} received`);
-          console.log(`  - Chunk ID: ${chunk.id || 'none'}`);
-          console.log(`  - Choices: ${chunk.choices?.length || 0}`);
-          if (chunk.choices?.[0]) {
-            console.log(`  - Delta content: ${chunk.choices[0].delta?.content ? 'yes' : 'no'}`);
-            console.log(`  - Delta tool_calls: ${chunk.choices[0].delta?.tool_calls ? 'yes' : 'no'}`);
-            console.log(`  - Finish reason: ${chunk.choices[0].finish_reason || 'none'}`);
-          }
-          if (chunk.usage) {
-            console.log(`  - Usage info: ${JSON.stringify(chunk.usage)}`);
-          }
-        }
-        
         const response = this.convertFromOpenAIStreamFormat(chunk);
         if (response) {
           responses.push(response);
           yield response;
         }
       }
-      
-      console.log(`🌊 DAIR Stream: Completed with ${chunkCount} chunks, ${responses.length} responses`);
 
       const durationMs = Date.now() - startTime;
 
-      // Get final usage metadata from the last response that has it (like OpenAI)
+      // 复用 OpenAI 的 usage 处理逻辑：Get final usage metadata from the last response that has it
       const finalUsageMetadata = responses
         .slice()
         .reverse()
         .find((r) => r.usageMetadata)?.usageMetadata;
 
-      console.log(`📊 DAIR Stream: Final usage metadata:`, finalUsageMetadata);
+      // 统一记录策略：只记录一次完整的流式响应
+      // 组合完整的响应文本用于记录
+      const combinedResponseText = responses
+        .map(r => r.candidates?.[0]?.content?.parts
+          ?.filter(part => 'text' in part && part.text)
+          .map(part => 'text' in part ? part.text : '')
+          .join('') || '')
+        .join('');
 
-      // Log API response event for UI telemetry (exactly like OpenAI)
-      if (this.config.getTelemetryEnabled()) {
-        const responseEvent = new ApiResponseEvent(
-          this.model,
-          durationMs,
-          `dair-stream-${Date.now()}`, // Generate a prompt ID
-          'dair',
-          finalUsageMetadata,
-        );
-        logApiResponse(this.config, responseEvent);
-      }
+      // 创建包含完整响应文本的API响应事件
+      const responseEvent = new ApiResponseEvent(
+        this.model,
+        durationMs,
+        `dair-stream-${Date.now()}`, // Generate a prompt ID
+        'dair',
+        finalUsageMetadata,
+        combinedResponseText || undefined, // 包含实际的响应文本
+        undefined, // no error
+        false // NOT an internal call - this is user-facing
+      );
+
+      logApiResponse(this.config, responseEvent);
+
+      // 注意：不再单独调用 conversationLogger.logTurn，因为 uiTelemetry.ts 中的
+      // conversationLogger.addApiCall 已经会记录这个信息，避免重复记录
       
     } catch (error) {
       const durationMs = Date.now() - startTime;
@@ -1223,6 +1227,10 @@ export class DAIRContentGenerator implements ContentGenerator, AuthStatusProvide
         totalTokenCount: totalTokens,
         cachedContentTokenCount: cachedTokens,
       };
+
+      console.log(`DAIR Non-stream: Usage metadata set - prompt: ${finalPromptTokens}, completion: ${finalCompletionTokens}, total: ${totalTokens}`);
+    } else {
+      console.log('DAIR Non-stream: No usage data in completion response');
     }
 
     // Note: text property is computed from parts, not set directly like OpenAI generator
@@ -1337,15 +1345,17 @@ export class DAIRContentGenerator implements ContentGenerator, AuthStatusProvide
     response.modelVersion = this.model;
     response.promptFeedback = { safetyRatings: [] };
 
-    // Handle usage metadata if available in the chunk (exactly like OpenAI)
+    // 复用 OpenAI 的 usage 处理逻辑：Add usage metadata if available in the chunk
     if (chunk.usage) {
-      const usage = chunk.usage;
+      const usage = chunk.usage as OpenAIUsage;
+
       const promptTokens = usage.prompt_tokens || 0;
       const completionTokens = usage.completion_tokens || 0;
       const totalTokens = usage.total_tokens || 0;
       const cachedTokens = usage.prompt_tokens_details?.cached_tokens || 0;
 
-      // If we only have total tokens but no breakdown, estimate the split (like OpenAI)
+      // If we only have total tokens but no breakdown, estimate the split
+      // Typically input is ~70% and output is ~30% for most conversations
       let finalPromptTokens = promptTokens;
       let finalCompletionTokens = completionTokens;
 
@@ -1361,8 +1371,6 @@ export class DAIRContentGenerator implements ContentGenerator, AuthStatusProvide
         totalTokenCount: totalTokens,
         cachedContentTokenCount: cachedTokens,
       };
-      
-      console.log(`📊 DAIR Stream: Usage in chunk - prompt: ${finalPromptTokens}, completion: ${finalCompletionTokens}, total: ${totalTokens}`);
     }
 
     return response;

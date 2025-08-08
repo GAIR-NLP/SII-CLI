@@ -7,6 +7,7 @@
 import {
     Config,
     ServerGeminiContentEvent as ContentEvent,
+    conversationLogger,
     DEFAULT_GEMINI_FLASH_MODEL,
     EditorType,
     ServerGeminiErrorEvent as ErrorEvent,
@@ -656,7 +657,23 @@ export const useGeminiStream = (
         return;
       }
 
+      // Log user input to conversation logger
       if (!options?.isContinuation) {
+        // Convert query to string for logging
+        const queryText = Array.isArray(query) 
+          ? query.map(part => typeof part === 'string' ? part : part.text || '[non-text content]').join('')
+          : typeof query === 'string' 
+            ? query 
+            : query.text || '[non-text content]';
+        
+        try {
+          conversationLogger.addMessage('user', queryText, {
+            is_internal: false,
+          });
+        } catch (error) {
+          // Silently handle logging errors to avoid interrupting user flow
+        }
+        
         startNewPrompt();
       }
 
@@ -680,6 +697,10 @@ export const useGeminiStream = (
         }
 
         if (pendingHistoryItemRef.current) {
+          // 注意：不再在前端记录助手消息到 conversationLogger
+          // 因为后端的 dairContentGenerator 已经通过 logApiResponse -> uiTelemetry -> conversationLogger.addApiCall 记录了
+          // 这样避免了重复记录问题
+
           addItem(pendingHistoryItemRef.current, userMessageTimestamp);
           setPendingHistoryItem(null);
         }

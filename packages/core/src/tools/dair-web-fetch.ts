@@ -223,7 +223,7 @@ export class DAIRWebFetchTool extends BaseTool<DAIRWebFetchToolParams, ToolResul
     const browseUrl = `${this.dairBaseUrl}/engineer/browse`;
     
     const requestBody = {
-      url: url
+      url
     };
 
     try {
@@ -282,7 +282,7 @@ export class DAIRWebFetchTool extends BaseTool<DAIRWebFetchToolParams, ToolResul
 
     try {
       // Process each URL and collect content
-      const urlContents: { url: string; content: string | null }[] = [];
+      const urlContents: Array<{ url: string; content: string | null }> = [];
       
       for (const url of urls) {
         // Convert GitHub blob URL to raw URL
