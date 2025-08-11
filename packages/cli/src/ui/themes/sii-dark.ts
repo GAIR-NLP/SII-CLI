@@ -24,8 +24,8 @@ const siiDarkColors: ColorsTheme = {
   GradientColors: ['#1E90FF', '#00BFFF', '#00CED1'], // 蓝青渐变色：深蓝 -> 天蓝 -> 暗青
 };
 
-export const SiiDark: Theme = new Theme(
-  'Sii Dark',
+export const SIIDark: Theme = new Theme(
+  'SII Dark',
   'dark',
   {
     hljs: {

@@ -8,22 +8,25 @@ import * as fs from 'fs';
 import { homedir } from 'os';
 import * as path from 'path';
 import {
-    ConfigCategory,
-    ConfigChangeEvent,
-    ConfigFileInfo,
-    ConfigMetadata,
-    ConfigScope,
-    ConfigValidationResult,
-    DEFAULT_CONFIG,
-    IConfigManager,
-    UnifiedConfig
+  ConfigCategory,
+  ConfigChangeEvent,
+  ConfigFileInfo,
+  ConfigMetadata,
+  ConfigScope,
+  ConfigValidationResult,
+  DEFAULT_CONFIG,
+  IConfigManager,
+  UnifiedConfig,
 } from './configSchema.js';
-import { EnvironmentHandler, EnvironmentProcessingResult } from './environmentHandler.js';
 import {
-    formatNumericValue,
-    getNumericFieldConfig,
-    getNumericFieldHelp,
-    validateNumericField
+  EnvironmentHandler,
+  EnvironmentProcessingResult,
+} from './environmentHandler.js';
+import {
+  formatNumericValue,
+  getNumericFieldConfig,
+  getNumericFieldHelp,
+  validateNumericField,
 } from './valueProcessors.js';
 
 /**
@@ -34,25 +37,25 @@ export class ConfigManager implements IConfigManager {
   private configs: Map<ConfigScope, UnifiedConfig> = new Map();
   private changeListeners: Array<(event: ConfigChangeEvent) => void> = [];
   private configPaths: Record<ConfigScope, string>;
-  
+
   constructor(workspaceDir: string = process.cwd()) {
     this.configPaths = this.initializeConfigPaths(workspaceDir);
     this.loadAllConfigs();
   }
-  
+
   /**
    * 初始化配置文件路径
    */
-  private initializeConfigPaths(workspaceDir: string): Record<ConfigScope, string> {
+  private initializeConfigPaths(
+    workspaceDir: string,
+  ): Record<ConfigScope, string> {
     return {
       [ConfigScope.GLOBAL]: path.join(homedir(), '.sii', 'config.json'),
       [ConfigScope.PROJECT]: path.join(workspaceDir, '.sii', 'config.json'),
       [ConfigScope.SESSION]: path.join(workspaceDir, '.sii', 'session.json'),
     };
   }
-  
 
-  
   /**
    * 加载所有配置文件
    */
@@ -61,7 +64,7 @@ export class ConfigManager implements IConfigManager {
       await this.load(scope);
     }
   }
-  
+
   /**
    * 获取配置值，支持点号路径 (如 'telemetry.enabled')
    */
@@ -100,15 +103,24 @@ export class ConfigManager implements IConfigManager {
           foundValue = true;
         }
         // 如果是对象类型，进行合并
-        if (typeof value === 'object' && !Array.isArray(value) &&
-            typeof result === 'object' && !Array.isArray(result)) {
+        if (
+          typeof value === 'object' &&
+          !Array.isArray(value) &&
+          typeof result === 'object' &&
+          !Array.isArray(result)
+        ) {
           result = { ...result, ...value };
         }
       }
     }
 
     // 如果找到了值，与默认值合并（如果是对象）
-    if (foundValue && result && typeof result === 'object' && !Array.isArray(result)) {
+    if (
+      foundValue &&
+      result &&
+      typeof result === 'object' &&
+      !Array.isArray(result)
+    ) {
       const defaultValue = this.getNestedValue(DEFAULT_CONFIG, key);
       if (defaultValue && typeof defaultValue === 'object') {
         return { ...defaultValue, ...result } as T;
@@ -118,11 +130,15 @@ export class ConfigManager implements IConfigManager {
     // 如果没有找到值，返回默认值
     return foundValue ? result : this.getNestedValue(DEFAULT_CONFIG, key);
   }
-  
+
   /**
    * 设置配置值
    */
-  async set<T = any>(key: string, value: T, scope: ConfigScope = ConfigScope.GLOBAL): Promise<void> {
+  async set<T = any>(
+    key: string,
+    value: T,
+    scope: ConfigScope = ConfigScope.GLOBAL,
+  ): Promise<void> {
     const config = this.configs.get(scope) || {};
     const oldValue = this.getNestedValue(config, key);
 
@@ -133,9 +149,10 @@ export class ConfigManager implements IConfigManager {
     }
 
     // 使用处理后的值（如果是数值字段）
-    const processedValue = numericValidation.processedValue !== undefined
-      ? numericValidation.processedValue
-      : value;
+    const processedValue =
+      numericValidation.processedValue !== undefined
+        ? numericValidation.processedValue
+        : value;
 
     this.setNestedValue(config, key, processedValue);
     this.configs.set(scope, config);
@@ -152,7 +169,7 @@ export class ConfigManager implements IConfigManager {
       timestamp: new Date(),
     });
   }
-  
+
   /**
    * 检查配置项是否存在
    */
@@ -186,19 +203,22 @@ export class ConfigManager implements IConfigManager {
 
     return String(value);
   }
-  
+
   /**
    * 删除配置项
    */
-  async delete(key: string, scope: ConfigScope = ConfigScope.GLOBAL): Promise<void> {
+  async delete(
+    key: string,
+    scope: ConfigScope = ConfigScope.GLOBAL,
+  ): Promise<void> {
     const config = this.configs.get(scope) || {};
     const oldValue = this.getNestedValue(config, key);
-    
+
     this.deleteNestedValue(config, key);
     this.configs.set(scope, config);
-    
+
     await this.save(scope);
-    
+
     this.emitChange({
       scope,
       key,
@@ -207,7 +227,7 @@ export class ConfigManager implements IConfigManager {
       timestamp: new Date(),
     });
   }
-  
+
   /**
    * 获取指定作用域的所有配置
    */
@@ -215,29 +235,36 @@ export class ConfigManager implements IConfigManager {
     if (scope) {
       return { ...this.configs.get(scope) };
     }
-    
+
     // 合并所有作用域的配置
     const merged: UnifiedConfig = { ...DEFAULT_CONFIG };
-    
-    for (const mergeScope of [ConfigScope.GLOBAL, ConfigScope.PROJECT, ConfigScope.SESSION]) {
+
+    for (const mergeScope of [
+      ConfigScope.GLOBAL,
+      ConfigScope.PROJECT,
+      ConfigScope.SESSION,
+    ]) {
       const config = this.configs.get(mergeScope);
       if (config) {
         this.deepMerge(merged, config);
       }
     }
-    
+
     return merged;
   }
-  
+
   /**
    * 设置指定作用域的所有配置
    */
-  async setAll(config: Partial<UnifiedConfig>, scope: ConfigScope = ConfigScope.GLOBAL): Promise<void> {
+  async setAll(
+    config: Partial<UnifiedConfig>,
+    scope: ConfigScope = ConfigScope.GLOBAL,
+  ): Promise<void> {
     const oldConfig = this.configs.get(scope) || {};
     this.configs.set(scope, { ...config });
-    
+
     await this.save(scope);
-    
+
     // 为每个变更的键触发事件
     for (const [key, value] of Object.entries(config)) {
       const oldValue = (oldConfig as any)[key];
@@ -252,16 +279,16 @@ export class ConfigManager implements IConfigManager {
       }
     }
   }
-  
+
   /**
    * 重置配置到默认值
    */
   async reset(scope: ConfigScope = ConfigScope.GLOBAL): Promise<void> {
     const oldConfig = this.configs.get(scope) || {};
     this.configs.set(scope, {});
-    
+
     await this.save(scope);
-    
+
     // 触发重置事件
     for (const key of Object.keys(oldConfig)) {
       this.emitChange({
@@ -273,14 +300,13 @@ export class ConfigManager implements IConfigManager {
       });
     }
   }
-  
+
   /**
    * 加载指定作用域的配置文件
    */
   async load(scope: ConfigScope): Promise<void> {
-    
     const configPath = this.configPaths[scope];
-    
+
     try {
       if (fs.existsSync(configPath)) {
         const content = fs.readFileSync(configPath, 'utf-8');
@@ -294,22 +320,21 @@ export class ConfigManager implements IConfigManager {
       this.configs.set(scope, {});
     }
   }
-  
+
   /**
    * 保存指定作用域的配置文件
    */
   async save(scope: ConfigScope): Promise<void> {
-    
     const configPath = this.configPaths[scope];
     const config = this.configs.get(scope) || {};
-    
+
     try {
       // 确保目录存在
       const dir = path.dirname(configPath);
       if (!fs.existsSync(dir)) {
         fs.mkdirSync(dir, { recursive: true });
       }
-      
+
       // 保存配置文件
       fs.writeFileSync(configPath, JSON.stringify(config, null, 2), 'utf-8');
     } catch (error) {
@@ -317,14 +342,14 @@ export class ConfigManager implements IConfigManager {
       throw error;
     }
   }
-  
+
   /**
    * 重新加载所有配置
    */
   async reload(): Promise<void> {
     await this.loadAllConfigs();
   }
-  
+
   /**
    * 验证配置
    */
@@ -357,7 +382,10 @@ export class ConfigManager implements IConfigManager {
     }
 
     // 验证记忆配置
-    if (targetConfig.memory?.maxMemorySize && targetConfig.memory.maxMemorySize < 0) {
+    if (
+      targetConfig.memory?.maxMemorySize &&
+      targetConfig.memory.maxMemorySize < 0
+    ) {
       result.errors.push({
         key: 'memory.maxMemorySize',
         message: 'Memory size must be non-negative',
@@ -366,7 +394,10 @@ export class ConfigManager implements IConfigManager {
     }
 
     // 验证日志配置
-    if (targetConfig.logging?.level && !['debug', 'info', 'warn', 'error'].includes(targetConfig.logging.level)) {
+    if (
+      targetConfig.logging?.level &&
+      !['debug', 'info', 'warn', 'error'].includes(targetConfig.logging.level)
+    ) {
       result.errors.push({
         key: 'logging.level',
         message: 'Invalid log level. Must be one of: debug, info, warn, error',
@@ -397,7 +428,8 @@ export class ConfigManager implements IConfigManager {
         type: 'string',
         defaultValue: 'local',
         description: 'Telemetry target: local or gcp',
-        validation: (value) => ['local', 'gcp'].includes(value) || 'Must be "local" or "gcp"',
+        validation: (value) =>
+          ['local', 'gcp'].includes(value) || 'Must be "local" or "gcp"',
         scope: [ConfigScope.GLOBAL, ConfigScope.PROJECT],
       },
       {
@@ -413,7 +445,8 @@ export class ConfigManager implements IConfigManager {
         category: ConfigCategory.TELEMETRY,
         type: 'boolean',
         defaultValue: true,
-        description: 'Enable centralized telemetry logging to ~/.sii/telemetry/logs/',
+        description:
+          'Enable centralized telemetry logging to ~/.sii/telemetry/logs/',
         scope: [ConfigScope.GLOBAL, ConfigScope.PROJECT],
       },
       {
@@ -470,13 +503,15 @@ export class ConfigManager implements IConfigManager {
         type: 'string',
         defaultValue: 'info',
         description: 'Logging level',
-        validation: (value) => ['debug', 'info', 'warn', 'error'].includes(value) || 'Invalid log level',
+        validation: (value) =>
+          ['debug', 'info', 'warn', 'error'].includes(value) ||
+          'Invalid log level',
         scope: [ConfigScope.GLOBAL, ConfigScope.PROJECT],
       },
     ];
 
     if (key) {
-      let found = metadata.find(m => m.key === key);
+      let found = metadata.find((m) => m.key === key);
 
       if (!found) {
         // 检查是否是数值字段
@@ -489,14 +524,18 @@ export class ConfigManager implements IConfigManager {
             category: ConfigCategory.GENERAL,
             description: numericHelp,
             defaultValue: fieldConfig?.defaultValue,
-            scope: [ConfigScope.GLOBAL, ConfigScope.PROJECT, ConfigScope.SESSION],
+            scope: [
+              ConfigScope.GLOBAL,
+              ConfigScope.PROJECT,
+              ConfigScope.SESSION,
+            ],
           };
         } else {
           found = {
             key,
             category: ConfigCategory.GENERAL,
             type: 'string',
-            description: 'Unknown configuration key'
+            description: 'Unknown configuration key',
           };
         }
       }
@@ -506,21 +545,21 @@ export class ConfigManager implements IConfigManager {
 
     return metadata;
   }
-  
+
   /**
    * 获取默认配置
    */
   getDefaults(): UnifiedConfig {
     return { ...DEFAULT_CONFIG };
   }
-  
+
   /**
    * 获取配置文件路径
    */
   getConfigPaths(): Record<ConfigScope, string> {
     return { ...this.configPaths };
   }
-  
+
   /**
    * 获取配置文件信息
    */
@@ -568,14 +607,14 @@ export class ConfigManager implements IConfigManager {
       };
     });
   }
-  
+
   /**
    * 添加变更监听器
    */
   onChange(callback: (event: ConfigChangeEvent) => void): void {
     this.changeListeners.push(callback);
   }
-  
+
   /**
    * 移除变更监听器
    */
@@ -585,13 +624,13 @@ export class ConfigManager implements IConfigManager {
       this.changeListeners.splice(index, 1);
     }
   }
-  
+
   // === 私有辅助方法 ===
-  
+
   private getNestedValue(obj: any, path: string): any {
     return path.split('.').reduce((current, key) => current?.[key], obj);
   }
-  
+
   private setNestedValue(obj: any, path: string, value: any): void {
     const keys = path.split('.');
     const lastKey = keys.pop()!;
@@ -603,7 +642,7 @@ export class ConfigManager implements IConfigManager {
     }, obj);
     target[lastKey] = value;
   }
-  
+
   private deleteNestedValue(obj: any, path: string): void {
     const keys = path.split('.');
     const lastKey = keys.pop()!;
@@ -612,10 +651,14 @@ export class ConfigManager implements IConfigManager {
       delete target[lastKey];
     }
   }
-  
+
   private deepMerge(target: any, source: any): void {
     for (const key in source) {
-      if (source[key] && typeof source[key] === 'object' && !Array.isArray(source[key])) {
+      if (
+        source[key] &&
+        typeof source[key] === 'object' &&
+        !Array.isArray(source[key])
+      ) {
         if (!target[key]) target[key] = {};
         this.deepMerge(target[key], source[key]);
       } else {
@@ -623,7 +666,7 @@ export class ConfigManager implements IConfigManager {
       }
     }
   }
-  
+
   private emitChange(event: ConfigChangeEvent): void {
     for (const listener of this.changeListeners) {
       try {

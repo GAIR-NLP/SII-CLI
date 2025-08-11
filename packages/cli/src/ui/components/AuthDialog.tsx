@@ -8,11 +8,11 @@ import { AuthType } from '@gair/sii-cli-core';
 import { Box, Text, useInput } from 'ink';
 import React, { useState } from 'react';
 import {
-    setDAIRCredentials,
-    setOpenAIApiKey,
-    setOpenAIBaseUrl,
-    setOpenAIModel,
-    validateAuthMethod,
+  setDAIRCredentials,
+  setOpenAIApiKey,
+  setOpenAIBaseUrl,
+  setOpenAIModel,
+  validateAuthMethod,
 } from '../../config/auth.js';
 import { LoadedSettings, SettingScope } from '../../config/settings.js';
 import { Colors } from '../colors.js';
@@ -50,7 +50,7 @@ export function AuthDialog({
   const [showDAIRLoginPrompt, setShowDAIRLoginPrompt] = useState(false);
   const items = [
     { label: 'OpenAI', value: AuthType.USE_OPENAI },
-    { label: 'DAIR Account', value: AuthType.USE_DAIR },
+    { label: 'SII Account', value: AuthType.USE_DAIR },
   ];
 
   const initialAuthIndex = Math.max(
@@ -78,12 +78,18 @@ export function AuthDialog({
   const handleAuthSelect = (authMethod: AuthType) => {
     const error = validateAuthMethod(authMethod);
     if (error) {
-      if (authMethod === AuthType.USE_OPENAI && !process.env.SII_OPENAI_API_KEY) {
+      if (
+        authMethod === AuthType.USE_OPENAI &&
+        !process.env.SII_OPENAI_API_KEY
+      ) {
         // 对于 OpenAI 认证，直接选择该认证方式并让 SII 配置对话框处理配置
         // 这确保与 SII CLI 环境变量命名规范及配置系统保持一致
         setErrorMessage(null);
         onSelect(authMethod, SettingScope.User);
-      } else if (authMethod === AuthType.USE_DAIR && !process.env.SII_DAIR_USERNAME) {
+      } else if (
+        authMethod === AuthType.USE_DAIR &&
+        !process.env.SII_DAIR_USERNAME
+      ) {
         setShowDAIRLoginPrompt(true);
         setErrorMessage(null);
       } else {
@@ -122,12 +128,12 @@ export function AuthDialog({
       const response = await fetch(`${baseUrl}/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: `username=${encodeURIComponent(username)}&password=${encodeURIComponent(password)}`
+        body: `username=${encodeURIComponent(username)}&password=${encodeURIComponent(password)}`,
       });
 
       if (response.ok) {
         const data = await response.json();
-        
+
         // Verify we got a valid access_token
         if (data.access_token) {
           // Save credentials for later token acquisition
@@ -139,16 +145,22 @@ export function AuthDialog({
         }
       } else {
         const errorText = await response.text();
-        setErrorMessage(`DAIR login failed (${response.status}): ${errorText || 'Please check your credentials.'}`);
+        setErrorMessage(
+          `DAIR login failed (${response.status}): ${errorText || 'Please check your credentials.'}`,
+        );
       }
     } catch (error) {
-      setErrorMessage('DAIR login failed. Please check your connection and credentials.');
+      setErrorMessage(
+        'DAIR login failed. Please check your connection and credentials.',
+      );
     }
   };
 
   const handleDAIRLoginCancel = () => {
     setShowDAIRLoginPrompt(false);
-    setErrorMessage('DAIR credentials are required to use DAIR authentication.');
+    setErrorMessage(
+      'DAIR credentials are required to use DAIR authentication.',
+    );
   };
 
   useInput((_input, key) => {
@@ -220,7 +232,7 @@ export function AuthDialog({
         <Text color={Colors.AccentPurple}>(Use Enter to Set Auth)</Text>
       </Box>
       <Box marginTop={1}>
-        <Text>Terms of Services and Privacy Notice for Sii Cli</Text>
+        <Text>Terms of Services and Privacy Notice for SII Cli</Text>
       </Box>
       <Box marginTop={1}>
         <Text color={Colors.AccentBlue}>

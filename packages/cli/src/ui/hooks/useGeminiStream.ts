@@ -5,26 +5,26 @@
  */
 
 import {
-    Config,
-    ServerGeminiContentEvent as ContentEvent,
-    conversationLogger,
-    DEFAULT_GEMINI_FLASH_MODEL,
-    EditorType,
-    ServerGeminiErrorEvent as ErrorEvent,
-    GeminiClient,
-    ServerGeminiStreamEvent as GeminiEvent,
-    getErrorMessage,
-    GitService,
-    isNodeError,
-    logUserPrompt,
-    MessageSenderType,
-    ServerGeminiChatCompressedEvent,
-    GeminiEventType as ServerGeminiEventType,
-    ServerGeminiFinishedEvent,
-    ThoughtSummary,
-    ToolCallRequestInfo,
-    UnauthorizedError,
-    UserPromptEvent,
+  Config,
+  ServerGeminiContentEvent as ContentEvent,
+  conversationLogger,
+  DEFAULT_GEMINI_FLASH_MODEL,
+  EditorType,
+  ServerGeminiErrorEvent as ErrorEvent,
+  GeminiClient,
+  ServerGeminiStreamEvent as GeminiEvent,
+  getErrorMessage,
+  GitService,
+  isNodeError,
+  logUserPrompt,
+  MessageSenderType,
+  ServerGeminiChatCompressedEvent,
+  GeminiEventType as ServerGeminiEventType,
+  ServerGeminiFinishedEvent,
+  ThoughtSummary,
+  ToolCallRequestInfo,
+  UnauthorizedError,
+  UserPromptEvent,
 } from '@gair/sii-cli-core';
 import { type Part, type PartListUnion, FinishReason } from '@google/genai';
 import { promises as fs } from 'fs';
@@ -33,13 +33,13 @@ import path from 'path';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSessionStats } from '../contexts/SessionContext.js';
 import {
-    HistoryItem,
-    HistoryItemToolGroup,
-    HistoryItemWithoutId,
-    MessageType,
-    SlashCommandProcessorResult,
-    StreamingState,
-    ToolCallStatus,
+  HistoryItem,
+  HistoryItemToolGroup,
+  HistoryItemWithoutId,
+  MessageType,
+  SlashCommandProcessorResult,
+  StreamingState,
+  ToolCallStatus,
 } from '../types.js';
 import { isAtCommand } from '../utils/commandUtils.js';
 import { parseAndFormatApiError } from '../utils/errorParsing.js';
@@ -49,11 +49,11 @@ import { useShellCommandProcessor } from './shellCommandProcessor.js';
 import { UseHistoryManagerReturn } from './useHistoryManager.js';
 import { useLogger } from './useLogger.js';
 import {
-    mapToDisplay as mapTrackedToolCallsToDisplay,
-    TrackedCancelledToolCall,
-    TrackedCompletedToolCall,
-    TrackedToolCall,
-    useReactToolScheduler,
+  mapToDisplay as mapTrackedToolCallsToDisplay,
+  TrackedCancelledToolCall,
+  TrackedCompletedToolCall,
+  TrackedToolCall,
+  useReactToolScheduler,
 } from './useReactToolScheduler.js';
 import { useStateAndRef } from './useStateAndRef.js';
 
@@ -660,12 +660,18 @@ export const useGeminiStream = (
       // Log user input to conversation logger
       if (!options?.isContinuation) {
         // Convert query to string for logging
-        const queryText = Array.isArray(query) 
-          ? query.map(part => typeof part === 'string' ? part : part.text || '[non-text content]').join('')
-          : typeof query === 'string' 
-            ? query 
+        const queryText = Array.isArray(query)
+          ? query
+              .map((part) =>
+                typeof part === 'string'
+                  ? part
+                  : part.text || '[non-text content]',
+              )
+              .join('')
+          : typeof query === 'string'
+            ? query
             : query.text || '[non-text content]';
-        
+
         try {
           conversationLogger.addMessage('user', queryText, {
             is_internal: false,
@@ -673,7 +679,7 @@ export const useGeminiStream = (
         } catch (error) {
           // Silently handle logging errors to avoid interrupting user flow
         }
-        
+
         startNewPrompt();
       }
 

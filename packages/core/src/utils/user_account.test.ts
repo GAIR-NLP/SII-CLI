@@ -9,10 +9,10 @@ import * as os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, Mock, vi } from 'vitest';
 import {
-    cacheGoogleAccount,
-    clearCachedGoogleAccount,
-    getCachedGoogleAccount,
-    getLifetimeGoogleAccounts,
+  cacheGoogleAccount,
+  clearCachedGoogleAccount,
+  getCachedGoogleAccount,
+  getLifetimeGoogleAccounts,
 } from './user_account.js';
 
 vi.mock('os', async (importOriginal) => {

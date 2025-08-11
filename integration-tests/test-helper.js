@@ -317,7 +317,7 @@ export class TestRig {
    * @param {boolean} options.expectSuccess - Whether to expect successful tool call (default: true)
    * @returns {Promise<boolean>} - True if matching event found, false if timeout
    */
-  async waitForSiiToolCall(toolName, options = {}) {
+  async waitForSIIToolCall(toolName, options = {}) {
     const {
       timeout = this.getDefaultTimeout(),
       pollInterval = 100,

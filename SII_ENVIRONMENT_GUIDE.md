@@ -28,6 +28,7 @@ export SII_OPENAI_BASE_URL="https://api.openai.com/v1"
 ### 方法 1: 手动设置
 
 #### macOS/Linux (Bash/Zsh)
+
 ```bash
 # 临时设置（当前会话）
 export SII_OPENAI_API_KEY="your-api-key"
@@ -40,6 +41,7 @@ source ~/.bashrc
 ```
 
 #### Windows PowerShell
+
 ```powershell
 # 临时设置（当前会话）
 $env:SII_OPENAI_API_KEY="your-api-key"
@@ -51,6 +53,7 @@ notepad $PROFILE
 ```
 
 #### Windows CMD
+
 ```cmd
 set SII_OPENAI_API_KEY=your-api-key
 set SII_OPENAI_MODEL=gpt-4
@@ -70,16 +73,19 @@ set SII_OPENAI_MODEL=gpt-4
 ## 📋 配置管理命令
 
 ### 查看配置状态
+
 ```bash
 /config env-status
 ```
 
 ### 获取设置指南
+
 ```bash
 /config env-guide
 ```
 
 ### 迁移传统配置
+
 ```bash
 # 查看迁移指导
 /config migrate
@@ -91,6 +97,7 @@ set SII_OPENAI_MODEL=gpt-4
 ## 🔍 配置验证
 
 ### 检查配置是否正确
+
 启动 SII CLI 后，系统会自动显示配置状态：
 
 ```
@@ -122,11 +129,13 @@ set SII_OPENAI_MODEL=gpt-4
 ## 🛡️ 安全性特性
 
 ### API 密钥保护
+
 - 所有显示 API 密钥的地方都使用安全掩码（如 `sk-...abc123`）
 - 迁移命令使用占位符而不是真实密钥值
 - 状态报告不会泄露完整的敏感信息
 
 ### 配置隔离
+
 - SII CLI 只读取 `SII_` 前缀的环境变量
 - 传统环境变量仅用于检测和迁移提示
 - 避免与其他工具的环境变量冲突
@@ -134,6 +143,7 @@ set SII_OPENAI_MODEL=gpt-4
 ## 🔄 从传统配置迁移
 
 ### 自动检测和提示
+
 当系统检测到传统的 `OPENAI_*` 环境变量时，会自动显示迁移建议：
 
 ```
@@ -157,12 +167,14 @@ set SII_OPENAI_MODEL=gpt-4
 ```
 
 ### 一键迁移
+
 ```bash
 # 自动复制传统环境变量到 SII 前缀变量
 /config migrate --auto
 ```
 
 迁移条件：
+
 - 必须有完整的传统环境变量配置（至少有 `OPENAI_API_KEY`）
 - SII 环境变量尚未设置（避免覆盖现有配置）
 
@@ -182,11 +194,12 @@ export SII_OPENAI_MODEL="gpt-3.5-turbo"
 ## 💡 最佳实践
 
 1. **使用 .env 文件**（可选）
+
    ```bash
    # 创建 .env 文件
    echo "SII_OPENAI_API_KEY=your-api-key" > .env
    echo "SII_OPENAI_MODEL=gpt-4" >> .env
-   
+
    # 加载环境变量
    source .env
    ```
@@ -201,7 +214,7 @@ export SII_OPENAI_MODEL="gpt-3.5-turbo"
    # GitHub Actions 示例
    env:
      SII_OPENAI_API_KEY: ${{ secrets.SII_OPENAI_API_KEY }}
-     SII_OPENAI_MODEL: "gpt-4"
+     SII_OPENAI_MODEL: 'gpt-4'
    ```
 
 ## 🆘 获取帮助

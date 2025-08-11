@@ -7,7 +7,10 @@
 import React from 'react';
 import { Box, Text } from 'ink';
 import { Colors } from '../colors.js';
-import { useSystemStatus, SystemStatus } from '../contexts/SystemStatusContext.js';
+import {
+  useSystemStatus,
+  SystemStatus,
+} from '../contexts/SystemStatusContext.js';
 
 /**
  * Footer中的系统状态指示器
@@ -15,10 +18,10 @@ import { useSystemStatus, SystemStatus } from '../contexts/SystemStatusContext.j
  */
 export const SystemStatusIndicator: React.FC = () => {
   const { statuses } = useSystemStatus();
-  
+
   // 只显示持久状态
-  const persistentStatuses = statuses.filter(status => status.persistent);
-  
+  const persistentStatuses = statuses.filter((status) => status.persistent);
+
   if (persistentStatuses.length === 0) {
     return null;
   }
@@ -37,7 +40,10 @@ export const SystemStatusIndicator: React.FC = () => {
     }
   };
 
-  const getStatusIcon = (type: SystemStatus['type'], level: SystemStatus['level']) => {
+  const getStatusIcon = (
+    type: SystemStatus['type'],
+    level: SystemStatus['level'],
+  ) => {
     switch (type) {
       case 'streaming':
         return level === 'success' ? '🚀' : level === 'warning' ? '🔄' : '🚫';
@@ -84,7 +90,7 @@ export const SystemStatusIndicator: React.FC = () => {
  */
 export const DetailedSystemStatus: React.FC = () => {
   const { statuses } = useSystemStatus();
-  
+
   if (statuses.length === 0) {
     return null;
   }
@@ -103,7 +109,10 @@ export const DetailedSystemStatus: React.FC = () => {
     }
   };
 
-  const getStatusIcon = (type: SystemStatus['type'], level: SystemStatus['level']) => {
+  const getStatusIcon = (
+    type: SystemStatus['type'],
+    level: SystemStatus['level'],
+  ) => {
     switch (type) {
       case 'streaming':
         return level === 'success' ? '🚀' : level === 'warning' ? '🔄' : '🚫';
@@ -119,8 +128,8 @@ export const DetailedSystemStatus: React.FC = () => {
   };
 
   // 按时间倒序排列，最新的在前
-  const sortedStatuses = [...statuses].sort((a, b) => 
-    b.timestamp.getTime() - a.timestamp.getTime()
+  const sortedStatuses = [...statuses].sort(
+    (a, b) => b.timestamp.getTime() - a.timestamp.getTime(),
   );
 
   return (

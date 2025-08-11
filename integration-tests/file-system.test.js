@@ -17,16 +17,21 @@ test('reads a file', async (t) => {
     const output = rig.run(`read the file name test.txt`);
 
     // Use reliable telemetry-based verification
-    const toolCalled = await rig.waitForSiiToolCall('read_file', {
+    const toolCalled = await rig.waitForSIIToolCall('read_file', {
       timeout: 5000,
       expectSuccess: true,
     });
 
-    assert.ok(toolCalled, 'read_file tool was not called according to telemetry');
+    assert.ok(
+      toolCalled,
+      'read_file tool was not called according to telemetry',
+    );
 
     // Optional: Also verify output contains expected content
-    assert.ok(output.toLowerCase().includes('hello'), 'Output should contain file content');
-
+    assert.ok(
+      output.toLowerCase().includes('hello'),
+      'Output should contain file content',
+    );
   } finally {
     await rig.cleanup();
   }
@@ -41,17 +46,22 @@ test('writes a file', async (t) => {
     rig.run(`edit test.txt to have a hello world message`);
 
     // Use reliable telemetry-based verification
-    const toolCalled = await rig.waitForSiiToolCall('write_file', {
+    const toolCalled = await rig.waitForSIIToolCall('write_file', {
       timeout: 5000,
       expectSuccess: true,
     });
 
-    assert.ok(toolCalled, 'write_file tool was not called according to telemetry');
+    assert.ok(
+      toolCalled,
+      'write_file tool was not called according to telemetry',
+    );
 
     // Verify the file was actually modified
     const fileContent = rig.readFile('test.txt');
-    assert.ok(fileContent.toLowerCase().includes('hello'), 'File should contain hello world message');
-
+    assert.ok(
+      fileContent.toLowerCase().includes('hello'),
+      'File should contain hello world message',
+    );
   } finally {
     await rig.cleanup();
   }

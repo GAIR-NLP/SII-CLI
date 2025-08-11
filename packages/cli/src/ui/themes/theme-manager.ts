@@ -18,8 +18,8 @@ import { GitHubLight } from './github-light.js';
 import { GoogleCode } from './googlecode.js';
 import { NoColorTheme } from './no-color.js';
 import { ShadesOfPurple } from './shades-of-purple.js';
-import { SiiDark } from './sii-dark.js';
-import { SiiLight } from './sii-light.js';
+import { SIIDark } from './sii-dark.js';
+import { SIILight } from './sii-light.js';
 import {
     CustomTheme,
     Theme,
@@ -35,7 +35,7 @@ export interface ThemeDisplay {
   isCustom?: boolean;
 }
 
-export const DEFAULT_THEME: Theme = SiiDark;
+export const DEFAULT_THEME: Theme = SIIDark;
 
 class ThemeManager {
   private readonly availableThemes: Theme[];
@@ -53,8 +53,8 @@ class ThemeManager {
       GitHubDark,
       GitHubLight,
       GoogleCode,
-      SiiLight,
-      SiiDark,
+      SIILight,
+      SIIDark,
       ShadesOfPurple,
       XCode,
       ANSI,
@@ -173,12 +173,12 @@ class ThemeManager {
       }),
     );
 
-    // Separate Sii themes
+    // Separate SII themes
     const siiThemes = builtInThemes.filter(
-      (theme) => theme.name === SiiLight.name || theme.name === SiiDark.name,
+      (theme) => theme.name === SIILight.name || theme.name === SIIDark.name,
     );
     const otherBuiltInThemes = builtInThemes.filter(
-      (theme) => theme.name !== SiiLight.name && theme.name !== SiiDark.name,
+      (theme) => theme.name !== SIILight.name && theme.name !== SIIDark.name,
     );
 
     // Sort other themes by type and then name
@@ -207,7 +207,7 @@ class ThemeManager {
       },
     );
 
-    // Combine Sii themes first, then sorted others
+    // Combine SII themes first, then sorted others
     return [...siiThemes, ...sortedOtherThemes];
   }
 

@@ -5,13 +5,13 @@
  */
 
 import {
-    Config,
-    DEFAULT_FILE_FILTERING_OPTIONS,
-    escapePath,
-    FileDiscoveryService,
-    getErrorMessage,
-    isNodeError,
-    unescapePath,
+  Config,
+  DEFAULT_FILE_FILTERING_OPTIONS,
+  escapePath,
+  FileDiscoveryService,
+  getErrorMessage,
+  isNodeError,
+  unescapePath,
 } from '@gair/sii-cli-core';
 import * as fs from 'fs/promises';
 import { glob } from 'glob';
@@ -20,8 +20,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CommandContext, SlashCommand } from '../commands/types.js';
 import { TextBuffer } from '../components/shared/text-buffer.js';
 import {
-    MAX_SUGGESTIONS_TO_SHOW,
-    Suggestion,
+  MAX_SUGGESTIONS_TO_SHOW,
+  Suggestion,
 } from '../components/SuggestionsDisplay.js';
 import { isSlashCommand } from '../utils/commandUtils.js';
 import { toCodePoints } from '../utils/textUtils.js';

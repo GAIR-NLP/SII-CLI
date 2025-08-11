@@ -42,21 +42,30 @@ interface ShellConfigFile {
  * 跨平台配置持久化管理器
  */
 export class ConfigPersistenceManager {
-  
   /**
    * 获取当前平台的 Shell 配置文件列表
    */
   private static getShellConfigFiles(): ShellConfigFile[] {
     const homeDir = os.homedir();
     const isWindows = process.platform === 'win32';
-    
+
     if (isWindows) {
       // Windows PowerShell 配置文件
       const profilePaths = [
-        path.join(homeDir, 'Documents', 'PowerShell', 'Microsoft.PowerShell_profile.ps1'),
-        path.join(homeDir, 'Documents', 'WindowsPowerShell', 'Microsoft.PowerShell_profile.ps1'),
+        path.join(
+          homeDir,
+          'Documents',
+          'PowerShell',
+          'Microsoft.PowerShell_profile.ps1',
+        ),
+        path.join(
+          homeDir,
+          'Documents',
+          'WindowsPowerShell',
+          'Microsoft.PowerShell_profile.ps1',
+        ),
       ];
-      
+
       return profilePaths.map((filePath, index) => ({
         path: filePath,
         name: path.basename(filePath),
@@ -71,8 +80,8 @@ export class ConfigPersistenceManager {
         { name: '.bash_profile', priority: 2 },
         { name: '.profile', priority: 3 },
       ];
-      
-      return configFiles.map(config => ({
+
+      return configFiles.map((config) => ({
         path: path.join(homeDir, config.name),
         name: config.name,
         exists: fs.existsSync(path.join(homeDir, config.name)),
@@ -86,13 +95,13 @@ export class ConfigPersistenceManager {
    */
   private static selectBestConfigFile(): ShellConfigFile | null {
     const configFiles = this.getShellConfigFiles();
-    
+
     // 优先选择已存在的文件，按优先级排序
-    const existingFiles = configFiles.filter(file => file.exists);
+    const existingFiles = configFiles.filter((file) => file.exists);
     if (existingFiles.length > 0) {
       return existingFiles.sort((a, b) => a.priority - b.priority)[0];
     }
-    
+
     // 如果没有现有文件，选择优先级最高的
     return configFiles.sort((a, b) => a.priority - b.priority)[0] || null;
   }
@@ -100,10 +109,12 @@ export class ConfigPersistenceManager {
   /**
    * 生成环境变量导出语句
    */
-  private static generateExportStatements(envVars: Record<string, string>): string {
+  private static generateExportStatements(
+    envVars: Record<string, string>,
+  ): string {
     const isWindows = process.platform === 'win32';
     const statements: string[] = [];
-    
+
     if (isWindows) {
       // PowerShell 格式
       statements.push('# SII CLI Environment Variables');
@@ -117,21 +128,24 @@ export class ConfigPersistenceManager {
         statements.push(`export ${key}="${value}"`);
       }
     }
-    
+
     return statements.join('\n') + '\n';
   }
 
   /**
    * 检查配置文件中是否已存在 SII 环境变量
    */
-  private static checkExistingSiiConfig(filePath: string): boolean {
+  private static checkExistingSIIConfig(filePath: string): boolean {
     if (!fs.existsSync(filePath)) {
       return false;
     }
-    
+
     try {
       const content = fs.readFileSync(filePath, 'utf8');
-      return content.includes('SII_OPENAI_API_KEY') || content.includes('SII CLI Environment Variables');
+      return (
+        content.includes('SII_OPENAI_API_KEY') ||
+        content.includes('SII CLI Environment Variables')
+      );
     } catch {
       return false;
     }
@@ -140,10 +154,12 @@ export class ConfigPersistenceManager {
   /**
    * 持久化 SII 环境变量到配置文件
    */
-  static async persistSiiEnvironmentVariables(envVars: Record<string, string>): Promise<PersistenceResult> {
+  static async persistSIIEnvironmentVariables(
+    envVars: Record<string, string>,
+  ): Promise<PersistenceResult> {
     try {
       const configFile = this.selectBestConfigFile();
-      
+
       if (!configFile) {
         return {
           success: false,
@@ -153,11 +169,11 @@ export class ConfigPersistenceManager {
       }
 
       // 检查是否已存在配置
-      const hasExistingConfig = this.checkExistingSiiConfig(configFile.path);
-      
+      const hasExistingConfig = this.checkExistingSIIConfig(configFile.path);
+
       // 生成导出语句
       const exportStatements = this.generateExportStatements(envVars);
-      
+
       // 确保目录存在
       const configDir = path.dirname(configFile.path);
       if (!fs.existsSync(configDir)) {
@@ -179,7 +195,6 @@ export class ConfigPersistenceManager {
         content: exportStatements,
         manualCommand: this.generateReloadCommand(configFile.path),
       };
-
     } catch (error) {
       return {
         success: false,
@@ -192,28 +207,40 @@ export class ConfigPersistenceManager {
   /**
    * 更新现有配置文件中的 SII 环境变量
    */
-  private static async updateExistingConfig(filePath: string, envVars: Record<string, string>): Promise<void> {
+  private static async updateExistingConfig(
+    filePath: string,
+    envVars: Record<string, string>,
+  ): Promise<void> {
     const content = fs.readFileSync(filePath, 'utf8');
     const lines = content.split('\n');
-    
+
     // 找到 SII 配置的开始和结束位置
     let startIndex = -1;
     let endIndex = -1;
-    
+
     for (let i = 0; i < lines.length; i++) {
       if (lines[i].includes('# SII CLI Environment Variables')) {
         startIndex = i;
-      } else if (startIndex !== -1 && (lines[i].trim() === '' || lines[i].startsWith('#'))) {
-        if (!lines[i].includes('SII_') && !lines[i].includes('$env:SII_') && !lines[i].includes('export SII_')) {
+      } else if (
+        startIndex !== -1 &&
+        (lines[i].trim() === '' || lines[i].startsWith('#'))
+      ) {
+        if (
+          !lines[i].includes('SII_') &&
+          !lines[i].includes('$env:SII_') &&
+          !lines[i].includes('export SII_')
+        ) {
           endIndex = i;
           break;
         }
       }
     }
-    
+
     // 生成新的配置
-    const newConfig = this.generateExportStatements(envVars).split('\n').filter(line => line.trim() !== '');
-    
+    const newConfig = this.generateExportStatements(envVars)
+      .split('\n')
+      .filter((line) => line.trim() !== '');
+
     if (startIndex !== -1) {
       // 替换现有配置
       const beforeConfig = lines.slice(0, startIndex);
@@ -229,10 +256,12 @@ export class ConfigPersistenceManager {
   /**
    * 生成手动配置命令
    */
-  private static generateManualCommand(envVars: Record<string, string>): string {
+  private static generateManualCommand(
+    envVars: Record<string, string>,
+  ): string {
     const isWindows = process.platform === 'win32';
     const statements: string[] = [];
-    
+
     if (isWindows) {
       for (const [key, value] of Object.entries(envVars)) {
         statements.push(`$env:${key}="${value}"`);
@@ -242,7 +271,7 @@ export class ConfigPersistenceManager {
         statements.push(`export ${key}="${value}"`);
       }
     }
-    
+
     return statements.join('\n');
   }
 
@@ -251,7 +280,7 @@ export class ConfigPersistenceManager {
    */
   private static generateReloadCommand(configFilePath: string): string {
     const isWindows = process.platform === 'win32';
-    
+
     if (isWindows) {
       return `. ${configFilePath}`;
     } else {
@@ -274,10 +303,14 @@ export class ConfigPersistenceManager {
         // Windows PowerShell 自动刷新
         const { spawn } = await import('child_process');
         return new Promise((resolve) => {
-          const powershell = spawn('powershell', ['-Command', `. "${configFilePath}"`], {
-            stdio: 'pipe',
-            shell: true,
-          });
+          const powershell = spawn(
+            'powershell',
+            ['-Command', `. "${configFilePath}"`],
+            {
+              stdio: 'pipe',
+              shell: true,
+            },
+          );
 
           powershell.on('close', (code) => {
             if (code === 0) {
@@ -308,9 +341,13 @@ export class ConfigPersistenceManager {
         const shell = process.env.SHELL || '/bin/bash';
 
         return new Promise((resolve) => {
-          const shellProcess = spawn(shell, ['-c', `source "${configFilePath}"`], {
-            stdio: 'pipe',
-          });
+          const shellProcess = spawn(
+            shell,
+            ['-c', `source "${configFilePath}"`],
+            {
+              stdio: 'pipe',
+            },
+          );
 
           shellProcess.on('close', (code) => {
             if (code === 0) {

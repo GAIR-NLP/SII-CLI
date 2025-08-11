@@ -5,11 +5,11 @@
  */
 
 import {
-    Config,
-    FileDiscoveryService,
-    GlobTool,
-    ReadManyFilesTool,
-    ToolRegistry,
+  Config,
+  FileDiscoveryService,
+  GlobTool,
+  ReadManyFilesTool,
+  ToolRegistry,
 } from '@gair/sii-cli-core';
 import * as fsPromises from 'fs/promises';
 import * as os from 'os';

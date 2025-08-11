@@ -4,11 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import {
-    shortenPath,
-    tildeifyPath,
-    tokenLimit,
-} from '@gair/sii-cli-core';
+import { shortenPath, tildeifyPath, tokenLimit } from '@gair/sii-cli-core';
 import { Box, Text } from 'ink';
 import Gradient from 'ink-gradient';
 import process from 'node:process';
@@ -55,16 +51,20 @@ export const Footer: React.FC<FooterProps> = ({
 }) => {
   const limit = tokenLimit(model);
   const percentage = promptTokenCount / limit;
-  
+
   // Calculate cumulative input and output tokens
-  const totalInputTokens = sessionStats ? Object.values(sessionStats.metrics.models).reduce(
-    (acc, model) => acc + model.tokens.prompt,
-    0
-  ) : 0;
-  const totalOutputTokens = sessionStats ? Object.values(sessionStats.metrics.models).reduce(
-    (acc, model) => acc + model.tokens.candidates,
-    0
-  ) : 0;
+  const totalInputTokens = sessionStats
+    ? Object.values(sessionStats.metrics.models).reduce(
+        (acc, model) => acc + model.tokens.prompt,
+        0,
+      )
+    : 0;
+  const totalOutputTokens = sessionStats
+    ? Object.values(sessionStats.metrics.models).reduce(
+        (acc, model) => acc + model.tokens.candidates,
+        0,
+      )
+    : 0;
 
   return (
     <Box justifyContent="space-between" width="100%">
@@ -122,17 +122,17 @@ export const Footer: React.FC<FooterProps> = ({
             color={
               authStatus.connectionStatus === 'checking'
                 ? Colors.AccentYellow
-                : authStatus.isAuthenticated && authStatus.connectionStatus === 'connected'
-                ? Colors.AccentGreen
-                : Colors.AccentRed
+                : authStatus.isAuthenticated &&
+                    authStatus.connectionStatus === 'connected'
+                  ? Colors.AccentGreen
+                  : Colors.AccentRed
             }
           >
             {authStatus.connectionStatus === 'checking'
               ? `⏳ Auth: 正在检查${authStatus.method ? ` ${authStatus.method}` : ''}...`
               : authStatus.isAuthenticated
-              ? `✅ Auth: ${authStatus.method}${authStatus.username ? ` (${authStatus.username})` : ''}`
-              : `❌ Auth: ${authStatus.method || 'Unknown'}${authStatus.error ? ` - ${authStatus.error}` : ''}`
-            }
+                ? `✅ Auth: ${authStatus.method}${authStatus.username ? ` (${authStatus.username})` : ''}`
+                : `❌ Auth: ${authStatus.method || 'Unknown'}${authStatus.error ? ` - ${authStatus.error}` : ''}`}
             <Text color={Colors.Gray}> | </Text>
           </Text>
         )}
@@ -140,7 +140,9 @@ export const Footer: React.FC<FooterProps> = ({
           {' '}
           {model}{' '}
           <Text color={Colors.Gray}>
-            ({((1 - percentage) * 100).toFixed(0)}% context left | In: {totalInputTokens.toLocaleString()} | Out: {totalOutputTokens.toLocaleString()})
+            ({((1 - percentage) * 100).toFixed(0)}% context left | In:{' '}
+            {totalInputTokens.toLocaleString()} | Out:{' '}
+            {totalOutputTokens.toLocaleString()})
           </Text>
         </Text>
         {corgiMode && (

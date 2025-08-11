@@ -1,6 +1,6 @@
 # OpenAI Authentication
 
-Sii Cli CLI supports OpenAI authentication for users who want to use OpenAI models instead of Google's Gemini models.
+SII Cli CLI supports OpenAI authentication for users who want to use OpenAI models instead of Google's Gemini models.
 
 ## Authentication Methods
 

@@ -4,10 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import {
-    type MCPServerConfig,
-    type OpenFiles,
-} from '@gair/sii-cli-core';
+import { type MCPServerConfig, type OpenFiles } from '@gair/sii-cli-core';
 import { Text } from 'ink';
 import React from 'react';
 import { Colors } from '../colors.js';

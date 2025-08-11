@@ -107,21 +107,23 @@ export class EnvironmentHandler {
 
     for (const mapping of this.ENV_MAPPINGS) {
       const envValue = process.env[mapping.envVar];
-      
+
       if (envValue !== undefined) {
         result.detectedVars.push(mapping.envVar);
 
         if (mapping.deprecated) {
           result.deprecatedVars.push(mapping.envVar);
           result.warnings.push(
-            `环境变量 ${mapping.envVar} 已弃用。${mapping.deprecationMessage || ''}`
+            `环境变量 ${mapping.envVar} 已弃用。${mapping.deprecationMessage || ''}`,
           );
           continue;
         }
 
         // 转换值
-        const configValue = mapping.transform ? mapping.transform(envValue) : envValue;
-        
+        const configValue = mapping.transform
+          ? mapping.transform(envValue)
+          : envValue;
+
         // 设置配置值
         this.setNestedValue(result.config, mapping.configPath, configValue);
       }
@@ -135,7 +137,7 @@ export class EnvironmentHandler {
    */
   static checkEnvironmentConflicts(
     envResult: EnvironmentProcessingResult,
-    fileConfig: UnifiedConfig
+    fileConfig: UnifiedConfig,
   ): string[] {
     const conflicts: string[] = [];
 
@@ -147,7 +149,7 @@ export class EnvironmentHandler {
 
       if (envValue && fileValue && envValue !== String(fileValue)) {
         conflicts.push(
-          `${mapping.envVar}: 环境变量值 "${envValue}" 与配置文件值 "${fileValue}" 不一致`
+          `${mapping.envVar}: 环境变量值 "${envValue}" 与配置文件值 "${fileValue}" 不一致`,
         );
       }
     }
@@ -158,20 +160,20 @@ export class EnvironmentHandler {
   /**
    * 生成环境变量迁移建议
    */
-  static generateMigrationSuggestions(envResult: EnvironmentProcessingResult): string[] {
+  static generateMigrationSuggestions(
+    envResult: EnvironmentProcessingResult,
+  ): string[] {
     const suggestions: string[] = [];
 
     if (envResult.detectedVars.length > 0) {
       suggestions.push('检测到环境变量配置，建议迁移到配置文件：');
-      
+
       for (const mapping of this.ENV_MAPPINGS) {
         if (mapping.deprecated) continue;
-        
+
         const envValue = process.env[mapping.envVar];
         if (envValue) {
-          suggestions.push(
-            `  /config set ${mapping.configPath} "${envValue}"`
-          );
+          suggestions.push(`  /config set ${mapping.configPath} "${envValue}"`);
         }
       }
     }
@@ -264,9 +266,12 @@ SII CLI 使用以下优先级顺序来确定配置值：
   /**
    * 验证环境变量值
    */
-  static validateEnvironmentVariable(varName: string, value: string): { valid: boolean; error?: string } {
-    const mapping = this.ENV_MAPPINGS.find(m => m.envVar === varName);
-    
+  static validateEnvironmentVariable(
+    varName: string,
+    value: string,
+  ): { valid: boolean; error?: string } {
+    const mapping = this.ENV_MAPPINGS.find((m) => m.envVar === varName);
+
     if (!mapping) {
       return { valid: false, error: `未知的环境变量: ${varName}` };
     }

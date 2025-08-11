@@ -1,6 +1,6 @@
-# Sii CLI (中文版)
+# SII CLI (中文版)
 
-Sii CLI 是由 GAIR-NLP 开发的交互式命令行工具，专门用于软件工程任务。它是一个基于 AI 的智能助手，可以帮助开发者高效、安全地完成各种编程任务。
+SII CLI 是由 GAIR-NLP 开发的交互式命令行工具，专门用于软件工程任务。它是一个基于 AI 的智能助手，可以帮助开发者高效、安全地完成各种编程任务。
 
 ## 项目背景
 
@@ -29,17 +29,20 @@ Sii CLI 是由 GAIR-NLP 开发的交互式命令行工具，专门用于软件�
 ### 从源码构建
 
 1.  **克隆仓库**
+
     ```bash
     git clone https://github.com/GAIR-NLP/sii-cli.git
     cd sii-cli
     ```
 
 2.  **安装依赖**
+
     ```bash
     npm install
     ```
 
 3.  **构建项目**
+
     ```bash
     npm run build
     # 或者全局安装
@@ -57,7 +60,8 @@ Sii CLI 是由 GAIR-NLP 开发的交互式命令行工具，专门用于软件�
 
 ### 基本命令
 
-启动 Sii CLI：
+启动 SII CLI：
+
 ```bash
 npm start
 # 或者如果已经全局安装
@@ -67,6 +71,7 @@ npm start
 ### 调试模式
 
 启动调试模式：
+
 ```bash
 npm run debug
 ```
@@ -81,9 +86,9 @@ npm run debug
 
 1.  **Fork 仓库**并创建功能分支。
 2.  **遵循代码规范**：
-    -   使用 TypeScript。
-    -   遵循现有的代码风格。
-    -   编写测试用例。
+    - 使用 TypeScript。
+    - 遵循现有的代码风格。
+    - 编写测试用例。
 3.  **提交 Pull Request**。
 
 ## 许可证

@@ -5,22 +5,22 @@
  */
 
 import {
-    DiscoveredMCPPrompt,
-    DiscoveredMCPTool,
-    getErrorMessage,
-    getMCPDiscoveryState,
-    getMCPServerStatus,
-    MCPDiscoveryState,
-    mcpServerRequiresOAuth,
-    MCPServerStatus,
+  DiscoveredMCPPrompt,
+  DiscoveredMCPTool,
+  getErrorMessage,
+  getMCPDiscoveryState,
+  getMCPServerStatus,
+  MCPDiscoveryState,
+  mcpServerRequiresOAuth,
+  MCPServerStatus,
 } from '@gair/sii-cli-core';
 import open from 'open';
 import {
-    CommandContext,
-    CommandKind,
-    MessageActionReturn,
-    SlashCommand,
-    SlashCommandActionReturn,
+  CommandContext,
+  CommandKind,
+  MessageActionReturn,
+  SlashCommand,
+  SlashCommandActionReturn,
 } from './types.js';
 
 const COLOR_GREEN = '\u001b[32m';
@@ -141,9 +141,7 @@ const getMcpStatus = async (
     if (server?.oauth?.enabled) {
       needsAuthHint = true;
       try {
-        const { MCPOAuthTokenStorage } = await import(
-          '@gair/sii-cli-core'
-        );
+        const { MCPOAuthTokenStorage } = await import('@gair/sii-cli-core');
         const hasToken = await MCPOAuthTokenStorage.getToken(serverName);
         if (hasToken) {
           const isExpired = MCPOAuthTokenStorage.isTokenExpired(hasToken.token);

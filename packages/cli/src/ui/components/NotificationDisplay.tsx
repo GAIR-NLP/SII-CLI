@@ -7,14 +7,20 @@
 import { Box, Text } from 'ink';
 import React from 'react';
 import { Colors } from '../colors.js';
-import { Notification, useNotifications } from '../contexts/NotificationContext.js';
+import {
+  Notification,
+  useNotifications,
+} from '../contexts/NotificationContext.js';
 
 interface NotificationItemProps {
   notification: Notification;
   onDismiss: (id: string) => void;
 }
 
-const NotificationItem: React.FC<NotificationItemProps> = ({ notification, onDismiss }) => {
+const NotificationItem: React.FC<NotificationItemProps> = ({
+  notification,
+  onDismiss,
+}) => {
   const getTypeColor = (type: Notification['type']) => {
     switch (type) {
       case 'success':
@@ -84,9 +90,7 @@ export const NotificationDisplay: React.FC<NotificationDisplayProps> = ({
   const { notifications, removeNotification } = useNotifications();
 
   // Show only the most recent notifications
-  const visibleNotifications = notifications
-    .slice(-maxVisible)
-    .reverse(); // Show newest first
+  const visibleNotifications = notifications.slice(-maxVisible).reverse(); // Show newest first
 
   if (visibleNotifications.length === 0) {
     return null;
@@ -108,18 +112,19 @@ export const NotificationDisplay: React.FC<NotificationDisplayProps> = ({
 // Compact notification for footer
 export const FooterNotificationIndicator: React.FC = () => {
   const { notifications } = useNotifications();
-  
+
   // Show only active notifications (recent ones)
   const activeNotifications = notifications.filter(
-    n => Date.now() - n.timestamp.getTime() < 10000 // Last 10 seconds
+    (n) => Date.now() - n.timestamp.getTime() < 10000, // Last 10 seconds
   );
 
   if (activeNotifications.length === 0) {
     return null;
   }
 
-  const latestNotification = activeNotifications[activeNotifications.length - 1];
-  
+  const latestNotification =
+    activeNotifications[activeNotifications.length - 1];
+
   const getTypeColor = (type: Notification['type']) => {
     switch (type) {
       case 'success':

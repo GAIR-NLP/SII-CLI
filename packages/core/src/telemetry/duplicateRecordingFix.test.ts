@@ -23,7 +23,11 @@ describe('Duplicate API Request Recording Fix', () => {
 
     // Set up conversation logger
     conversationLogger.setConfig(mockConfig);
-    conversationLogger.startSession('test-session-123', 'gemini-2.0-flash', 'gemini');
+    conversationLogger.startSession(
+      'test-session-123',
+      'gemini-2.0-flash',
+      'gemini',
+    );
 
     // Spy on addApiRequest to count calls
     addApiRequestSpy = vi.spyOn(conversationLogger, 'addApiRequest');
@@ -36,7 +40,7 @@ describe('Duplicate API Request Recording Fix', () => {
 
   it('should only record API request once per logical request', () => {
     // Simulate a single logical user request that would previously be recorded multiple times
-    
+
     // 1. Top-level GeminiChat call (should be recorded)
     conversationLogger.addApiRequest(
       'gemini-2.0-flash',
@@ -45,7 +49,7 @@ describe('Duplicate API Request Recording Fix', () => {
         messages: [{ role: 'user', parts: [{ text: 'Hello' }] }],
         system_instruction: 'You are helpful',
         tools: [],
-        config: { temperature: 0.7 }
+        config: { temperature: 0.7 },
       },
       {
         trigger_source: 'user_input',
@@ -53,26 +57,26 @@ describe('Duplicate API Request Recording Fix', () => {
         is_internal: false,
         is_streaming: false,
         auth_type: 'gemini',
-        call_stack: 'GeminiChat.sendMessage -> ...'
-      }
+        call_stack: 'GeminiChat.sendMessage -> ...',
+      },
     );
 
     // Verify only one call was made
     expect(addApiRequestSpy).toHaveBeenCalledTimes(1);
-    
+
     // Verify the call was made with correct parameters
     expect(addApiRequestSpy).toHaveBeenCalledWith(
       'gemini-2.0-flash',
       'user-request-001',
       expect.objectContaining({
         messages: [{ role: 'user', parts: [{ text: 'Hello' }] }],
-        system_instruction: 'You are helpful'
+        system_instruction: 'You are helpful',
       }),
       expect.objectContaining({
         trigger_source: 'user_input',
         is_internal: false,
-        is_streaming: false
-      })
+        is_streaming: false,
+      }),
     );
   });
 
@@ -86,15 +90,15 @@ describe('Duplicate API Request Recording Fix', () => {
       'next-speaker-001',
       {
         messages: [{ role: 'assistant', parts: [{ text: 'Response' }] }],
-        config: { responseMimeType: 'application/json' }
+        config: { responseMimeType: 'application/json' },
       },
       {
         trigger_source: 'next_speaker_check',
         trigger_context: { method: 'checkNextSpeaker' },
         is_internal: true,
         is_streaming: false,
-        auth_type: 'gemini'
-      }
+        auth_type: 'gemini',
+      },
     );
 
     // 2. Independent generateJson call (should be recorded)
@@ -103,15 +107,15 @@ describe('Duplicate API Request Recording Fix', () => {
       'generate-json-001',
       {
         messages: [{ role: 'user', parts: [{ text: 'Generate JSON' }] }],
-        config: { responseMimeType: 'application/json' }
+        config: { responseMimeType: 'application/json' },
       },
       {
         trigger_source: 'internal_logic',
         trigger_context: { method: 'generateJson' },
         is_internal: true,
         is_streaming: false,
-        auth_type: 'gemini'
-      }
+        auth_type: 'gemini',
+      },
     );
 
     // Verify both calls were recorded
@@ -129,19 +133,19 @@ describe('Duplicate API Request Recording Fix', () => {
       {
         messages: [{ role: 'user', parts: [{ text: 'Hello OpenAI' }] }],
         system_instruction: 'You are helpful',
-        config: { temperature: 0.8 }
+        config: { temperature: 0.8 },
       },
       {
         trigger_source: 'user_input',
-        trigger_context: { 
+        trigger_context: {
           userMessage: 'Hello OpenAI',
           provider: 'openai',
-          actualModel: 'gpt-4'
+          actualModel: 'gpt-4',
         },
         is_internal: false,
         is_streaming: false,
-        auth_type: 'openai'
-      }
+        auth_type: 'openai',
+      },
     );
 
     expect(addApiRequestSpy).toHaveBeenCalledWith(
@@ -151,10 +155,10 @@ describe('Duplicate API Request Recording Fix', () => {
       expect.objectContaining({
         trigger_context: expect.objectContaining({
           provider: 'openai',
-          actualModel: 'gpt-4'
+          actualModel: 'gpt-4',
         }),
-        auth_type: 'openai'
-      })
+        auth_type: 'openai',
+      }),
     );
   });
 
@@ -171,8 +175,8 @@ describe('Duplicate API Request Recording Fix', () => {
         trigger_source: 'user_input',
         is_internal: false,
         is_streaming: false,
-        auth_type: 'gemini'
-      }
+        auth_type: 'gemini',
+      },
     );
 
     // Streaming request
@@ -184,19 +188,19 @@ describe('Duplicate API Request Recording Fix', () => {
         trigger_source: 'user_input',
         is_internal: false,
         is_streaming: true,
-        auth_type: 'gemini'
-      }
+        auth_type: 'gemini',
+      },
     );
 
     expect(addApiRequestSpy).toHaveBeenCalledTimes(2);
-    
+
     // Check first call (non-streaming)
     expect(addApiRequestSpy).toHaveBeenNthCalledWith(
       1,
       expect.any(String),
       expect.any(String),
       expect.any(Object),
-      expect.objectContaining({ is_streaming: false })
+      expect.objectContaining({ is_streaming: false }),
     );
 
     // Check second call (streaming)
@@ -205,7 +209,7 @@ describe('Duplicate API Request Recording Fix', () => {
       expect.any(String),
       expect.any(String),
       expect.any(Object),
-      expect.objectContaining({ is_streaming: true })
+      expect.objectContaining({ is_streaming: true }),
     );
   });
 
@@ -215,10 +219,10 @@ describe('Duplicate API Request Recording Fix', () => {
 
     const triggerSources = [
       'user_input',
-      'tool_call', 
+      'tool_call',
       'internal_logic',
       'next_speaker_check',
-      'retry'
+      'retry',
     ];
 
     triggerSources.forEach((source, index) => {
@@ -230,8 +234,8 @@ describe('Duplicate API Request Recording Fix', () => {
           trigger_source: source,
           is_internal: source !== 'user_input',
           is_streaming: false,
-          auth_type: 'test'
-        }
+          auth_type: 'test',
+        },
       );
     });
 
@@ -244,7 +248,7 @@ describe('Duplicate API Request Recording Fix', () => {
         expect.any(String),
         expect.any(String),
         expect.any(Object),
-        expect.objectContaining({ trigger_source: source })
+        expect.objectContaining({ trigger_source: source }),
       );
     });
   });

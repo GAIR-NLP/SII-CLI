@@ -5,11 +5,11 @@
  */
 
 import {
-    Config,
-    GeminiClient,
-    isBinary,
-    ShellExecutionResult,
-    ShellExecutionService,
+  Config,
+  GeminiClient,
+  isBinary,
+  ShellExecutionResult,
+  ShellExecutionService,
 } from '@gair/sii-cli-core';
 import { type PartListUnion } from '@google/genai';
 import crypto from 'crypto';
@@ -19,9 +19,9 @@ import path from 'path';
 import { useCallback } from 'react';
 import { SHELL_COMMAND_NAME } from '../constants.js';
 import {
-    HistoryItemWithoutId,
-    IndividualToolCallDisplay,
-    ToolCallStatus,
+  HistoryItemWithoutId,
+  IndividualToolCallDisplay,
+  ToolCallStatus,
 } from '../types.js';
 import { formatMemoryUsage } from '../utils/formatters.js';
 import { UseHistoryManagerReturn } from './useHistoryManager.js';

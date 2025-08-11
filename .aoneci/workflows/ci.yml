@@ -1,6 +1,6 @@
 # .aoneci/workflows/ci.yml
 
-name: Sii Cli CI
+name: SII Cli CI
 
 triggers:
   push:

@@ -48,7 +48,7 @@ Do NOT use this tool:
 
 export const GEMINI_CONFIG_DIR = '.sii';
 export const DEFAULT_CONTEXT_FILENAME = 'SII.md';
-export const MEMORY_SECTION_HEADER = '## Sii Added Memories';
+export const MEMORY_SECTION_HEADER = '## SII Added Memories';
 
 // This variable will hold the currently configured filename for GEMINI.md context files.
 // It defaults to DEFAULT_CONTEXT_FILENAME but can be overridden by setGeminiMdFilename.

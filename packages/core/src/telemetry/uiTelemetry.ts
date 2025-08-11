@@ -178,8 +178,11 @@ export class UiTelemetryService extends EventEmitter {
     // 防重复记录：检查是否在短时间内有相同的 prompt_id
     const now = Date.now();
     const recentCallTime = this.#recentApiCalls.get(event.prompt_id);
-    if (recentCallTime && (now - recentCallTime) < 5000) { // 5秒内的重复调用
-      console.log(`🔄 Skipping duplicate API response for prompt_id: ${event.prompt_id} (${now - recentCallTime}ms ago)`);
+    if (recentCallTime && now - recentCallTime < 5000) {
+      // 5秒内的重复调用
+      console.log(
+        `🔄 Skipping duplicate API response for prompt_id: ${event.prompt_id} (${now - recentCallTime}ms ago)`,
+      );
       return;
     }
     this.#recentApiCalls.set(event.prompt_id, now);
@@ -200,7 +203,8 @@ export class UiTelemetryService extends EventEmitter {
     const isInternalCall = this.detectInternalCall(event);
 
     // Check configuration option for including internal tokens in display
-    const includeInternalInDisplay = this.#config?.getTelemetryIncludeInternalTokensInDisplay() ?? false;
+    const includeInternalInDisplay =
+      this.#config?.getTelemetryIncludeInternalTokensInDisplay() ?? false;
 
     // Record API call in conversation logger with detailed token information
     conversationLogger.addApiCall(
@@ -208,37 +212,46 @@ export class UiTelemetryService extends EventEmitter {
       event.model,
       isInternalCall,
       {
-      prompt_id: event.prompt_id,
-      status_code: event.status_code,
-      // Record complete response text for full audit trail - no length truncation
-      response_text: event.response_text,
-      auth_type: event.auth_type,
+        prompt_id: event.prompt_id,
+        status_code: event.status_code,
+        // Record complete response text for full audit trail - no length truncation
+        response_text: event.response_text,
+        auth_type: event.auth_type,
       },
       {
-      duration_ms: event.duration_ms,
-      tokens: {
-        input: event.input_token_count,
-        output: event.output_token_count,
-        total: event.total_token_count,
-        cached: event.cached_content_token_count,
+        duration_ms: event.duration_ms,
+        tokens: {
+          input: event.input_token_count,
+          output: event.output_token_count,
+          total: event.total_token_count,
+          cached: event.cached_content_token_count,
+        },
       },
-      }
     );
 
     // 如果是用户面向的API响应且有响应文本，同时记录为助手消息
     // 这样确保对话记录中有完整的消息序列
     if (!isInternalCall && event.response_text && event.response_text.trim()) {
       // 验证响应文本不是原始JSON数组
-      const isRawJsonArray = event.response_text.startsWith('[{') && event.response_text.includes('"candidates"');
+      const isRawJsonArray =
+        event.response_text.startsWith('[{') &&
+        event.response_text.includes('"candidates"');
 
       // 验证Token统计是否有效（避免记录tokens为0的重复事件）
       const hasValidTokens = event.total_token_count > 0;
 
       if (isRawJsonArray) {
-        console.warn('🚨 Detected raw JSON array in response_text, skipping assistant message logging');
-        console.warn('Response text preview:', event.response_text.substring(0, 100) + '...');
+        console.warn(
+          '🚨 Detected raw JSON array in response_text, skipping assistant message logging',
+        );
+        console.warn(
+          'Response text preview:',
+          event.response_text.substring(0, 100) + '...',
+        );
       } else if (!hasValidTokens) {
-        console.warn('🚨 Detected zero tokens for user-facing call, skipping duplicate message logging');
+        console.warn(
+          '🚨 Detected zero tokens for user-facing call, skipping duplicate message logging',
+        );
         console.warn('Prompt ID:', event.prompt_id);
       } else {
         try {
@@ -261,8 +274,12 @@ export class UiTelemetryService extends EventEmitter {
     }
 
     if (isInternalCall) {
-      console.log(`🔍 Internal call detected: ${event.model} (${event.prompt_id})`);
-      console.log(`🔍 Internal tokens: input=${event.input_token_count}, output=${event.output_token_count}, total=${event.total_token_count}`);
+      console.log(
+        `🔍 Internal call detected: ${event.model} (${event.prompt_id})`,
+      );
+      console.log(
+        `🔍 Internal tokens: input=${event.input_token_count}, output=${event.output_token_count}, total=${event.total_token_count}`,
+      );
 
       // Always record internal calls in telemetry for complete audit trail
       modelMetrics.tokens.prompt += event.input_token_count;
@@ -275,10 +292,15 @@ export class UiTelemetryService extends EventEmitter {
       // Check if user wants internal tokens included in display
       if (includeInternalInDisplay) {
         this.#lastPromptTokenCount = event.input_token_count;
-        this.#currentSessionTokenCount += (event.input_token_count + event.output_token_count);
-        console.log(`📊 Internal call tokens INCLUDED in user display (config enabled) - total session: ${this.#currentSessionTokenCount}`);
+        this.#currentSessionTokenCount +=
+          event.input_token_count + event.output_token_count;
+        console.log(
+          `📊 Internal call tokens INCLUDED in user display (config enabled) - total session: ${this.#currentSessionTokenCount}`,
+        );
       } else {
-        console.log(`📊 Internal call tokens EXCLUDED from user display (config disabled)`);
+        console.log(
+          `📊 Internal call tokens EXCLUDED from user display (config disabled)`,
+        );
       }
     } else {
       // User-facing calls always contribute to both telemetry and user display
@@ -294,9 +316,12 @@ export class UiTelemetryService extends EventEmitter {
 
       // 新增：累积当前会话的总 token 数量（输入 + 输出）
       // 这个值用于正确计算 context length - always for user-facing calls
-      this.#currentSessionTokenCount += (event.input_token_count + event.output_token_count);
+      this.#currentSessionTokenCount +=
+        event.input_token_count + event.output_token_count;
 
-      console.log(`✅ User-facing call: ${event.model} - tokens added to display (total session: ${this.#currentSessionTokenCount})`);
+      console.log(
+        `✅ User-facing call: ${event.model} - tokens added to display (total session: ${this.#currentSessionTokenCount})`,
+      );
     }
   }
 
@@ -306,16 +331,21 @@ export class UiTelemetryService extends EventEmitter {
   private detectInternalCall(event: ApiResponseEvent): boolean {
     // Strategy 1: Explicit marking via is_internal_call flag
     if (event.is_internal_call === true) {
-      console.log(`🎯 Internal call detected via explicit flag: ${event.prompt_id}`);
+      console.log(
+        `🎯 Internal call detected via explicit flag: ${event.prompt_id}`,
+      );
       return true;
     }
 
     // Strategy 2: Model name pattern matching for Flash models
-    const isFlashModel = event.model?.includes('flash') || 
-                        event.model?.includes('gemini-1.5-flash') ||
-                        event.model?.includes('gemini-2.5-flash');
+    const isFlashModel =
+      event.model?.includes('flash') ||
+      event.model?.includes('gemini-1.5-flash') ||
+      event.model?.includes('gemini-2.5-flash');
     if (isFlashModel) {
-      console.log(`🎯 Internal call detected via Flash model: ${event.model} (${event.prompt_id})`);
+      console.log(
+        `🎯 Internal call detected via Flash model: ${event.model} (${event.prompt_id})`,
+      );
       return true;
     }
 
@@ -328,12 +358,14 @@ export class UiTelemetryService extends EventEmitter {
       'flash-fallback',
       'loop-detection',
       'summarizer',
-      'edit-corrector'
+      'edit-corrector',
     ];
 
     for (const pattern of internalPromptPatterns) {
       if (event.prompt_id?.includes(pattern)) {
-        console.log(`🎯 Internal call detected via prompt ID pattern '${pattern}': ${event.prompt_id}`);
+        console.log(
+          `🎯 Internal call detected via prompt ID pattern '${pattern}': ${event.prompt_id}`,
+        );
         return true;
       }
     }
@@ -341,17 +373,23 @@ export class UiTelemetryService extends EventEmitter {
     // Strategy 4: Auth type + model combination heuristics
     // If using DAIR auth but calling a Gemini Flash model, it's likely internal
     if (event.auth_type === 'dair' && isFlashModel) {
-      console.log(`🎯 Internal call detected via auth/model mismatch: DAIR auth with Flash model ${event.model}`);
+      console.log(
+        `🎯 Internal call detected via auth/model mismatch: DAIR auth with Flash model ${event.model}`,
+      );
       return true;
     }
 
     // Strategy 5: Response content analysis for next-speaker-check
-    const hasNextSpeakerResponse = event.response_text?.includes('"next_speaker"') &&
-                                  event.response_text?.includes('"reasoning"') &&
-                                  (event.response_text?.includes('"user"') || event.response_text?.includes('"model"'));
+    const hasNextSpeakerResponse =
+      event.response_text?.includes('"next_speaker"') &&
+      event.response_text?.includes('"reasoning"') &&
+      (event.response_text?.includes('"user"') ||
+        event.response_text?.includes('"model"'));
 
     if (hasNextSpeakerResponse) {
-      console.log(`🎯 Internal call detected via next-speaker response pattern: ${event.prompt_id}`);
+      console.log(
+        `🎯 Internal call detected via next-speaker response pattern: ${event.prompt_id}`,
+      );
       return true;
     }
 

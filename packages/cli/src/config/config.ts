@@ -5,18 +5,18 @@
  */
 
 import {
-  ApprovalMode,
-  Config,
-  DEFAULT_GEMINI_EMBEDDING_MODEL,
-  DEFAULT_MEMORY_FILE_FILTERING_OPTIONS,
-  FileDiscoveryService,
-  FileFilteringOptions,
-  IdeClient,
-  SiiEnvironmentManager,
-  TelemetryTarget,
-  getCurrentGeminiMdFilename,
-  loadServerHierarchicalMemory,
-  setGeminiMdFilename as setServerGeminiMdFilename
+    ApprovalMode,
+    Config,
+    DEFAULT_GEMINI_EMBEDDING_MODEL,
+    DEFAULT_MEMORY_FILE_FILTERING_OPTIONS,
+    FileDiscoveryService,
+    FileFilteringOptions,
+    IdeClient,
+    SIIEnvironmentManager,
+    TelemetryTarget,
+    getCurrentGeminiMdFilename,
+    loadServerHierarchicalMemory,
+    setGeminiMdFilename as setServerGeminiMdFilename,
 } from '@gair/sii-cli-core';
 import process from 'node:process';
 import { hideBin } from 'yargs/helpers';
@@ -43,7 +43,7 @@ const logger = {
 function getModelFromConfig(fallbackModel: string): string {
   try {
     // 优先从 SII 环境变量读取模型
-    const siiConfig = SiiEnvironmentManager.getSiiEnvironmentConfig();
+    const siiConfig = SIIEnvironmentManager.getSIIEnvironmentConfig();
 
     if (siiConfig.model && siiConfig.model.trim() !== '') {
       return siiConfig.model;
@@ -53,7 +53,10 @@ function getModelFromConfig(fallbackModel: string): string {
     return fallbackModel;
   } catch (error) {
     // 如果环境变量读取出错，使用命令行参数
-    logger.warn('Failed to read model from SII environment variables, using fallback:', error);
+    logger.warn(
+      'Failed to read model from SII environment variables, using fallback:',
+      error,
+    );
     return fallbackModel;
   }
 }
@@ -92,7 +95,7 @@ export async function parseArguments(): Promise<CliArgs> {
     .scriptName('sii')
     .usage(
       '$0 [options]',
-      'Sii Cli - Launch an interactive CLI, use -p/--prompt for non-interactive mode',
+      'SII Cli - Launch an interactive CLI, use -p/--prompt for non-interactive mode',
     )
     .option('model', {
       alias: 'm',
@@ -451,11 +454,12 @@ export async function loadCliConfig(
       logPrompts: argv.telemetryLogPrompts ?? settings.telemetry?.logPrompts,
       outfile: argv.telemetryOutfile ?? settings.telemetry?.outfile,
       // 新增的集中式日志配置
-      centralizedLogging: settings.telemetry?.centralizedLogging ?? false,  // 默认禁用，用户可通过配置启用
+      centralizedLogging: settings.telemetry?.centralizedLogging ?? false, // 默认禁用，用户可通过配置启用
       logDirectory: settings.telemetry?.logDirectory ?? 'telemetry/logs',
       logFilePrefix: settings.telemetry?.logFilePrefix ?? 'sii-telemetry',
       sessionContinuation: settings.telemetry?.sessionContinuation ?? true,
-      timestampFormat: settings.telemetry?.timestampFormat ?? 'YYYY-MM-DD-HH-mm-ss',
+      timestampFormat:
+        settings.telemetry?.timestampFormat ?? 'YYYY-MM-DD-HH-mm-ss',
     },
     usageStatisticsEnabled: settings.usageStatisticsEnabled ?? true,
     // Git-aware file filtering settings

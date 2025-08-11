@@ -40,7 +40,7 @@ packages/cli/src/generated/
 .integration-tests/
 packages/vscode-ide-companion/*.vsix
 
-# Sii Cli Configs
+# SII Cli Configs
 .sii/
 logs/
 
@@ -58,3 +58,8 @@ ai_docs/
 RECORD.md
 CLAUDE.md
 GEMINI.md
+.claude/
+RELEASE_GUIDE.md
+gpt_docs/
+convert_augment_snippets.py
+design.md

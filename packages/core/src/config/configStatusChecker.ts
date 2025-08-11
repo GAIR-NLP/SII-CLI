@@ -65,8 +65,6 @@ export interface ConfigStatusResult {
   recommendations: string[];
 }
 
-
-
 /**
  * 配置状态检查器
  */
@@ -165,22 +163,23 @@ export class ConfigStatusChecker {
     }
   }
 
-
-
   /**
    * 确定是否为首次使用
    */
   private determineFirstTimeStatus(result: ConfigStatusResult): void {
     // 如果没有任何配置文件且没有环境变量，则为首次使用
-    result.isFirstTime = !result.hasGlobalConfig && 
-                        !result.hasProjectConfig && 
-                        !result.hasEnvironmentVars;
+    result.isFirstTime =
+      !result.hasGlobalConfig &&
+      !result.hasProjectConfig &&
+      !result.hasEnvironmentVars;
   }
 
   /**
    * 验证配置内容
    */
-  private async validateConfigContent(result: ConfigStatusResult): Promise<void> {
+  private async validateConfigContent(
+    result: ConfigStatusResult,
+  ): Promise<void> {
     try {
       // 验证全局配置
       if (result.hasGlobalConfig) {
@@ -204,9 +203,12 @@ export class ConfigStatusChecker {
   /**
    * 验证特定作用域的配置
    */
-  private async validateScopeConfig(scope: ConfigScope, result: ConfigStatusResult): Promise<void> {
+  private async validateScopeConfig(
+    scope: ConfigScope,
+    result: ConfigStatusResult,
+  ): Promise<void> {
     const config = this.configManager.getAll(scope);
-    
+
     // 检查 API 密钥
     if (!this.hasValidApiKey(config)) {
       result.issues.push({
@@ -219,7 +221,7 @@ export class ConfigStatusChecker {
     }
 
     // 检查模型配置
-    if (!config.api?.openaiModel || config.api.openaiModel.trim() === "") {
+    if (!config.api?.openaiModel || config.api.openaiModel.trim() === '') {
       result.issues.push({
         type: ConfigIssueType.MISSING_API_KEY,
         severity: 'warning',
@@ -259,7 +261,7 @@ export class ConfigStatusChecker {
     const api = config.api;
     if (!api) return false;
 
-    return !!(api.openaiApiKey && api.openaiApiKey.trim() !== "");
+    return !!(api.openaiApiKey && api.openaiApiKey.trim() !== '');
   }
 
   /**
@@ -267,7 +269,10 @@ export class ConfigStatusChecker {
    */
   private checkConfigConflicts(result: ConfigStatusResult): void {
     // 检查环境变量与配置文件的冲突
-    if (result.hasEnvironmentVars && (result.hasGlobalConfig || result.hasProjectConfig)) {
+    if (
+      result.hasEnvironmentVars &&
+      (result.hasGlobalConfig || result.hasProjectConfig)
+    ) {
       // 这里可以添加更详细的冲突检查逻辑
     }
   }
@@ -278,11 +283,19 @@ export class ConfigStatusChecker {
   private determineOverallStatus(result: ConfigStatusResult): void {
     if (result.isFirstTime) {
       result.status = ConfigStatus.FIRST_TIME;
-    } else if (result.issues.some(issue => issue.severity === 'error')) {
+    } else if (result.issues.some((issue) => issue.severity === 'error')) {
       result.status = ConfigStatus.NEEDS_ATTENTION;
-    } else if (result.issues.some(issue => issue.type === ConfigIssueType.ENV_CONFIG_CONFLICT)) {
+    } else if (
+      result.issues.some(
+        (issue) => issue.type === ConfigIssueType.ENV_CONFIG_CONFLICT,
+      )
+    ) {
       result.status = ConfigStatus.CONFLICTED;
-    } else if (result.issues.some(issue => issue.type === ConfigIssueType.MISSING_API_KEY)) {
+    } else if (
+      result.issues.some(
+        (issue) => issue.type === ConfigIssueType.MISSING_API_KEY,
+      )
+    ) {
       result.status = ConfigStatus.INCOMPLETE;
     } else if (result.issues.length > 0) {
       result.status = ConfigStatus.NEEDS_ATTENTION;
@@ -299,7 +312,7 @@ export class ConfigStatusChecker {
       case ConfigStatus.FIRST_TIME:
         result.recommendations.push(
           '欢迎使用 SII CLI！建议运行 `/config init -g` 来初始化全局配置',
-          '您也可以运行 `/config init` 来为当前项目创建专用配置'
+          '您也可以运行 `/config init` 来为当前项目创建专用配置',
         );
         break;
 
@@ -309,28 +322,26 @@ export class ConfigStatusChecker {
           '1. 设置 OpenAI API 密钥：`/config set api.openaiApiKey "your-key"`',
           '2. 选择 OpenAI 模型：`/config set api.openaiModel "gpt-4"`',
           '3. (可选) 设置 API 端点：`/config set api.openaiBaseUrl "https://api.openai.com/v1"`',
-          '4. 运行 `/config status` 检查配置状态'
+          '4. 运行 `/config status` 检查配置状态',
         );
         break;
 
       case ConfigStatus.CONFLICTED:
         result.recommendations.push(
           '检测到配置冲突，建议统一使用配置文件管理设置',
-          '运行 `/config list` 查看当前配置状态'
+          '运行 `/config list` 查看当前配置状态',
         );
         break;
 
       case ConfigStatus.NEEDS_ATTENTION:
         result.recommendations.push(
           '配置需要注意，请查看上述问题并进行修复',
-          '运行 `/config validate` 来验证配置'
+          '运行 `/config validate` 来验证配置',
         );
         break;
 
       case ConfigStatus.HEALTHY:
-        result.recommendations.push(
-          '配置状态良好！您可以开始使用 SII CLI 了'
-        );
+        result.recommendations.push('配置状态良好！您可以开始使用 SII CLI 了');
         break;
     }
   }

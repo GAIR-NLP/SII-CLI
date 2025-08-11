@@ -5,14 +5,14 @@
  */
 
 import {
-    AccessibilitySettings,
-    ApprovalMode,
-    GeminiClient,
-    ideContext,
-    MCPServerConfig,
-    SandboxConfig,
-    Config as ServerConfig,
-    ToolRegistry,
+  AccessibilitySettings,
+  ApprovalMode,
+  GeminiClient,
+  ideContext,
+  MCPServerConfig,
+  SandboxConfig,
+  Config as ServerConfig,
+  ToolRegistry,
 } from '@gair/sii-cli-core';
 import { render } from 'ink-testing-library';
 import process from 'node:process';

@@ -47,10 +47,10 @@ import { BuiltinCommandLoader } from '../../services/BuiltinCommandLoader.js';
 import { FileCommandLoader } from '../../services/FileCommandLoader.js';
 import { McpPromptLoader } from '../../services/McpPromptLoader.js';
 import {
-    CommandContext,
-    CommandKind,
-    ConfirmShellCommandsActionReturn,
-    SlashCommand,
+  CommandContext,
+  CommandKind,
+  ConfirmShellCommandsActionReturn,
+  SlashCommand,
 } from '../commands/types.js';
 import { MessageType } from '../types.js';
 import { useSlashCommandProcessor } from './slashCommandProcessor.js';

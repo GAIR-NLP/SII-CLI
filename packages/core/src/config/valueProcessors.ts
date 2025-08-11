@@ -101,7 +101,9 @@ export function isUnlimitedValue(value: any): boolean {
   if (value === null || value === undefined) return true;
   if (typeof value === 'string') {
     const normalized = value.toLowerCase().trim();
-    return normalized === 'none' || normalized === 'unlimited' || normalized === '';
+    return (
+      normalized === 'none' || normalized === 'unlimited' || normalized === ''
+    );
   }
   if (typeof value === 'number') {
     return value === -1 || value === 0;
@@ -114,13 +116,15 @@ export function isUnlimitedValue(value: any): boolean {
  */
 export function processNumericValue(
   value: any,
-  fieldConfig: NumericFieldConfig
+  fieldConfig: NumericFieldConfig,
 ): number | null {
   // 处理无限制值
   if (isUnlimitedValue(value)) {
-    return fieldConfig.supportsUnlimited ? null : fieldConfig.defaultValue as number;
+    return fieldConfig.supportsUnlimited
+      ? null
+      : (fieldConfig.defaultValue as number);
   }
-  
+
   // 处理数值
   let numValue: number;
   if (typeof value === 'string') {
@@ -135,7 +139,7 @@ export function processNumericValue(
   } else {
     throw new Error(`Invalid value type for numeric field: ${typeof value}`);
   }
-  
+
   // 验证范围
   if (fieldConfig.min !== undefined && numValue < fieldConfig.min) {
     throw new Error(`Value ${numValue} is below minimum ${fieldConfig.min}`);
@@ -143,7 +147,7 @@ export function processNumericValue(
   if (fieldConfig.max !== undefined && numValue > fieldConfig.max) {
     throw new Error(`Value ${numValue} is above maximum ${fieldConfig.max}`);
   }
-  
+
   return numValue;
 }
 
@@ -152,14 +156,14 @@ export function processNumericValue(
  */
 export function formatNumericValue(
   value: number | null,
-  fieldConfig: NumericFieldConfig
+  fieldConfig: NumericFieldConfig,
 ): string {
   if (value === null) {
     return '无限制';
   }
-  
+
   const unit = fieldConfig.unit || '';
-  
+
   // 根据类型进行特殊格式化
   switch (fieldConfig.type) {
     case 'size':
@@ -189,15 +193,17 @@ export function formatNumericValue(
       }
       break;
   }
-  
+
   return `${value} ${unit}`.trim();
 }
 
 /**
  * 获取字段配置
  */
-export function getNumericFieldConfig(key: string): NumericFieldConfig | undefined {
-  return NUMERIC_FIELDS.find(field => field.key === key);
+export function getNumericFieldConfig(
+  key: string,
+): NumericFieldConfig | undefined {
+  return NUMERIC_FIELDS.find((field) => field.key === key);
 }
 
 /**
@@ -205,18 +211,21 @@ export function getNumericFieldConfig(key: string): NumericFieldConfig | undefin
  */
 export function validateNumericField(
   key: string,
-  value: any
+  value: any,
 ): { valid: boolean; processedValue?: number | null; error?: string } {
   const fieldConfig = getNumericFieldConfig(key);
   if (!fieldConfig) {
     return { valid: true }; // 不是数值字段，跳过验证
   }
-  
+
   try {
     const processedValue = processNumericValue(value, fieldConfig);
     return { valid: true, processedValue };
   } catch (error) {
-    return { valid: false, error: error instanceof Error ? error.message : String(error) };
+    return {
+      valid: false,
+      error: error instanceof Error ? error.message : String(error),
+    };
   }
 }
 
@@ -226,13 +235,13 @@ export function validateNumericField(
 export function getNumericFieldHelp(key: string): string | undefined {
   const fieldConfig = getNumericFieldConfig(key);
   if (!fieldConfig) return undefined;
-  
+
   let help = `数值字段 (${fieldConfig.type})`;
-  
+
   if (fieldConfig.unit) {
     help += `，单位: ${fieldConfig.unit}`;
   }
-  
+
   if (fieldConfig.min !== undefined || fieldConfig.max !== undefined) {
     help += `\n范围: `;
     if (fieldConfig.min !== undefined) {
@@ -245,16 +254,16 @@ export function getNumericFieldHelp(key: string): string | undefined {
       help += `∞`;
     }
   }
-  
+
   if (fieldConfig.supportsUnlimited) {
     help += `\n支持无限制值: null, "none", "unlimited", -1`;
   }
-  
+
   help += `\n默认值: ${formatNumericValue(
     fieldConfig.defaultValue as number | null,
-    fieldConfig
+    fieldConfig,
   )}`;
-  
+
   return help;
 }
 
@@ -266,7 +275,7 @@ export function getNumericFieldsSummary(): Record<string, string> {
   for (const field of NUMERIC_FIELDS) {
     summary[field.key] = formatNumericValue(
       field.defaultValue as number | null,
-      field
+      field,
     );
   }
   return summary;

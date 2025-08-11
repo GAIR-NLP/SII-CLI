@@ -20,7 +20,7 @@ import {
 vi.mock('fs/promises');
 vi.mock('os');
 
-const MEMORY_SECTION_HEADER = '## Sii Added Memories';
+const MEMORY_SECTION_HEADER = '## SII Added Memories';
 
 // Define a type for our fsAdapter to ensure consistency
 interface FsAdapter {

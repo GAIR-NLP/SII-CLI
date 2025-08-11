@@ -22,7 +22,11 @@ describe('API Request Logging', () => {
 
     // Set up conversation logger
     conversationLogger.setConfig(mockConfig);
-    conversationLogger.startSession('test-session-123', 'gemini-2.0-flash', 'gemini');
+    conversationLogger.startSession(
+      'test-session-123',
+      'gemini-2.0-flash',
+      'gemini',
+    );
   });
 
   afterEach(() => {
@@ -36,23 +40,23 @@ describe('API Request Logging', () => {
     const testRequestData = {
       messages: [
         { role: 'user', parts: [{ text: 'Hello, how are you?' }] },
-        { role: 'assistant', parts: [{ text: 'I am doing well, thank you!' }] }
+        { role: 'assistant', parts: [{ text: 'I am doing well, thank you!' }] },
       ],
       system_instruction: 'You are a helpful assistant.',
       tools: [
         {
           name: 'test_tool',
           description: 'A test tool',
-          parameters: { type: 'object', properties: {} }
-        }
+          parameters: { type: 'object', properties: {} },
+        },
       ],
       config: {
         temperature: 0.7,
         maxOutputTokens: 1000,
         topP: 0.9,
-        topK: 40
+        topK: 40,
       },
-      request_text: 'Test request text'
+      request_text: 'Test request text',
     };
 
     const testMetadata = {
@@ -61,7 +65,7 @@ describe('API Request Logging', () => {
       is_internal: false,
       is_streaming: false,
       auth_type: 'gemini',
-      call_stack: 'test call stack'
+      call_stack: 'test call stack',
     };
 
     // Test the addApiRequest method
@@ -70,13 +74,15 @@ describe('API Request Logging', () => {
         'gemini-2.0-flash',
         'test-prompt-123',
         testRequestData,
-        testMetadata
+        testMetadata,
       );
     }).not.toThrow();
 
     // Verify console log was called
     expect(consoleSpy).toHaveBeenCalledWith(
-      expect.stringContaining('📝 ConversationLogger: Added API request gemini-2.0-flash (user-facing, non-streaming, trigger: user_input)')
+      expect.stringContaining(
+        '📝 ConversationLogger: Added API request gemini-2.0-flash (user-facing, non-streaming, trigger: user_input)',
+      ),
     );
 
     consoleSpy.mockRestore();
@@ -90,7 +96,7 @@ describe('API Request Logging', () => {
       system_instruction: undefined,
       tools: undefined,
       config: { responseMimeType: 'application/json' },
-      request_text: 'Internal request'
+      request_text: 'Internal request',
     };
 
     const testMetadata = {
@@ -98,18 +104,20 @@ describe('API Request Logging', () => {
       trigger_context: { method: 'checkNextSpeaker' },
       is_internal: true,
       is_streaming: false,
-      auth_type: 'gemini'
+      auth_type: 'gemini',
     };
 
     conversationLogger.addApiRequest(
       'gemini-2.0-flash',
       'internal-prompt-123',
       testRequestData,
-      testMetadata
+      testMetadata,
     );
 
     expect(consoleSpy).toHaveBeenCalledWith(
-      expect.stringContaining('📝 ConversationLogger: Added API request gemini-2.0-flash (internal, non-streaming, trigger: next_speaker_check)')
+      expect.stringContaining(
+        '📝 ConversationLogger: Added API request gemini-2.0-flash (internal, non-streaming, trigger: next_speaker_check)',
+      ),
     );
 
     consoleSpy.mockRestore();
@@ -123,7 +131,7 @@ describe('API Request Logging', () => {
       system_instruction: 'You are a streaming assistant.',
       tools: [],
       config: { temperature: 0.5 },
-      request_text: 'Streaming request'
+      request_text: 'Streaming request',
     };
 
     const testMetadata = {
@@ -131,18 +139,20 @@ describe('API Request Logging', () => {
       trigger_context: { userMessage: 'Stream this response' },
       is_internal: false,
       is_streaming: true,
-      auth_type: 'openai'
+      auth_type: 'openai',
     };
 
     conversationLogger.addApiRequest(
       'gpt-4',
       'stream-prompt-123',
       testRequestData,
-      testMetadata
+      testMetadata,
     );
 
     expect(consoleSpy).toHaveBeenCalledWith(
-      expect.stringContaining('📝 ConversationLogger: Added API request gpt-4 (user-facing, streaming, trigger: user_input)')
+      expect.stringContaining(
+        '📝 ConversationLogger: Added API request gpt-4 (user-facing, streaming, trigger: user_input)',
+      ),
     );
 
     consoleSpy.mockRestore();
@@ -151,26 +161,34 @@ describe('API Request Logging', () => {
   it('should handle different trigger sources', () => {
     const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
 
-    const triggerSources = ['user_input', 'tool_call', 'internal_logic', 'next_speaker_check', 'retry'];
+    const triggerSources = [
+      'user_input',
+      'tool_call',
+      'internal_logic',
+      'next_speaker_check',
+      'retry',
+    ];
 
     triggerSources.forEach((triggerSource, index) => {
       conversationLogger.addApiRequest(
         'test-model',
         `prompt-${index}`,
         {
-          messages: [{ role: 'user', parts: [{ text: `Test ${triggerSource}` }] }],
-          request_text: `Test request for ${triggerSource}`
+          messages: [
+            { role: 'user', parts: [{ text: `Test ${triggerSource}` }] },
+          ],
+          request_text: `Test request for ${triggerSource}`,
         },
         {
           trigger_source: triggerSource,
           is_internal: triggerSource !== 'user_input',
           is_streaming: false,
-          auth_type: 'test'
-        }
+          auth_type: 'test',
+        },
       );
 
       expect(consoleSpy).toHaveBeenCalledWith(
-        expect.stringContaining(`trigger: ${triggerSource}`)
+        expect.stringContaining(`trigger: ${triggerSource}`),
       );
     });
 
@@ -185,15 +203,17 @@ describe('API Request Logging', () => {
       'test-model',
       'minimal-prompt',
       {
-        messages: [{ role: 'user', parts: [{ text: 'Minimal test' }] }]
+        messages: [{ role: 'user', parts: [{ text: 'Minimal test' }] }],
       },
       {
-        trigger_source: 'user_input'
-      }
+        trigger_source: 'user_input',
+      },
     );
 
     expect(consoleSpy).toHaveBeenCalledWith(
-      expect.stringContaining('📝 ConversationLogger: Added API request test-model (user-facing, non-streaming, trigger: user_input)')
+      expect.stringContaining(
+        '📝 ConversationLogger: Added API request test-model (user-facing, non-streaming, trigger: user_input)',
+      ),
     );
 
     consoleSpy.mockRestore();

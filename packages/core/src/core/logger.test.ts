@@ -8,13 +8,13 @@ import { Content } from '@google/genai';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import {
-    afterAll,
-    afterEach,
-    beforeEach,
-    describe,
-    expect,
-    it,
-    vi,
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
 } from 'vitest';
 import { LogEntry, Logger, MessageSenderType } from './logger.js';
 

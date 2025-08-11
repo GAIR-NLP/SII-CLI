@@ -16,7 +16,7 @@ import { CompressionAlgorithm } from '@opentelemetry/otlp-exporter-base';
 import { Resource } from '@opentelemetry/resources';
 import {
   BatchLogRecordProcessor,
-  ConsoleLogRecordExporter
+  ConsoleLogRecordExporter,
 } from '@opentelemetry/sdk-logs';
 import {
   ConsoleMetricExporter,
@@ -25,7 +25,7 @@ import {
 import { NodeSDK } from '@opentelemetry/sdk-node';
 import {
   BatchSpanProcessor,
-  ConsoleSpanExporter
+  ConsoleSpanExporter,
 } from '@opentelemetry/sdk-trace-node';
 import { SemanticResourceAttributes } from '@opentelemetry/semantic-conventions';
 import { Config } from '../config/config.js';
@@ -75,10 +75,15 @@ export function initializeTelemetry(config: Config): void {
 
   // 初始化集中式日志记录器
   if (config.getTelemetryCentralizedLogging()) {
-    const centralizedLogger = CentralizedTelemetryLogger.getInstance(config.getTelemetrySettings());
+    const centralizedLogger = CentralizedTelemetryLogger.getInstance(
+      config.getTelemetrySettings(),
+    );
     // 仅在调试模式下输出遥测初始化信息
     if (config.getDebugMode()) {
-      console.debug('Centralized telemetry logging initialized:', centralizedLogger.getLogStats());
+      console.debug(
+        'Centralized telemetry logging initialized:',
+        centralizedLogger.getLogStats(),
+      );
     }
   }
 
@@ -104,7 +109,9 @@ export function initializeTelemetry(config: Config): void {
     : telemetryOutfile
       ? new FileSpanExporter(telemetryOutfile)
       : config.getTelemetryCentralizedLogging()
-        ? new FileSpanExporter(path.join(os.homedir(), '.sii', 'telemetry', 'spans.json'))
+        ? new FileSpanExporter(
+            path.join(os.homedir(), '.sii', 'telemetry', 'spans.json'),
+          )
         : new ConsoleSpanExporter();
   const logExporter = useOtlp
     ? new OTLPLogExporter({
@@ -114,7 +121,9 @@ export function initializeTelemetry(config: Config): void {
     : telemetryOutfile
       ? new FileLogExporter(telemetryOutfile)
       : config.getTelemetryCentralizedLogging()
-        ? new FileLogExporter(path.join(os.homedir(), '.sii', 'telemetry', 'logs.json'))
+        ? new FileLogExporter(
+            path.join(os.homedir(), '.sii', 'telemetry', 'logs.json'),
+          )
         : new ConsoleLogRecordExporter();
   const metricReader = useOtlp
     ? new PeriodicExportingMetricReader({
@@ -131,7 +140,9 @@ export function initializeTelemetry(config: Config): void {
         })
       : config.getTelemetryCentralizedLogging()
         ? new PeriodicExportingMetricReader({
-            exporter: new FileMetricExporter(path.join(os.homedir(), '.sii', 'telemetry', 'metrics.json')),
+            exporter: new FileMetricExporter(
+              path.join(os.homedir(), '.sii', 'telemetry', 'metrics.json'),
+            ),
             exportIntervalMillis: 10000,
           })
         : new PeriodicExportingMetricReader({
@@ -145,12 +156,12 @@ export function initializeTelemetry(config: Config): void {
   // - SimpleSpanProcessor确保立即写入，BatchSpanProcessor可能在进程结束前丢失数据
   // 检测CLI环境：对于CLI这种短生命周期应用，数据完整性比性能更重要
   // 默认假设是CLI环境，除非明确是长期运行的服务
-  const isLongRunningService = (
+  const isLongRunningService =
     process.env.NODE_ENV === 'production' &&
-    process.env.SERVICE_TYPE === 'long-running'
-  );
+    process.env.SERVICE_TYPE === 'long-running';
   const isCLIEnvironment = !isLongRunningService;
-  const isTestEnvironment = process.env.NODE_ENV === 'test' || process.env.VITEST === 'true';
+  const isTestEnvironment =
+    process.env.NODE_ENV === 'test' || process.env.VITEST === 'true';
 
   // 调试信息 - 仅在调试模式下输出
   if (config.getDebugMode()) {
@@ -160,7 +171,7 @@ export function initializeTelemetry(config: Config): void {
       argv0: process.argv[0],
       argv1: process.argv[1],
       npmLifecycle: process.env.npm_lifecycle_event,
-      vitest: process.env.VITEST
+      vitest: process.env.VITEST,
     });
   }
 
@@ -171,7 +182,9 @@ export function initializeTelemetry(config: Config): void {
     spanProcessor = new SimpleSpanProcessor(spanExporter);
     // 仅在调试模式下输出处理器选择信息
     if (config.getDebugMode()) {
-      console.debug('Using SimpleSpanProcessor for CLI/test environment to ensure data integrity');
+      console.debug(
+        'Using SimpleSpanProcessor for CLI/test environment to ensure data integrity',
+      );
     }
   } else {
     // 长期运行的服务：使用BatchSpanProcessor优化性能
@@ -249,7 +262,7 @@ export async function shutdownTelemetry(): Promise<void> {
     await sdk.shutdown();
 
     // 额外等待确保文件写入完成（特别是对于文件系统延迟）
-    await new Promise(resolve => setTimeout(resolve, 100));
+    await new Promise((resolve) => setTimeout(resolve, 100));
 
     // 仅在调试模式下输出关闭成功信息
     if (process.env.NODE_ENV === 'development' || process.env.DEBUG) {
@@ -261,7 +274,7 @@ export async function shutdownTelemetry(): Promise<void> {
       console.error('Error shutting down SDK:', error);
     }
     // 即使shutdown失败，也要等待一下确保数据写入
-    await new Promise(resolve => setTimeout(resolve, 200));
+    await new Promise((resolve) => setTimeout(resolve, 200));
   } finally {
     telemetryInitialized = false;
   }

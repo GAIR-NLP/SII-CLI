@@ -9,8 +9,8 @@ import { Box, Text, useInput } from 'ink';
 import React from 'react';
 import { Colors } from '../colors.js';
 import {
-    RadioButtonSelect,
-    RadioSelectItem,
+  RadioButtonSelect,
+  RadioSelectItem,
 } from './shared/RadioButtonSelect.js';
 
 export interface ShellConfirmationRequest {

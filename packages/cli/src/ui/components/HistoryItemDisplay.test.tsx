@@ -63,7 +63,7 @@ describe('<HistoryItemDisplay />', () => {
     const { lastFrame } = render(
       <HistoryItemDisplay {...baseItem} item={item} />,
     );
-    expect(lastFrame()).toContain('About Sii Cli');
+    expect(lastFrame()).toContain('About SII Cli');
   });
 
   it('renders ModelStatsDisplay for "model_stats" type', () => {

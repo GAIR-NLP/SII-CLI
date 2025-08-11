@@ -12,9 +12,10 @@ import { runNonInteractive } from './nonInteractiveCli.js';
 
 // Mock dependencies
 vi.mock('@gair/sii-cli-core', async () => {
-  const actualCore = await vi.importActual<
-    typeof import('@gair/sii-cli-core')
-  >('@gair/sii-cli-core');
+  const actualCore =
+    await vi.importActual<typeof import('@gair/sii-cli-core')>(
+      '@gair/sii-cli-core',
+    );
   return {
     ...actualCore,
     GeminiClient: vi.fn(),

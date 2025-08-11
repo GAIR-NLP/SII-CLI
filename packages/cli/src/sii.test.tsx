@@ -7,9 +7,9 @@
 import stripAnsi from 'strip-ansi';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-    LoadedSettings,
-    SettingsFile,
-    loadSettings,
+  LoadedSettings,
+  SettingsFile,
+  loadSettings,
 } from './config/settings.js';
 import { main, setupUnhandledRejectionHandler } from './sii.js';
 import { AppEvent, appEvents } from './utils/events.js';

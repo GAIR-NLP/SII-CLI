@@ -5,9 +5,9 @@
  */
 
 import {
-    Config,
-    getProjectCommandsDir,
-    getUserCommandsDir,
+  Config,
+  getProjectCommandsDir,
+  getUserCommandsDir,
 } from '@gair/sii-cli-core';
 import mock from 'mock-fs';
 import { assert, vi } from 'vitest';
@@ -15,12 +15,12 @@ import { createMockCommandContext } from '../test-utils/mockCommandContext.js';
 import { FileCommandLoader } from './FileCommandLoader.js';
 import { ShorthandArgumentProcessor } from './prompt-processors/argumentProcessor.js';
 import {
-    ConfirmationRequiredError,
-    ShellProcessor,
+  ConfirmationRequiredError,
+  ShellProcessor,
 } from './prompt-processors/shellProcessor.js';
 import {
-    SHELL_INJECTION_TRIGGER,
-    SHORTHAND_ARGS_PLACEHOLDER,
+  SHELL_INJECTION_TRIGGER,
+  SHORTHAND_ARGS_PLACEHOLDER,
 } from './prompt-processors/types.js';
 
 const mockShellProcess = vi.hoisted(() => vi.fn());
@@ -54,8 +54,7 @@ vi.mock('./prompt-processors/argumentProcessor.js', async (importOriginal) => {
   };
 });
 vi.mock('@gair/sii-cli-core', async (importOriginal) => {
-  const original =
-    await importOriginal<typeof import('@gair/sii-cli-core')>();
+  const original = await importOriginal<typeof import('@gair/sii-cli-core')>();
   return {
     ...original,
     isCommandAllowed: vi.fn(),

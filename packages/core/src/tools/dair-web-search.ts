@@ -66,14 +66,17 @@ export class DAIRWebSearchTool extends BaseTool<
       },
     );
 
-    this.dairBaseUrl = process.env.SII_DAIR_BASE_URL || 'http://hk.opensii.ai:8001';
+    this.dairBaseUrl =
+      process.env.SII_DAIR_BASE_URL || 'http://hk.opensii.ai:8001';
     this.dairToken = null; // Will be acquired dynamically
   }
 
   /**
    * Ensure we have a valid DAIR authentication token
    */
-  private async ensureValidToken(forceRefresh: boolean = false): Promise<string> {
+  private async ensureValidToken(
+    forceRefresh: boolean = false,
+  ): Promise<string> {
     // If force refresh is requested, clear existing token
     if (forceRefresh) {
       this.dairToken = null;
@@ -97,7 +100,9 @@ export class DAIRWebSearchTool extends BaseTool<
     const password = process.env.SII_DAIR_PASSWORD;
 
     if (!username || !password) {
-      throw new Error('DAIR credentials not found. Please set SII_DAIR_USERNAME and SII_DAIR_PASSWORD environment variables.');
+      throw new Error(
+        'DAIR credentials not found. Please set SII_DAIR_USERNAME and SII_DAIR_PASSWORD environment variables.',
+      );
     }
 
     console.log('🔐 Authenticating with DAIR service...');
@@ -106,19 +111,23 @@ export class DAIRWebSearchTool extends BaseTool<
     const response = await fetch(`${this.dairBaseUrl}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: `username=${encodeURIComponent(username)}&password=${encodeURIComponent(password)}`
+      body: `username=${encodeURIComponent(username)}&password=${encodeURIComponent(password)}`,
     });
 
     if (!response.ok) {
       const errorText = await response.text().catch(() => 'No response body');
-      throw new Error(`Failed to authenticate with DAIR (${response.status}): ${errorText}. Please check your credentials.`);
+      throw new Error(
+        `Failed to authenticate with DAIR (${response.status}): ${errorText}. Please check your credentials.`,
+      );
     }
 
     const data = await response.json();
     const token = data.access_token;
 
     if (!token) {
-      throw new Error('Failed to get access token from DAIR authentication response.');
+      throw new Error(
+        'Failed to get access token from DAIR authentication response.',
+      );
     }
 
     console.log('✅ DAIR authentication successful');
@@ -133,7 +142,9 @@ export class DAIRWebSearchTool extends BaseTool<
   /**
    * Make request with automatic token refresh on 401 errors
    */
-  private async makeRequestWithRetry(requestFn: () => Promise<Response>): Promise<Response> {
+  private async makeRequestWithRetry(
+    requestFn: () => Promise<Response>,
+  ): Promise<Response> {
     let response: Response;
 
     try {
@@ -155,11 +166,15 @@ export class DAIRWebSearchTool extends BaseTool<
         response = await requestFn();
 
         if (response.status === 401) {
-          throw new Error('DAIR authentication failed even after token refresh. Please check your credentials.');
+          throw new Error(
+            'DAIR authentication failed even after token refresh. Please check your credentials.',
+          );
         }
       } catch (retryError: any) {
         console.error('DAIR token refresh failed:', retryError);
-        throw new Error(`DAIR authentication failed after token refresh: ${getErrorMessage(retryError)}`);
+        throw new Error(
+          `DAIR authentication failed after token refresh: ${getErrorMessage(retryError)}`,
+        );
       }
     }
 
@@ -184,7 +199,7 @@ export class DAIRWebSearchTool extends BaseTool<
     // Check if we have credentials to acquire token
     const username = process.env.SII_DAIR_USERNAME;
     const password = process.env.SII_DAIR_PASSWORD;
-    
+
     if (!username || !password) {
       return 'DAIR credentials not found. Please set SII_DAIR_USERNAME and SII_DAIR_PASSWORD environment variables.';
     }
@@ -211,7 +226,7 @@ export class DAIRWebSearchTool extends BaseTool<
     try {
       // First try regular search
       const searchResults = await this.performSearch(params.query, signal);
-      
+
       if (searchResults.length === 0) {
         return {
           llmContent: `No search results found for query: "${params.query}"`,
@@ -228,11 +243,11 @@ export class DAIRWebSearchTool extends BaseTool<
         const title = result.title || 'Untitled';
         const url = result.url || 'No URL';
         const snippet = result.snippet || 'No snippet available';
-        
+
         responseText += `${index + 1}. **${title}**\n`;
         responseText += `   ${snippet}\n`;
         responseText += `   Source: ${url}\n\n`;
-        
+
         sourceListFormatted.push(`[${index + 1}] ${title} (${url})`);
       });
 
@@ -259,14 +274,14 @@ export class DAIRWebSearchTool extends BaseTool<
    * Perform search using DAIR backend API
    */
   private async performSearch(
-    query: string, 
-    signal: AbortSignal
+    query: string,
+    signal: AbortSignal,
   ): Promise<DAIRSearchResult[]> {
     const searchUrl = `${this.dairBaseUrl}/engineer/search`;
-    
+
     const requestBody = {
       query,
-      max_results: 5
+      max_results: 5,
     };
 
     const response = await this.makeRequestWithRetry(async () => {
@@ -274,7 +289,7 @@ export class DAIRWebSearchTool extends BaseTool<
       return fetch(searchUrl, {
         method: 'POST',
         headers: {
-          'Authorization': `Bearer ${token}`,
+          Authorization: `Bearer ${token}`,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify(requestBody),
@@ -283,11 +298,13 @@ export class DAIRWebSearchTool extends BaseTool<
     });
 
     if (!response.ok) {
-      throw new Error(`DAIR search API returned status ${response.status}: ${response.statusText}`);
+      throw new Error(
+        `DAIR search API returned status ${response.status}: ${response.statusText}`,
+      );
     }
 
     const results = await response.json();
-    
+
     // Convert DAIR API response format to our internal format
     if (Array.isArray(results)) {
       return results.map((result: any) => ({
@@ -306,14 +323,14 @@ export class DAIRWebSearchTool extends BaseTool<
    */
   async performSearchAndBrowse(
     query: string,
-    signal: AbortSignal
+    signal: AbortSignal,
   ): Promise<DAIRSearchResult[]> {
     const searchBrowseUrl = `${this.dairBaseUrl}/engineer/search-and-browse`;
-    
+
     const requestBody = {
       query,
       max_results: 3,
-      browse_top_results: true
+      browse_top_results: true,
     };
 
     const response = await this.makeRequestWithRetry(async () => {
@@ -321,7 +338,7 @@ export class DAIRWebSearchTool extends BaseTool<
       return fetch(searchBrowseUrl, {
         method: 'POST',
         headers: {
-          'Authorization': `Bearer ${token}`,
+          Authorization: `Bearer ${token}`,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify(requestBody),
@@ -330,11 +347,13 @@ export class DAIRWebSearchTool extends BaseTool<
     });
 
     if (!response.ok) {
-      throw new Error(`DAIR search-and-browse API returned status ${response.status}: ${response.statusText}`);
+      throw new Error(
+        `DAIR search-and-browse API returned status ${response.status}: ${response.statusText}`,
+      );
     }
 
     const results = await response.json();
-    
+
     if (Array.isArray(results)) {
       return results.map((result: any) => ({
         title: result.title || 'Untitled',
@@ -352,9 +371,9 @@ export class DAIRWebSearchTool extends BaseTool<
    */
   async browseUrl(url: string, signal: AbortSignal): Promise<string | null> {
     const browseUrl = `${this.dairBaseUrl}/engineer/browse`;
-    
+
     const requestBody = {
-      url
+      url,
     };
 
     try {
@@ -363,7 +382,7 @@ export class DAIRWebSearchTool extends BaseTool<
         return fetch(browseUrl, {
           method: 'POST',
           headers: {
-            'Authorization': `Bearer ${token}`,
+            Authorization: `Bearer ${token}`,
             'Content-Type': 'application/json',
           },
           body: JSON.stringify(requestBody),
@@ -372,12 +391,14 @@ export class DAIRWebSearchTool extends BaseTool<
       });
 
       if (!response.ok) {
-        console.warn(`DAIR browse API returned status ${response.status} for URL: ${url}`);
+        console.warn(
+          `DAIR browse API returned status ${response.status} for URL: ${url}`,
+        );
         return null;
       }
 
       const result = await response.json();
-      
+
       if (result.success) {
         return result.content || null;
       }

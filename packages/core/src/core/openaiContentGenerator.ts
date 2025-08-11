@@ -22,7 +22,7 @@ import {
 } from '@google/genai';
 import OpenAI from 'openai';
 import { Config } from '../config/config.js';
-import { SiiEnvironmentManager } from '../config/siiEnvironmentManager.js';
+import { SIIEnvironmentManager } from '../config/siiEnvironmentManager.js';
 import { logApiResponse } from '../telemetry/loggers.js';
 import { ApiResponseEvent } from '../telemetry/types.js';
 import { AuthStatus, AuthStatusProvider } from '../types/auth.js';
@@ -79,7 +79,9 @@ interface OpenAIResponseFormat {
   usage?: OpenAIUsage;
 }
 
-export class OpenAIContentGenerator implements ContentGenerator, AuthStatusProvider {
+export class OpenAIContentGenerator
+  implements ContentGenerator, AuthStatusProvider
+{
   private client: OpenAI;
   private model: string;
   private config: Config;
@@ -97,7 +99,7 @@ export class OpenAIContentGenerator implements ContentGenerator, AuthStatusProvi
     this.config = config;
 
     // 从 SII 环境变量获取 baseURL
-    const siiConfig = SiiEnvironmentManager.getSiiEnvironmentConfig();
+    const siiConfig = SIIEnvironmentManager.getSIIEnvironmentConfig();
     const baseURL = siiConfig.baseUrl || '';
 
     // Configure timeout settings - using progressive timeouts
@@ -124,7 +126,7 @@ export class OpenAIContentGenerator implements ContentGenerator, AuthStatusProvi
     const defaultHeaders = isOpenRouter
       ? {
           'HTTP-Referer': 'https://github.com/GAIR-NLP/sii-cli.git',
-          'X-Title': 'Sii Cli',
+          'X-Title': 'SII Cli',
         }
       : undefined;
 
@@ -141,11 +143,11 @@ export class OpenAIContentGenerator implements ContentGenerator, AuthStatusProvi
   async checkAuthStatus(): Promise<AuthStatus> {
     try {
       // Get configuration details
-      const siiConfig = SiiEnvironmentManager.getSiiEnvironmentConfig();
-      
+      const siiConfig = SIIEnvironmentManager.getSIIEnvironmentConfig();
+
       // Test API connection with a simple models request
       const response = await this.client.models.list();
-      
+
       if (response && response.data) {
         return {
           isAuthenticated: true,
@@ -155,8 +157,8 @@ export class OpenAIContentGenerator implements ContentGenerator, AuthStatusProvi
           serviceInfo: {
             baseUrl: siiConfig.baseUrl,
             model: this.model,
-            availableModels: response.data.length
-          }
+            availableModels: response.data.length,
+          },
         };
       } else {
         return {
@@ -167,14 +169,14 @@ export class OpenAIContentGenerator implements ContentGenerator, AuthStatusProvi
           lastChecked: new Date(),
           serviceInfo: {
             baseUrl: siiConfig.baseUrl,
-            model: this.model
-          }
+            model: this.model,
+          },
         };
       }
     } catch (error: any) {
       let errorMessage = 'Connection error';
       let connectionStatus: 'failed' | 'error' = 'error';
-      
+
       if (error?.status === 401) {
         errorMessage = 'Invalid API key';
         connectionStatus = 'failed';
@@ -191,8 +193,8 @@ export class OpenAIContentGenerator implements ContentGenerator, AuthStatusProvi
         errorMessage = error.message;
       }
 
-      const siiConfig = SiiEnvironmentManager.getSiiEnvironmentConfig();
-      
+      const siiConfig = SIIEnvironmentManager.getSIIEnvironmentConfig();
+
       return {
         isAuthenticated: false,
         method: 'OpenAI',
@@ -201,8 +203,8 @@ export class OpenAIContentGenerator implements ContentGenerator, AuthStatusProvi
         lastChecked: new Date(),
         serviceInfo: {
           baseUrl: siiConfig.baseUrl,
-          model: this.model
-        }
+          model: this.model,
+        },
       };
     }
   }

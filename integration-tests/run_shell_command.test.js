@@ -18,16 +18,18 @@ test('should be able to run a shell command', async (t) => {
     const result = rig.run(prompt);
 
     // Use reliable telemetry-based verification for run_shell_command tool
-    const toolCalled = await rig.waitForSiiToolCall('run_shell_command', {
+    const toolCalled = await rig.waitForSIIToolCall('run_shell_command', {
       timeout: 5000,
       expectSuccess: true,
     });
 
-    assert.ok(toolCalled, 'run_shell_command tool was not called according to telemetry');
+    assert.ok(
+      toolCalled,
+      'run_shell_command tool was not called according to telemetry',
+    );
 
     // Optional: Also verify output contains expected content
     assert.ok(result.includes('blah.txt'), 'Output should contain blah.txt');
-
   } finally {
     await rig.cleanup();
   }
@@ -43,16 +45,18 @@ test('should be able to run a shell command via stdin', async (t) => {
     const result = rig.run({ stdin: prompt });
 
     // Use reliable telemetry-based verification for run_shell_command tool
-    const toolCalled = await rig.waitForSiiToolCall('run_shell_command', {
+    const toolCalled = await rig.waitForSIIToolCall('run_shell_command', {
       timeout: 5000,
       expectSuccess: true,
     });
 
-    assert.ok(toolCalled, 'run_shell_command tool was not called according to telemetry');
+    assert.ok(
+      toolCalled,
+      'run_shell_command tool was not called according to telemetry',
+    );
 
     // Optional: Also verify output contains expected content
     assert.ok(result.includes('blah.txt'), 'Output should contain blah.txt');
-
   } finally {
     await rig.cleanup();
   }

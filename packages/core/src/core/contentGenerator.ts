@@ -5,18 +5,18 @@
  */
 
 import {
-  CountTokensParameters,
-  CountTokensResponse,
-  EmbedContentParameters,
-  EmbedContentResponse,
-  GenerateContentParameters,
-  GenerateContentResponse,
-  GoogleGenAI,
+    CountTokensParameters,
+    CountTokensResponse,
+    EmbedContentParameters,
+    EmbedContentResponse,
+    GenerateContentParameters,
+    GenerateContentResponse,
+    GoogleGenAI,
 } from '@google/genai';
 import { createCodeAssistContentGenerator } from '../code_assist/codeAssist.js';
 import { UserTierId } from '../code_assist/types.js';
 import { Config } from '../config/config.js';
-import { SiiEnvironmentManager } from '../config/siiEnvironmentManager.js';
+import { SIIEnvironmentManager } from '../config/siiEnvironmentManager.js';
 import { getEffectiveModel } from './modelCheck.js';
 
 /**
@@ -74,7 +74,7 @@ export function createContentGeneratorConfig(
   authType: AuthType | undefined,
 ): ContentGeneratorConfig {
   // 获取 SII 环境变量配置
-  const siiConfig = SiiEnvironmentManager.getSiiEnvironmentConfig();
+  const siiConfig = SIIEnvironmentManager.getSIIEnvironmentConfig();
 
   // 保留非 OpenAI 的环境变量（用于其他认证方式）
   const geminiApiKey = process.env.GEMINI_API_KEY || undefined;
@@ -193,12 +193,15 @@ export async function createContentGenerator(
 
   if (config.authType === AuthType.USE_DAIR) {
     // Import DAIRContentGenerator dynamically to avoid circular dependencies
-    const { DAIRContentGenerator } = await import(
-      './dairContentGenerator.js'
-    );
+    const { DAIRContentGenerator } = await import('./dairContentGenerator.js');
 
     // Pass undefined for token since DAIR will acquire it dynamically
-    return new DAIRContentGenerator(undefined, config.model, gcConfig, notificationHandler);
+    return new DAIRContentGenerator(
+      undefined,
+      config.model,
+      gcConfig,
+      notificationHandler,
+    );
   }
 
   throw new Error(

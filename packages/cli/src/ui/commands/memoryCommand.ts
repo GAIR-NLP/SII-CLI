@@ -5,14 +5,14 @@
  */
 
 import {
-    getErrorMessage,
-    loadServerHierarchicalMemory,
+  getErrorMessage,
+  loadServerHierarchicalMemory,
 } from '@gair/sii-cli-core';
 import { MessageType } from '../types.js';
 import {
-    CommandKind,
-    SlashCommand,
-    SlashCommandActionReturn,
+  CommandKind,
+  SlashCommand,
+  SlashCommandActionReturn,
 } from './types.js';
 
 export const memoryCommand: SlashCommand = {

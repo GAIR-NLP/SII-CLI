@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
-import { SiiEnvironmentManager } from '../config/siiEnvironmentManager.js';
+import { SIIEnvironmentManager } from '../config/siiEnvironmentManager.js';
 import { EditTool } from '../tools/edit.js';
 import { GlobTool } from '../tools/glob.js';
 import { GrepTool } from '../tools/grep.js';
@@ -75,7 +75,7 @@ export function getCoreSystemPrompt(
 
   // Check for system prompt mappings from global config
   if (config?.systemPromptMappings) {
-    const siiConfig = SiiEnvironmentManager.getSiiEnvironmentConfig();
+    const siiConfig = SIIEnvironmentManager.getSIIEnvironmentConfig();
     const currentModel = siiConfig.model || '';
     const currentBaseUrl = siiConfig.baseUrl || '';
 
@@ -122,7 +122,7 @@ export function getCoreSystemPrompt(
   const basePrompt = systemMdEnabled
     ? fs.readFileSync(systemMdPath, 'utf8')
     : `
-You are Sii Cli, an interactive CLI agent developed by GAIR-NLP, specializing in software engineering tasks. Your primary goal is to help users safely and efficiently, adhering strictly to the following instructions and utilizing your available tools.
+You are SII Cli, an interactive CLI agent developed by GAIR-NLP, specializing in software engineering tasks. Your primary goal is to help users safely and efficiently, adhering strictly to the following instructions and utilizing your available tools.
 
 # Core Mandates
 

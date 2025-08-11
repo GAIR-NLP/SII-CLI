@@ -1,6 +1,6 @@
 # .github/workflows/ci.yml
 
-name: Sii Cli CI
+name: SII Cli CI
 
 on:
   push:

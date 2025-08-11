@@ -9,7 +9,12 @@ import { Colors } from '../colors.js';
 /**
  * 终端消息类型
  */
-export type TerminalMessageType = 'system' | 'streaming' | 'auth' | 'network' | 'error';
+export type TerminalMessageType =
+  | 'system'
+  | 'streaming'
+  | 'auth'
+  | 'network'
+  | 'error';
 
 /**
  * 终端消息接口
@@ -40,20 +45,24 @@ class TerminalMessageManager {
    * 移除消息处理器
    */
   unregisterHandler(handler: (message: TerminalMessage) => void) {
-    this.messageHandlers = this.messageHandlers.filter(h => h !== handler);
+    this.messageHandlers = this.messageHandlers.filter((h) => h !== handler);
   }
 
   /**
    * 发送消息到终端
    */
   private sendMessage(message: TerminalMessage) {
-    this.messageHandlers.forEach(handler => handler(message));
+    this.messageHandlers.forEach((handler) => handler(message));
   }
 
   /**
    * 显示系统消息
    */
-  system(content: string, level: TerminalMessage['level'] = 'info', persistent = true) {
+  system(
+    content: string,
+    level: TerminalMessage['level'] = 'info',
+    persistent = true,
+  ) {
     this.sendMessage({
       type: 'system',
       level,
@@ -66,7 +75,11 @@ class TerminalMessageManager {
   /**
    * 显示流式相关消息
    */
-  streaming(content: string, level: TerminalMessage['level'] = 'info', persistent = true) {
+  streaming(
+    content: string,
+    level: TerminalMessage['level'] = 'info',
+    persistent = true,
+  ) {
     this.sendMessage({
       type: 'streaming',
       level,
@@ -79,7 +92,11 @@ class TerminalMessageManager {
   /**
    * 显示认证相关消息
    */
-  auth(content: string, level: TerminalMessage['level'] = 'info', persistent = true) {
+  auth(
+    content: string,
+    level: TerminalMessage['level'] = 'info',
+    persistent = true,
+  ) {
     this.sendMessage({
       type: 'auth',
       level,
@@ -92,7 +109,11 @@ class TerminalMessageManager {
   /**
    * 显示网络相关消息
    */
-  network(content: string, level: TerminalMessage['level'] = 'info', persistent = true) {
+  network(
+    content: string,
+    level: TerminalMessage['level'] = 'info',
+    persistent = true,
+  ) {
     this.sendMessage({
       type: 'network',
       level,
@@ -122,7 +143,7 @@ class TerminalMessageManager {
     this.streaming(
       `🔄 流式请求失败，已自动切换到非流式模式。原因: ${errorMessage}`,
       'warning',
-      true
+      true,
     );
   }
 
@@ -133,7 +154,7 @@ class TerminalMessageManager {
     this.streaming(
       '🚫 流式模式已被禁用，多次失败后系统已永久切换到非流式模式。',
       'warning',
-      true
+      true,
     );
   }
 
@@ -144,7 +165,7 @@ class TerminalMessageManager {
     this.auth(
       `🔐 认证成功: 已通过 ${method}${username ? ` (${username})` : ''} 完成身份验证。`,
       'success',
-      true
+      true,
     );
   }
 
@@ -155,7 +176,7 @@ class TerminalMessageManager {
     this.auth(
       `🔒 认证失败: ${method} 认证过程中出现错误 - ${error}`,
       'error',
-      true
+      true,
     );
   }
 
@@ -163,22 +184,14 @@ class TerminalMessageManager {
    * 网络错误消息
    */
   networkError(message: string) {
-    this.network(
-      `🌐 网络错误: ${message}`,
-      'error',
-      true
-    );
+    this.network(`🌐 网络错误: ${message}`, 'error', true);
   }
 
   /**
    * 配置更新消息
    */
   configUpdate(setting: string, value: string) {
-    this.system(
-      `⚙️ 配置已更新: ${setting} = ${value}`,
-      'info',
-      true
-    );
+    this.system(`⚙️ 配置已更新: ${setting} = ${value}`, 'info', true);
   }
 }
 
@@ -205,7 +218,10 @@ export const getMessageColor = (level: TerminalMessage['level']) => {
 /**
  * 获取消息的图标
  */
-export const getMessageIcon = (type: TerminalMessageType, level: TerminalMessage['level']) => {
+export const getMessageIcon = (
+  type: TerminalMessageType,
+  level: TerminalMessage['level'],
+) => {
   switch (type) {
     case 'streaming':
       return level === 'success' ? '🚀' : level === 'warning' ? '🔄' : '🚫';
@@ -217,6 +233,12 @@ export const getMessageIcon = (type: TerminalMessageType, level: TerminalMessage
       return '❌';
     case 'system':
     default:
-      return level === 'success' ? '✅' : level === 'warning' ? '⚠️' : level === 'error' ? '❌' : 'ℹ️';
+      return level === 'success'
+        ? '✅'
+        : level === 'warning'
+          ? '⚠️'
+          : level === 'error'
+            ? '❌'
+            : 'ℹ️';
   }
 };

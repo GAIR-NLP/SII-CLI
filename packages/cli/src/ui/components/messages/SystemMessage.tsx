@@ -7,7 +7,11 @@
 import React from 'react';
 import { Box, Text } from 'ink';
 import { Colors } from '../../colors.js';
-import { TerminalMessage, getMessageColor, getMessageIcon } from '../../utils/terminalMessages.js';
+import {
+  TerminalMessage,
+  getMessageColor,
+  getMessageIcon,
+} from '../../utils/terminalMessages.js';
 
 interface SystemMessageProps {
   message: TerminalMessage;
@@ -20,7 +24,7 @@ interface SystemMessageProps {
 export const SystemMessage: React.FC<SystemMessageProps> = ({ message }) => {
   const color = getMessageColor(message.level);
   const icon = getMessageIcon(message.type, message.level);
-  
+
   return (
     <Box
       flexDirection="column"
@@ -37,22 +41,18 @@ export const SystemMessage: React.FC<SystemMessageProps> = ({ message }) => {
             {icon} 系统消息
           </Text>
           <Box marginLeft={2}>
-            <Text color={Colors.Gray}>
-              [{message.type.toUpperCase()}]
-            </Text>
+            <Text color={Colors.Gray}>[{message.type.toUpperCase()}]</Text>
           </Box>
         </Box>
         <Text color={Colors.Gray} dimColor>
           {message.timestamp.toLocaleTimeString()}
         </Text>
       </Box>
-      
+
       <Box marginTop={1}>
-        <Text color={Colors.Foreground}>
-          {message.content}
-        </Text>
+        <Text color={Colors.Foreground}>{message.content}</Text>
       </Box>
-      
+
       {message.persistent && (
         <Box marginTop={1}>
           <Text color={Colors.Gray} dimColor italic>
@@ -67,24 +67,22 @@ export const SystemMessage: React.FC<SystemMessageProps> = ({ message }) => {
 /**
  * 简化的系统消息组件（用于内联显示）
  */
-export const InlineSystemMessage: React.FC<SystemMessageProps> = ({ message }) => {
+export const InlineSystemMessage: React.FC<SystemMessageProps> = ({
+  message,
+}) => {
   const color = getMessageColor(message.level);
   const icon = getMessageIcon(message.type, message.level);
-  
+
   return (
     <Box alignItems="center" marginY={1}>
-      <Text color={color}>
-        {icon}
-      </Text>
+      <Text color={color}>{icon}</Text>
       <Box marginLeft={1}>
         <Text color={Colors.Gray}>
           [{message.timestamp.toLocaleTimeString()}]
         </Text>
       </Box>
       <Box marginLeft={2}>
-        <Text color={Colors.Foreground}>
-          {message.content}
-        </Text>
+        <Text color={Colors.Foreground}>{message.content}</Text>
       </Box>
     </Box>
   );

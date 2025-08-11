@@ -9,12 +9,12 @@
  */
 
 import {
-    ConfigStatus,
-    ConfigStatusChecker,
-    ConfigStatusResult,
-    FirstTimeSetupGuide,
-    getGlobalConfigAdapter,
-    SetupResult
+  ConfigStatus,
+  ConfigStatusChecker,
+  ConfigStatusResult,
+  FirstTimeSetupGuide,
+  getGlobalConfigAdapter,
+  SetupResult,
 } from '@gair/sii-cli-core';
 
 /**
@@ -54,7 +54,10 @@ export class StartupConfigChecker {
   private workspaceDir: string;
   private options: StartupConfigCheckOptions;
 
-  constructor(workspaceDir: string = process.cwd(), options: StartupConfigCheckOptions = {}) {
+  constructor(
+    workspaceDir: string = process.cwd(),
+    options: StartupConfigCheckOptions = {},
+  ) {
     this.workspaceDir = workspaceDir;
     this.options = {
       autoRunFirstTimeSetup: true,
@@ -79,7 +82,7 @@ export class StartupConfigChecker {
       // 获取配置适配器
       const adapter = getGlobalConfigAdapter(this.workspaceDir);
       const configManager = adapter.getConfigManager();
-      
+
       // 创建检查器和设置向导
       const statusChecker = new ConfigStatusChecker(configManager);
       const setupGuide = new FirstTimeSetupGuide(configManager);
@@ -94,9 +97,10 @@ export class StartupConfigChecker {
       if (this.options.enableConsoleOutput) {
         this.outputToConsole(result);
       }
-
     } catch (error) {
-      result.messages.push(`配置检查失败: ${error instanceof Error ? error.message : String(error)}`);
+      result.messages.push(
+        `配置检查失败: ${error instanceof Error ? error.message : String(error)}`,
+      );
       result.needsUserAttention = true;
     }
 
@@ -108,7 +112,7 @@ export class StartupConfigChecker {
    */
   private async handleConfigStatus(
     result: StartupConfigCheckResult,
-    setupGuide: FirstTimeSetupGuide
+    setupGuide: FirstTimeSetupGuide,
   ): Promise<void> {
     const status = result.status;
 
@@ -140,7 +144,7 @@ export class StartupConfigChecker {
    */
   private async handleFirstTime(
     result: StartupConfigCheckResult,
-    setupGuide: FirstTimeSetupGuide
+    setupGuide: FirstTimeSetupGuide,
   ): Promise<void> {
     result.messages.push('🎉 欢迎使用 SII CLI！');
 
@@ -157,12 +161,16 @@ export class StartupConfigChecker {
 
         if (result.setupResult.success) {
           result.messages.push('✅ 自动配置完成！');
-          result.messages.push(`📁 配置文件已创建: ${result.setupResult.configPath}`);
-          
+          result.messages.push(
+            `📁 配置文件已创建: ${result.setupResult.configPath}`,
+          );
+
           // 检查是否需要用户手动配置 API 密钥
           if (!this.hasEnvironmentApiKeys()) {
             result.messages.push('⚠️ 请配置 API 密钥以开始使用');
-            result.messages.push('💡 运行 `/config set api.qwenApiKey "your-key"` 来设置 API 密钥');
+            result.messages.push(
+              '💡 运行 `/config set api.qwenApiKey "your-key"` 来设置 API 密钥',
+            );
             result.needsUserAttention = true;
           }
         } else {
@@ -171,7 +179,9 @@ export class StartupConfigChecker {
           result.needsUserAttention = true;
         }
       } catch (error) {
-        result.messages.push(`❌ 自动配置出错: ${error instanceof Error ? error.message : String(error)}`);
+        result.messages.push(
+          `❌ 自动配置出错: ${error instanceof Error ? error.message : String(error)}`,
+        );
         result.messages.push('💡 请手动运行 `/config init -g` 来初始化配置');
         result.needsUserAttention = true;
       }
@@ -186,7 +196,9 @@ export class StartupConfigChecker {
    */
   private handleIncomplete(result: StartupConfigCheckResult): void {
     result.messages.push('⚠️ 配置不完整');
-    result.messages.push('💡 建议运行 `/config init -g --merge` 来补充缺失的配置');
+    result.messages.push(
+      '💡 建议运行 `/config init -g --merge` 来补充缺失的配置',
+    );
     result.needsUserAttention = true;
   }
 
@@ -204,10 +216,14 @@ export class StartupConfigChecker {
    */
   private handleNeedsAttention(result: StartupConfigCheckResult): void {
     result.messages.push('🔧 配置需要注意');
-    
+
     // 添加具体的问题信息
-    const errors = result.status.issues.filter(issue => issue.severity === 'error');
-    const warnings = result.status.issues.filter(issue => issue.severity === 'warning');
+    const errors = result.status.issues.filter(
+      (issue) => issue.severity === 'error',
+    );
+    const warnings = result.status.issues.filter(
+      (issue) => issue.severity === 'warning',
+    );
 
     if (errors.length > 0) {
       result.messages.push(`❌ 发现 ${errors.length} 个错误`);
@@ -256,11 +272,11 @@ export class StartupConfigChecker {
       console.log('\n' + '='.repeat(50));
       console.log('📋 SII CLI 配置状态');
       console.log('='.repeat(50));
-      
+
       for (const message of result.messages) {
         console.log(message);
       }
-      
+
       console.log('='.repeat(50) + '\n');
     }
   }
@@ -270,13 +286,14 @@ export class StartupConfigChecker {
    */
   generateStatusReport(result: StartupConfigCheckResult): string {
     const setupGuide = new FirstTimeSetupGuide(
-      getGlobalConfigAdapter(this.workspaceDir).getConfigManager()
+      getGlobalConfigAdapter(this.workspaceDir).getConfigManager(),
     );
-    
+
     let report = setupGuide.generateStatusReport(result.status);
 
     if (result.ranFirstTimeSetup && result.setupResult) {
-      report += '\n\n' + setupGuide.generateSetupCompletionMessage(result.setupResult);
+      report +=
+        '\n\n' + setupGuide.generateSetupCompletionMessage(result.setupResult);
     }
 
     return report;
@@ -286,8 +303,10 @@ export class StartupConfigChecker {
    * 检查是否需要显示配置引导
    */
   shouldShowConfigGuidance(result: StartupConfigCheckResult): boolean {
-    return result.needsUserAttention || 
-           result.status.status === ConfigStatus.FIRST_TIME ||
-           result.status.status === ConfigStatus.INCOMPLETE;
+    return (
+      result.needsUserAttention ||
+      result.status.status === ConfigStatus.FIRST_TIME ||
+      result.status.status === ConfigStatus.INCOMPLETE
+    );
   }
 }

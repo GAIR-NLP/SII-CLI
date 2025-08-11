@@ -10,18 +10,18 @@ import * as path from 'path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMockCommandContext } from '../../test-utils/mockCommandContext.js';
 import {
-    CommandContext,
-    CommandKind,
-    SlashCommand,
+  CommandContext,
+  CommandKind,
+  SlashCommand,
 } from '../commands/types.js';
 import { useCompletion, UseCompletionReturn } from '../hooks/useCompletion.js';
 import {
-    useInputHistory,
-    UseInputHistoryReturn,
+  useInputHistory,
+  UseInputHistoryReturn,
 } from '../hooks/useInputHistory.js';
 import {
-    useShellHistory,
-    UseShellHistoryReturn,
+  useShellHistory,
+  UseShellHistoryReturn,
 } from '../hooks/useShellHistory.js';
 import * as clipboardUtils from '../utils/clipboardUtils.js';
 import { InputPrompt, InputPromptProps } from './InputPrompt.js';

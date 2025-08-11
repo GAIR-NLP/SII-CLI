@@ -89,6 +89,7 @@ The tool makes POST requests to the DAIR `/engineer/browse` endpoint:
 ```
 
 With headers:
+
 ```
 Authorization: Bearer <dair_token>
 Content-Type: application/json
@@ -97,6 +98,7 @@ Content-Type: application/json
 ### Response Handling
 
 The tool expects responses in the format:
+
 ```json
 {
   "success": true,
@@ -115,28 +117,32 @@ The tool includes comprehensive error handling for:
 
 ## Comparison with Standard Web Fetch
 
-| Feature | Standard `web_fetch` | DAIR `dair_web_fetch` |
-|---------|---------------------|----------------------|
-| Backend | Gemini API | DAIR Backend |
-| Authentication | API Key | DAIR Credentials |
-| Private URLs | Limited support | Enhanced support |
-| Rate Limiting | Gemini limits | DAIR limits |
-| Content Quality | Good | Optimized for development |
+| Feature         | Standard `web_fetch` | DAIR `dair_web_fetch`     |
+| --------------- | -------------------- | ------------------------- |
+| Backend         | Gemini API           | DAIR Backend              |
+| Authentication  | API Key              | DAIR Credentials          |
+| Private URLs    | Limited support      | Enhanced support          |
+| Rate Limiting   | Gemini limits        | DAIR limits               |
+| Content Quality | Good                 | Optimized for development |
 
 ## Troubleshooting
 
 ### Common Issues
 
 1. **Authentication Errors**
+
    ```
    Error: DAIR credentials not found
    ```
+
    **Solution**: Set `SII_DAIR_USERNAME` and `SII_DAIR_PASSWORD` environment variables
 
 2. **Token Expiry**
+
    ```
    Error: DAIR authentication failed
    ```
+
    **Solution**: The tool automatically refreshes tokens, but check your credentials if this persists
 
 3. **URL Access Issues**
@@ -172,6 +178,7 @@ The tool integrates seamlessly with the SII CLI's tool selection system:
 ## Development Notes
 
 ### File Structure
+
 ```
 packages/core/src/tools/
 ├── dair-web-fetch.ts          # Main implementation
@@ -180,6 +187,7 @@ packages/core/src/tools/
 ```
 
 ### Key Classes
+
 - `DAIRWebFetchTool`: Main tool implementation
 - `DAIRWebFetchToolParams`: Parameter interface
 - `Config.selectBestWebFetchTool()`: Tool selection logic
@@ -187,12 +195,14 @@ packages/core/src/tools/
 ### Testing
 
 Run the unit tests:
+
 ```bash
 cd packages/core
 npm test -- src/tools/dair-web-fetch.test.ts
 ```
 
 Run the integration test:
+
 ```bash
 python3 test_dair_webfetch_integration.py
 ```
@@ -210,6 +220,7 @@ Potential improvements for future versions:
 ## Support
 
 For issues related to:
+
 - **DAIR Backend**: Contact DAIR support team
 - **Tool Integration**: Create an issue in the SII CLI repository
 - **Feature Requests**: Submit via GitHub issues

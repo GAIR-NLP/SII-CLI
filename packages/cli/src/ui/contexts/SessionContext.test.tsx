@@ -11,9 +11,9 @@ import { type MutableRefObject } from 'react';
 import { act } from 'react-dom/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 import {
-    SessionMetrics,
-    SessionStatsProvider,
-    useSessionStats,
+  SessionMetrics,
+  SessionStatsProvider,
+  useSessionStats,
 } from './SessionContext.js';
 
 /**

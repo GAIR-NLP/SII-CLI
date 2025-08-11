@@ -5,18 +5,18 @@
  */
 
 import {
-    Config,
-    getErrorMessage,
-    isNodeError,
-    unescapePath,
+  Config,
+  getErrorMessage,
+  isNodeError,
+  unescapePath,
 } from '@gair/sii-cli-core';
 import { PartListUnion, PartUnion } from '@google/genai';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import {
-    HistoryItem,
-    IndividualToolCallDisplay,
-    ToolCallStatus,
+  HistoryItem,
+  IndividualToolCallDisplay,
+  ToolCallStatus,
 } from '../types.js';
 import { UseHistoryManagerReturn } from './useHistoryManager.js';
 

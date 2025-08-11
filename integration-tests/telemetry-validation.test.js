@@ -28,7 +28,7 @@ class MockTestRig {
 
   // Simulate a CLI run by creating mock telemetry data
   simulateRun(toolCalls = []) {
-    const telemetryEntries = toolCalls.map(toolCall => ({
+    const telemetryEntries = toolCalls.map((toolCall) => ({
       timestamp: new Date().toISOString(),
       body: `Tool call: ${toolCall.name}. Success: ${toolCall.success}. Duration: ${toolCall.duration_ms}ms.`,
       attributes: {
@@ -39,16 +39,16 @@ class MockTestRig {
         function_args: toolCall.args || '{}',
         success: toolCall.success,
         duration_ms: toolCall.duration_ms || 100,
-      }
+      },
     }));
 
     // Write telemetry data to file in the expected format
     const logContent = telemetryEntries
-      .map(entry => JSON.stringify(entry, null, 2))
+      .map((entry) => JSON.stringify(entry, null, 2))
       .join('\n');
-    
+
     writeFileSync(this.telemetryFile, logContent);
-    
+
     return `Mock CLI output for ${this.testName}`;
   }
 
@@ -63,7 +63,7 @@ class MockTestRig {
 
     try {
       const content = readFileSync(logFilePath, 'utf-8');
-      
+
       // Split the content into individual JSON objects
       const jsonObjects = content
         .split(/}\s*\n\s*{/)
@@ -184,12 +184,12 @@ test('should validate successful tool call', async (t) => {
         args: '{"path": "test.txt", "content": "Hello World"}',
         success: true,
         duration_ms: 150,
-        prompt_id: 'test-prompt-123'
-      }
+        prompt_id: 'test-prompt-123',
+      },
     ]);
 
     const foundToolCall = await rig.waitForToolCall('write_file');
-    
+
     if (!foundToolCall) {
       printDebugInfo(rig, result);
     }
@@ -205,10 +205,20 @@ test('should validate successful tool call', async (t) => {
     );
 
     // Verify tool call details
-    const writeFileCall = allTools.find(t => t.toolRequest.name === 'write_file');
+    const writeFileCall = allTools.find(
+      (t) => t.toolRequest.name === 'write_file',
+    );
     assert.ok(writeFileCall, 'Should find write_file tool call');
-    assert.strictEqual(writeFileCall.toolRequest.success, true, 'Tool call should be successful');
-    assert.strictEqual(writeFileCall.toolRequest.duration_ms, 150, 'Duration should match');
+    assert.strictEqual(
+      writeFileCall.toolRequest.success,
+      true,
+      'Tool call should be successful',
+    );
+    assert.strictEqual(
+      writeFileCall.toolRequest.duration_ms,
+      150,
+      'Duration should match',
+    );
 
     console.log('✅ Tool call validation test passed');
   } finally {
@@ -228,22 +238,22 @@ test('should validate multiple tool calls', async (t) => {
         args: '{"path": "file1.txt", "content": "Content 1"}',
         success: true,
         duration_ms: 120,
-        prompt_id: 'test-prompt-multi-1'
+        prompt_id: 'test-prompt-multi-1',
       },
       {
         name: 'read_file',
         args: '{"path": "file1.txt"}',
         success: true,
         duration_ms: 80,
-        prompt_id: 'test-prompt-multi-2'
+        prompt_id: 'test-prompt-multi-2',
       },
       {
         name: 'write_file',
         args: '{"path": "file2.txt", "content": "Content 2"}',
         success: true,
         duration_ms: 110,
-        prompt_id: 'test-prompt-multi-3'
-      }
+        prompt_id: 'test-prompt-multi-3',
+      },
     ]);
 
     // Verify all tool calls are found
@@ -257,10 +267,18 @@ test('should validate multiple tool calls', async (t) => {
     assert.strictEqual(allTools.length, 3, 'Should have 3 tool calls');
 
     // Verify specific tool calls
-    const writeFileCalls = allTools.filter(t => t.toolRequest.name === 'write_file');
-    const readFileCalls = allTools.filter(t => t.toolRequest.name === 'read_file');
+    const writeFileCalls = allTools.filter(
+      (t) => t.toolRequest.name === 'write_file',
+    );
+    const readFileCalls = allTools.filter(
+      (t) => t.toolRequest.name === 'read_file',
+    );
 
-    assert.strictEqual(writeFileCalls.length, 2, 'Should have 2 write_file calls');
+    assert.strictEqual(
+      writeFileCalls.length,
+      2,
+      'Should have 2 write_file calls',
+    );
     assert.strictEqual(readFileCalls.length, 1, 'Should have 1 read_file call');
 
     console.log('✅ Multiple tool calls validation test passed');
@@ -281,19 +299,32 @@ test('should handle failed tool calls', async (t) => {
         args: '{"path": "nonexistent.txt"}',
         success: false,
         duration_ms: 50,
-        prompt_id: 'test-prompt-fail'
-      }
+        prompt_id: 'test-prompt-fail',
+      },
     ]);
 
     const foundToolCall = await rig.waitForToolCall('read_file');
-    assert.ok(foundToolCall, 'Should find read_file tool call even if it failed');
+    assert.ok(
+      foundToolCall,
+      'Should find read_file tool call even if it failed',
+    );
 
     const allTools = rig.readToolLogs();
-    const readFileCall = allTools.find(t => t.toolRequest.name === 'read_file');
-    
+    const readFileCall = allTools.find(
+      (t) => t.toolRequest.name === 'read_file',
+    );
+
     assert.ok(readFileCall, 'Should find read_file tool call');
-    assert.strictEqual(readFileCall.toolRequest.success, false, 'Tool call should be marked as failed');
-    assert.strictEqual(readFileCall.toolRequest.duration_ms, 50, 'Duration should match');
+    assert.strictEqual(
+      readFileCall.toolRequest.success,
+      false,
+      'Tool call should be marked as failed',
+    );
+    assert.strictEqual(
+      readFileCall.toolRequest.duration_ms,
+      50,
+      'Duration should match',
+    );
 
     console.log('✅ Failed tool call validation test passed');
   } finally {
@@ -330,7 +361,7 @@ test('should handle malformed telemetry data gracefully', async (t) => {
     writeFileSync(rig.telemetryFile, malformedContent);
 
     const allTools = rig.readToolLogs();
-    
+
     // Should parse valid entries and skip malformed ones
     assert.strictEqual(allTools.length, 2, 'Should parse 2 valid tool calls');
     assert.strictEqual(allTools[0].toolRequest.name, 'write_file');

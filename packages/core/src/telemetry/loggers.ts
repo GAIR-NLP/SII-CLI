@@ -26,7 +26,7 @@ import {
   EVENT_SLASH_COMMAND,
   EVENT_TOOL_CALL,
   EVENT_USER_PROMPT,
-  SERVICE_NAME
+  SERVICE_NAME,
 } from './constants.js';
 import {
   recordApiErrorMetrics,
@@ -52,7 +52,7 @@ import {
   SlashCommandEvent,
   StartSessionEvent,
   ToolCallEvent,
-  UserPromptEvent
+  UserPromptEvent,
 } from './types.js';
 import { UiEvent, uiTelemetryService } from './uiTelemetry.js';
 
@@ -63,12 +63,17 @@ const shouldLogUserPrompts = (config: Config): boolean =>
  * 写入集中式遥测日志
  */
 function writeToCentralizedLog(config: Config, logData: any): void {
-  if (!config.getTelemetryEnabled() || !config.getTelemetryCentralizedLogging()) {
+  if (
+    !config.getTelemetryEnabled() ||
+    !config.getTelemetryCentralizedLogging()
+  ) {
     return;
   }
 
   try {
-    const logger = CentralizedTelemetryLogger.getInstance(config.getTelemetrySettings());
+    const logger = CentralizedTelemetryLogger.getInstance(
+      config.getTelemetrySettings(),
+    );
     logger.writeLogEntry(safeJsonStringify(logData));
   } catch (error) {
     // 静默失败，不影响主要功能
@@ -265,10 +270,10 @@ export function logApiResponse(config: Config, event: ApiResponseEvent): void {
     'event.name': EVENT_API_RESPONSE,
     'event.timestamp': new Date().toISOString(),
   } as UiEvent;
-  
+
   // Ensure uiTelemetryService is configured with the current config
   uiTelemetryService.setConfig(config);
-  
+
   uiTelemetryService.addEvent(uiEvent);
   if (!isTelemetrySdkInitialized()) return;
   const attributes: LogAttributes = {
@@ -348,7 +353,10 @@ export function logLoopDetected(
 }
 
 // 新增的日志记录函数
-export function logSessionStart(config: Config, event: SessionStartEvent): void {
+export function logSessionStart(
+  config: Config,
+  event: SessionStartEvent,
+): void {
   const attributes: LogAttributes = {
     ...getCommonAttributes(config),
     'event.name': EVENT_SESSION_START,
@@ -422,7 +430,10 @@ export function logCliStart(config: Config, event: CliStartEvent): void {
   } as LogRecord);
 }
 
-export function logConfigChange(config: Config, event: ConfigChangeEvent): void {
+export function logConfigChange(
+  config: Config,
+  event: ConfigChangeEvent,
+): void {
   const attributes: LogAttributes = {
     ...getCommonAttributes(config),
     'event.name': EVENT_CONFIG_CHANGE,
@@ -473,7 +484,8 @@ export function logError(config: Config, event: ErrorEvent): void {
 export function logFlashDecidedToContinue(
   config: Config,
   event: FlashDecidedToContinueEvent,
-): void {  if (!isTelemetrySdkInitialized()) return;
+): void {
+  if (!isTelemetrySdkInitialized()) return;
 
   const attributes: LogAttributes = {
     ...getCommonAttributes(config),

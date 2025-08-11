@@ -65,10 +65,10 @@ const SessionStatsContext = createContext<SessionStatsContextValue | undefined>(
 
 // --- Provider Component ---
 
-export const SessionStatsProvider: React.FC<{ children: React.ReactNode; config: Config }> = ({
-  children,
-  config,
-}) => {
+export const SessionStatsProvider: React.FC<{
+  children: React.ReactNode;
+  config: Config;
+}> = ({ children, config }) => {
   const [stats, setStats] = useState<SessionStatsState>({
     sessionStartTime: new Date(),
     metrics: uiTelemetryService.getMetrics(),
@@ -81,7 +81,7 @@ export const SessionStatsProvider: React.FC<{ children: React.ReactNode; config:
   useEffect(() => {
     // Set the config to initialize the global conversation logger
     conversationLogger.setConfig(config);
-    
+
     // Clean up on unmount
     return () => {
       conversationLogger.endSession();
@@ -108,13 +108,14 @@ export const SessionStatsProvider: React.FC<{ children: React.ReactNode; config:
 
     // Configure uiTelemetryService with config
     uiTelemetryService.setConfig(config);
-    
+
     uiTelemetryService.on('update', handleUpdate);
     // Set initial state
     handleUpdate({
       metrics: uiTelemetryService.getMetrics(),
       lastPromptTokenCount: uiTelemetryService.getLastPromptTokenCount(),
-      currentSessionTokenCount: uiTelemetryService.getCurrentSessionTokenCount(),
+      currentSessionTokenCount:
+        uiTelemetryService.getCurrentSessionTokenCount(),
     });
 
     return () => {
@@ -139,7 +140,8 @@ export const SessionStatsProvider: React.FC<{ children: React.ReactNode; config:
       sessionStartTime: new Date(),
       metrics: uiTelemetryService.getMetrics(),
       lastPromptTokenCount: uiTelemetryService.getLastPromptTokenCount(),
-      currentSessionTokenCount: uiTelemetryService.getCurrentSessionTokenCount(),
+      currentSessionTokenCount:
+        uiTelemetryService.getCurrentSessionTokenCount(),
       promptCount: 0,
     });
   }, []);
@@ -151,12 +153,18 @@ export const SessionStatsProvider: React.FC<{ children: React.ReactNode; config:
       if (authType) {
         const model = config.getModel();
         const sessionId = config.getSessionId();
-        
+
         // Get system instruction from prompts
         const systemPromptMappings = config.getSystemPromptMappings();
-        const systemInstruction = systemPromptMappings?.[0]?.template || undefined;
-        
-        conversationLogger.startSession(sessionId, model, authType.toString(), systemInstruction);
+        const systemInstruction =
+          systemPromptMappings?.[0]?.template || undefined;
+
+        conversationLogger.startSession(
+          sessionId,
+          model,
+          authType.toString(),
+          systemInstruction,
+        );
       }
     }
   }, [config]);
@@ -169,7 +177,13 @@ export const SessionStatsProvider: React.FC<{ children: React.ReactNode; config:
       resetSession,
       startConversationLogging,
     }),
-    [stats, startNewPrompt, getPromptCount, resetSession, startConversationLogging],
+    [
+      stats,
+      startNewPrompt,
+      getPromptCount,
+      resetSession,
+      startConversationLogging,
+    ],
   );
 
   return (

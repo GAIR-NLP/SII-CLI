@@ -5,9 +5,9 @@
  */
 
 import {
-    Config,
-    getProjectCommandsDir,
-    getUserCommandsDir,
+  Config,
+  getProjectCommandsDir,
+  getUserCommandsDir,
 } from '@gair/sii-cli-core';
 import toml from '@iarna/toml';
 import { promises as fs } from 'fs';
@@ -15,23 +15,23 @@ import { glob } from 'glob';
 import path from 'path';
 import { z } from 'zod';
 import {
-    CommandContext,
-    CommandKind,
-    SlashCommand,
-    SlashCommandActionReturn,
+  CommandContext,
+  CommandKind,
+  SlashCommand,
+  SlashCommandActionReturn,
 } from '../ui/commands/types.js';
 import {
-    DefaultArgumentProcessor,
-    ShorthandArgumentProcessor,
+  DefaultArgumentProcessor,
+  ShorthandArgumentProcessor,
 } from './prompt-processors/argumentProcessor.js';
 import {
-    ConfirmationRequiredError,
-    ShellProcessor,
+  ConfirmationRequiredError,
+  ShellProcessor,
 } from './prompt-processors/shellProcessor.js';
 import {
-    IPromptProcessor,
-    SHELL_INJECTION_TRIGGER,
-    SHORTHAND_ARGS_PLACEHOLDER,
+  IPromptProcessor,
+  SHELL_INJECTION_TRIGGER,
+  SHORTHAND_ARGS_PLACEHOLDER,
 } from './prompt-processors/types.js';
 import { ICommandLoader } from './types.js';
 

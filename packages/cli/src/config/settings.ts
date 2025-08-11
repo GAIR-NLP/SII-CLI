@@ -30,7 +30,7 @@ export function getSystemSettingsPath(): string {
     return process.env.GEMINI_CLI_SYSTEM_SETTINGS_PATH;
   }
   if (platform() === 'darwin') {
-    return '/Library/Application Support/SiiCli/settings.json';
+    return '/Library/Application Support/SIICli/settings.json';
   } else if (platform() === 'win32') {
     return 'C:\\ProgramData\\sii-cli\\settings.json';
   } else {

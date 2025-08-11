@@ -14,7 +14,7 @@ import {
     logUserPrompt,
     sessionId,
     ShellTool,
-    WriteFileTool
+    WriteFileTool,
 } from '@gair/sii-cli-core';
 import { render } from 'ink';
 import { spawn } from 'node:child_process';
@@ -116,31 +116,34 @@ export async function main() {
   const settings = loadSettings(workspaceRoot);
 
   // 执行 SII 环境变量检查
-  const { SiiEnvironmentManager } = await import('@gair/sii-cli-core');
+  const { SIIEnvironmentManager } = await import('@gair/sii-cli-core');
 
   // 检查环境变量状态
-  const envStatus = SiiEnvironmentManager.getEnvironmentStatus();
+  const envStatus = SIIEnvironmentManager.getEnvironmentStatus();
 
   // 检查是否有任何认证配置（包括非 SII 的认证方式）
   const hasAnyAuthConfig = !!(
     // SII OpenAI 配置
-    process.env.SII_OPENAI_API_KEY ||
-    // 传统 OpenAI 配置
-    process.env.OPENAI_API_KEY ||
-    // DAIR 配置
-    process.env.SII_DAIR_USERNAME ||
-    // Gemini 配置
-    process.env.GEMINI_API_KEY ||
-    // 已选择的认证方式
-    settings.merged.selectedAuthType
+    (
+      process.env.SII_OPENAI_API_KEY ||
+      // 传统 OpenAI 配置
+      process.env.OPENAI_API_KEY ||
+      // DAIR 配置
+      process.env.SII_DAIR_USERNAME ||
+      // Gemini 配置
+      process.env.GEMINI_API_KEY ||
+      // 已选择的认证方式
+      settings.merged.selectedAuthType
+    )
   );
 
   // 设置全局配置状态，供 UI 组件使用
   // 只有在没有任何认证配置的情况下，才考虑显示 SII 配置对话框
   (global as any).siiConfigStatus = {
     isComplete: envStatus.isComplete,
-    canMigrate: SiiEnvironmentManager.canAutoMigrate(),
-    shouldShowMigrationPrompt: SiiEnvironmentManager.shouldShowMigrationPrompt(),
+    canMigrate: SIIEnvironmentManager.canAutoMigrate(),
+    shouldShowMigrationPrompt:
+      SIIEnvironmentManager.shouldShowMigrationPrompt(),
     hasLegacyVars: envStatus.legacyDetection.hasLegacyVars,
     hasAnyAuthConfig: hasAnyAuthConfig, // 新增：是否有任何认证配置
   };
@@ -336,7 +339,7 @@ export async function main() {
 
 function setWindowTitle(title: string, settings: LoadedSettings) {
   if (!settings.merged.hideWindowTitle) {
-    const windowTitle = (process.env.CLI_TITLE || `Sii - ${title}`).replace(
+    const windowTitle = (process.env.CLI_TITLE || `SII - ${title}`).replace(
       // eslint-disable-next-line no-control-regex
       /[\x00-\x1F\x7F]/g,
       '',

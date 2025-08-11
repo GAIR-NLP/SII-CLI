@@ -30,7 +30,7 @@ export const Tips: React.FC<TipsProps> = ({ config }) => {
           <Text bold color={Colors.AccentPurple}>
             SII.md
           </Text>{' '}
-          files to customize your interactions with Sii Cli.
+          files to customize your interactions with SII Cli.
         </Text>
       )}
       <Text color={Colors.Foreground}>

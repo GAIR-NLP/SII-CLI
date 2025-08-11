@@ -163,13 +163,14 @@ export async function checkNextSpeaker(
           trigger_context: {
             method: 'checkNextSpeaker',
             lastMessageRole: lastMessage.role,
-            historyLength: curatedHistory.length
+            historyLength: curatedHistory.length,
           },
           is_internal: true,
           is_streaming: false,
           auth_type: config?.getContentGeneratorConfig()?.authType,
-          call_stack: new Error().stack?.split('\n').slice(1, 6).join('\n') || '',
-        }
+          call_stack:
+            new Error().stack?.split('\n').slice(1, 6).join('\n') || '',
+        },
       );
     } catch (error) {
       console.warn('Failed to log next-speaker-check API request:', error);
@@ -201,7 +202,7 @@ export async function checkNextSpeaker(
         response.usageMetadata, // Now we have actual usage data
         JSON.stringify(parsedResponse),
         undefined,
-        true // Mark as internal call
+        true, // Mark as internal call
       );
 
       logApiResponse(config, responseEvent);

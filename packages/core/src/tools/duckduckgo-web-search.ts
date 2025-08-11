@@ -102,12 +102,12 @@ export class DuckDuckGoWebSearchTool extends BaseTool<
   private async enforceRateLimit(): Promise<void> {
     const now = Date.now();
     const timeSinceLastRequest = now - this.lastRequestTime;
-    
+
     if (timeSinceLastRequest < this.minRequestInterval) {
       const waitTime = this.minRequestInterval - timeSinceLastRequest;
-      await new Promise(resolve => setTimeout(resolve, waitTime));
+      await new Promise((resolve) => setTimeout(resolve, waitTime));
     }
-    
+
     this.lastRequestTime = Date.now();
   }
 
@@ -129,7 +129,7 @@ export class DuckDuckGoWebSearchTool extends BaseTool<
 
       // Dynamic import to avoid issues with ESM/CommonJS
       const { search, SafeSearchType } = await import('duck-duck-scrape');
-      
+
       // Perform the search with safe search enabled
       const searchResults = await search(params.query, {
         safeSearch: SafeSearchType.MODERATE,
@@ -138,7 +138,11 @@ export class DuckDuckGoWebSearchTool extends BaseTool<
         vqd: undefined, // Let the library handle VQD
       });
 
-      if (searchResults.noResults || !searchResults.results || searchResults.results.length === 0) {
+      if (
+        searchResults.noResults ||
+        !searchResults.results ||
+        searchResults.results.length === 0
+      ) {
         return {
           llmContent: `No search results found for query: "${params.query}"`,
           returnDisplay: 'No search results found.',
@@ -151,35 +155,40 @@ export class DuckDuckGoWebSearchTool extends BaseTool<
       const sourceListFormatted: string[] = [];
       const formattedResults: DuckDuckGoSearchResult[] = [];
 
-      searchResults.results.slice(0, 5).forEach((result: any, index: number) => {
-        const title = result.title || 'Untitled';
-        const url = result.url || 'No URL';
-        const description = result.description || 'No description available';
-        
-        responseText += `${index + 1}. **${title}**\n`;
-        responseText += `   ${description}\n`;
-        responseText += `   Source: ${url}\n\n`;
-        
-        sourceListFormatted.push(`[${index + 1}] ${title} (${url})`);
-        
-        formattedResults.push({
-          title,
-          url,
-          description,
-          hostname: result.hostname,
-          icon: result.icon,
-          bang: result.bang,
+      searchResults.results
+        .slice(0, 5)
+        .forEach((result: any, index: number) => {
+          const title = result.title || 'Untitled';
+          const url = result.url || 'No URL';
+          const description = result.description || 'No description available';
+
+          responseText += `${index + 1}. **${title}**\n`;
+          responseText += `   ${description}\n`;
+          responseText += `   Source: ${url}\n\n`;
+
+          sourceListFormatted.push(`[${index + 1}] ${title} (${url})`);
+
+          formattedResults.push({
+            title,
+            url,
+            description,
+            hostname: result.hostname,
+            icon: result.icon,
+            bang: result.bang,
+          });
         });
-      });
 
       if (sourceListFormatted.length > 0) {
         responseText += '\nSources:\n' + sourceListFormatted.join('\n');
       }
 
       // Add user guidance notice
-      responseText += '\n\n*Note: This search uses DuckDuckGo (free service with rate limiting). For better performance and reliability:*\n';
-      responseText += '*- Use DAIR authentication for enhanced search capabilities*\n';
-      responseText += '*- Or use Google/Gemini authentication for Google Search integration*';
+      responseText +=
+        '\n\n*Note: This search uses DuckDuckGo (free service with rate limiting). For better performance and reliability:*\n';
+      responseText +=
+        '*- Use DAIR authentication for enhanced search capabilities*\n';
+      responseText +=
+        '*- Or use Google/Gemini authentication for Google Search integration*';
 
       return {
         llmContent: responseText,
@@ -188,9 +197,13 @@ export class DuckDuckGoWebSearchTool extends BaseTool<
       };
     } catch (error: unknown) {
       const errorMessage = getErrorMessage(error);
-      
+
       // Handle specific DuckDuckGo errors
-      if (errorMessage.includes('VQD') || errorMessage.includes('rate limit') || errorMessage.includes('blocked')) {
+      if (
+        errorMessage.includes('VQD') ||
+        errorMessage.includes('rate limit') ||
+        errorMessage.includes('blocked')
+      ) {
         return {
           llmContent: `DuckDuckGo search temporarily unavailable due to rate limiting. Please try again later or use a different search method.`,
           returnDisplay: `DuckDuckGo search rate limited. Please try again later.`,

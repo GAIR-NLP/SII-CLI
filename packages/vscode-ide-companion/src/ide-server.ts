@@ -7,8 +7,8 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import {
-    isInitializeRequest,
-    type JSONRPCNotification,
+  isInitializeRequest,
+  type JSONRPCNotification,
 } from '@modelcontextprotocol/sdk/types.js';
 import express, { Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';

@@ -6,20 +6,19 @@
 
 import { act, renderHook } from '@testing-library/react';
 import {
-    afterEach,
-    beforeEach,
-    describe,
-    expect,
-    it,
-    vi,
-    type Mock,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+  type Mock,
 } from 'vitest';
 
 const mockIsBinary = vi.hoisted(() => vi.fn());
 const mockShellExecutionService = vi.hoisted(() => vi.fn());
 vi.mock('@gair/sii-cli-core', async (importOriginal) => {
-  const original =
-    await importOriginal<typeof import('@gair/sii-cli-core')>();
+  const original = await importOriginal<typeof import('@gair/sii-cli-core')>();
   return {
     ...original,
     ShellExecutionService: { execute: mockShellExecutionService },
@@ -32,10 +31,10 @@ vi.mock('crypto');
 vi.mock('../utils/textUtils.js');
 
 import {
-    type Config,
-    type GeminiClient,
-    type ShellExecutionResult,
-    type ShellOutputEvent,
+  type Config,
+  type GeminiClient,
+  type ShellExecutionResult,
+  type ShellOutputEvent,
 } from '@gair/sii-cli-core';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
@@ -43,8 +42,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { ToolCallStatus } from '../types.js';
 import {
-    OUTPUT_UPDATE_INTERVAL_MS,
-    useShellCommandProcessor,
+  OUTPUT_UPDATE_INTERVAL_MS,
+  useShellCommandProcessor,
 } from './shellCommandProcessor.js';
 
 describe('useShellCommandProcessor', () => {

@@ -5,9 +5,9 @@
  */
 
 import {
-    allowEditorTypeInSandbox,
-    checkHasEditorType,
-    EditorType,
+  allowEditorTypeInSandbox,
+  checkHasEditorType,
+  EditorType,
 } from '@gair/sii-cli-core';
 import { useCallback, useState } from 'react';
 import { LoadedSettings, SettingScope } from '../../config/settings.js';

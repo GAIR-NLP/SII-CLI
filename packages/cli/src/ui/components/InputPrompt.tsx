@@ -17,9 +17,9 @@ import { useInputHistory } from '../hooks/useInputHistory.js';
 import { Key, useKeypress } from '../hooks/useKeypress.js';
 import { useShellHistory } from '../hooks/useShellHistory.js';
 import {
-    cleanupOldClipboardImages,
-    clipboardHasImage,
-    saveClipboardImage,
+  cleanupOldClipboardImages,
+  clipboardHasImage,
+  saveClipboardImage,
 } from '../utils/clipboardUtils.js';
 import { cpLen, cpSlice } from '../utils/textUtils.js';
 import { TextBuffer } from './shared/text-buffer.js';

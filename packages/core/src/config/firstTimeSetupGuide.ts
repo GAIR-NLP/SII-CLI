@@ -11,7 +11,11 @@
 import { ConfigInitializer } from './configInitializer.js';
 import { ConfigManager } from './configManager.js';
 import { ConfigScope, UnifiedConfig } from './configSchema.js';
-import { ConfigStatus, ConfigStatusChecker, ConfigStatusResult } from './configStatusChecker.js';
+import {
+  ConfigStatus,
+  ConfigStatusChecker,
+  ConfigStatusResult,
+} from './configStatusChecker.js';
 
 /**
  * 设置步骤类型
@@ -87,14 +91,19 @@ export class FirstTimeSetupGuide {
    * 执行首次设置
    */
   async runFirstTimeSetup(options: SetupOptions = {}): Promise<SetupResult> {
-    const scope = options.useGlobalConfig ? ConfigScope.GLOBAL : ConfigScope.PROJECT;
+    const scope = options.useGlobalConfig
+      ? ConfigScope.GLOBAL
+      : ConfigScope.PROJECT;
     const skippedSteps: SetupStep[] = [];
 
     try {
       // 检查当前状态
       const status = await this.statusChecker.checkConfigStatus();
-      
-      if (status.status !== ConfigStatus.FIRST_TIME && !options.skipInteractive) {
+
+      if (
+        status.status !== ConfigStatus.FIRST_TIME &&
+        !options.skipInteractive
+      ) {
         return {
           success: false,
           configPath: '',
@@ -130,7 +139,6 @@ export class FirstTimeSetupGuide {
         configScope: scope,
         skippedSteps,
       };
-
     } catch (error) {
       return {
         success: false,
@@ -147,7 +155,7 @@ export class FirstTimeSetupGuide {
    */
   private async buildInitialConfig(
     options: SetupOptions,
-    skippedSteps: SetupStep[]
+    skippedSteps: SetupStep[],
   ): Promise<Partial<UnifiedConfig>> {
     const config: Partial<UnifiedConfig> = {};
 
@@ -155,8 +163,8 @@ export class FirstTimeSetupGuide {
     if (options.presetApiKeys?.openai) {
       config.api = {
         openaiApiKey: options.presetApiKeys.openai,
-        openaiBaseUrl: "",
-        openaiModel: "",
+        openaiBaseUrl: '',
+        openaiModel: '',
       };
     }
     // 不再从环境变量自动获取，要求用户手动配置
@@ -170,10 +178,6 @@ export class FirstTimeSetupGuide {
 
     return config;
   }
-
-
-
-
 
   /**
    * 生成设置完成消息
@@ -230,7 +234,12 @@ export class FirstTimeSetupGuide {
     if (status.issues.length > 0) {
       report += `### ⚠️ 发现的问题\n\n`;
       for (const issue of status.issues) {
-        const icon = issue.severity === 'error' ? '❌' : issue.severity === 'warning' ? '⚠️' : 'ℹ️';
+        const icon =
+          issue.severity === 'error'
+            ? '❌'
+            : issue.severity === 'warning'
+              ? '⚠️'
+              : 'ℹ️';
         report += `${icon} **${issue.message}**\n`;
         if (issue.suggestion) {
           report += `   💡 建议: ${issue.suggestion}\n`;

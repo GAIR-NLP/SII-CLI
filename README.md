@@ -66,22 +66,26 @@ npx @gair/sii-cli
 #### Method 2: Build from Source
 
 1.  **Clone the repository**
+
     ```bash
     git clone https://github.com/GAIR-NLP/sii-cli.git
     cd sii-cli
     ```
 
 2.  **Install dependencies**
+
     ```bash
     npm install
     ```
 
 3.  **Build the project**
+
     ```bash
     npm run build && npm run bundle
     ```
 
 4.  **Run the CLI**
+
     ```bash
     # Run directly from bundle
     ./bundle/sii.js
@@ -117,6 +121,7 @@ npm install -g .                # Install fresh build
 ```
 
 > 💡 **Tip**: Always perform a clean build when:
+>
 > - Switching between different versions or branches
 > - Encountering unexpected build or runtime errors
 > - After pulling major updates from the repository
@@ -161,11 +166,13 @@ npm install -g @gair/sii-cli
 If you encounter permission errors during global installation:
 
 **Option 1: Use sudo (Quick Fix)**
+
 ```bash
 sudo npm install -g @gair/sii-cli
 ```
 
 **Option 2: Configure npm Global Directory (Recommended)**
+
 ```bash
 # Create a directory for global packages
 mkdir ~/.npm-global
@@ -184,6 +191,7 @@ npm install -g @gair/sii-cli
 ```
 
 **Option 3: Use Local Installation**
+
 ```bash
 # Install locally and create an alias
 npm install @gair/sii-cli
@@ -194,10 +202,12 @@ source ~/.bashrc
 #### Windows Installation Issues
 
 **Option 1: Run as Administrator**
+
 - Open Command Prompt or PowerShell as Administrator
 - Run: `npm install -g @gair/sii-cli`
 
 **Option 2: Use Windows Package Manager**
+
 ```powershell
 # If you have winget installed
 winget install nodejs
@@ -209,6 +219,7 @@ npm install -g @gair/sii-cli
 #### Setting Up PATH (If Needed)
 
 **Linux/macOS:**
+
 ```bash
 # Check if npm global bin is in PATH
 npm config get prefix
@@ -219,6 +230,7 @@ source ~/.bashrc
 ```
 
 **Windows:**
+
 ```cmd
 # Check npm global directory
 npm config get prefix
@@ -243,6 +255,7 @@ sii --help
 #### Refresh Environment Variables
 
 **Linux/macOS:**
+
 ```bash
 # Reload shell configuration
 source ~/.bashrc    # For bash
@@ -252,6 +265,7 @@ source ~/.zshrc     # For zsh
 ```
 
 **Windows:**
+
 ```cmd
 # Restart Command Prompt/PowerShell
 # Or refresh environment variables
@@ -263,6 +277,7 @@ refreshenv          # If using Chocolatey
 ### Basic Commands
 
 Start SII CLI:
+
 ```bash
 # If installed globally
 sii
@@ -351,6 +366,7 @@ SII CLI supports multiple AI providers. You can configure your API settings thro
 #### Configuration Methods
 
 1. **Interactive Configuration (Recommended)**
+
    ```bash
    # Run SII CLI and follow the setup wizard
    sii
@@ -358,6 +374,7 @@ SII CLI supports multiple AI providers. You can configure your API settings thro
    ```
 
 2. **Command Line Options**
+
    ```bash
    # Configure via command line
    sii --openai-api-key "your_api_key_here" \
@@ -366,6 +383,7 @@ SII CLI supports multiple AI providers. You can configure your API settings thro
    ```
 
 3. **SII Environment Variables (Recommended)**
+
    ```bash
    # SII CLI uses SII_ prefixed environment variables
    export SII_OPENAI_API_KEY="your_api_key_here"
@@ -374,6 +392,7 @@ SII CLI supports multiple AI providers. You can configure your API settings thro
    ```
 
 4. **Legacy Environment Variables (Auto-Migration)**
+
    ```bash
    # Traditional variables (will prompt for migration to SII_ prefix)
    export OPENAI_API_KEY="your_api_key_here"
@@ -384,7 +403,8 @@ SII CLI supports multiple AI providers. You can configure your API settings thro
    # SII_OPENAI_API_KEY, SII_OPENAI_BASE_URL, SII_OPENAI_MODEL
    ```
 
-5. **DAIR Account Authentication**
+5. **SII Account Authentication**
+
    ```bash
    # Configure DAIR credentials
    export SII_DAIR_USERNAME="your_username"
@@ -394,6 +414,7 @@ SII CLI supports multiple AI providers. You can configure your API settings thro
 
 6. **Project `.env` File**
    Create a `.env` file in your project root:
+
    ```env
    # Recommended: Use SII_ prefixed variables
    SII_OPENAI_API_KEY=your_api_key_here
@@ -413,7 +434,7 @@ SII CLI supports multiple AI providers. You can configure your API settings thro
 
 #### API Provider Options
 
-**DAIR Account (Recommended)** - GAIR-NLP's AI Research Infrastructure
+**SII Account (Recommended)** - GAIR-NLP's AI Research Infrastructure
 
 ```bash
 # Configure DAIR credentials
@@ -423,6 +444,7 @@ export SII_DAIR_BASE_URL="http://hk.opensii.ai:8001"  # Optional
 ```
 
 DAIR provides:
+
 - ✅ **Specialized Models**: Fine-tuned models for software engineering tasks
 - ✅ **Enhanced Search**: Integrated web search capabilities optimized for development
 - ✅ **Token Management**: Automatic authentication and token lifecycle management
@@ -629,6 +651,7 @@ See [CONTRIBUTING.md](./CONTRIBUTING.md) to learn how to contribute to the proje
 **Problem**: After installation, running `sii` shows "command not found"
 
 **Solutions**:
+
 ```bash
 # Check if package is installed
 npm list -g @gair/sii-cli
@@ -651,6 +674,7 @@ source ~/.bashrc
 **Problem**: `EACCES` or permission denied during installation
 
 **Solutions**:
+
 ```bash
 # Option 1: Use sudo (Linux/macOS)
 sudo npm install -g @gair/sii-cli
@@ -671,6 +695,7 @@ npx @gair/sii-cli
 **Problem**: API key not working or authentication errors
 
 **Solutions**:
+
 ```bash
 # Check current configuration
 sii --help
@@ -691,6 +716,7 @@ cat ~/.sii/config.json
 **Problem**: Compatibility errors or unexpected behavior
 
 **Solutions**:
+
 ```bash
 # Check Node.js version
 node --version
@@ -710,6 +736,7 @@ nvm use 20
 **Problem**: Connection errors or timeouts
 
 **Solutions**:
+
 ```bash
 # Configure proxy if needed
 sii --proxy "http://proxy.company.com:8080"
@@ -727,6 +754,7 @@ curl -I https://api.openai.com
 **Problem**: npm install fails or packages are corrupted
 
 **Solutions**:
+
 ```bash
 # Clear npm cache
 npm cache clean --force
@@ -774,6 +802,7 @@ curl -I https://api.openai.com
 This project is based on [Google Gemini CLI](https://github.com/google-gemini/gemini-cli) and [Qwen Code](https://github.com/QwenLM/Qwen-Code). We acknowledge and appreciate the excellent work of the Gemini CLI and Qwen Code teams.
 
 Special thanks to:
+
 - **Google Gemini CLI Team** - For the original foundation and architecture
 - **Qwen Team** - For their improvements and optimizations
 - **GAIR-NLP** - For continued development and maintenance

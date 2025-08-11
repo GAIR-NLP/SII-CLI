@@ -5,14 +5,14 @@
  */
 
 import {
-    AuthType,
-    DEFAULT_GEMINI_FLASH_MODEL,
-    DEFAULT_GEMINI_MODEL,
-    isApiError,
-    isGenericQuotaExceededError,
-    isProQuotaExceededError,
-    isStructuredError,
-    UserTierId,
+  AuthType,
+  DEFAULT_GEMINI_FLASH_MODEL,
+  DEFAULT_GEMINI_MODEL,
+  isApiError,
+  isGenericQuotaExceededError,
+  isProQuotaExceededError,
+  isStructuredError,
+  UserTierId,
 } from '@gair/sii-cli-core';
 
 // Free Tier message functions

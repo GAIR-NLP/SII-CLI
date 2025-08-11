@@ -25,137 +25,159 @@ export function DAIRLoginPrompt({
     'username' | 'password' | 'baseUrl'
   >('username');
 
-  const handleKeypress = useCallback(async (key: Key) => {
-    // Filter out focus change sequences
-    if (!key.sequence || key.sequence.length === 0) return;
+  const handleKeypress = useCallback(
+    async (key: Key) => {
+      // Filter out focus change sequences
+      if (!key.sequence || key.sequence.length === 0) return;
 
-    // Filter escape sequences that are not standard function keys
-    if (key.sequence.startsWith('\x1b')) {
-      const allowedEscapeKeys = ['escape', 'up', 'down', 'left', 'right', 'tab', 'home', 'end', 'pageup', 'pagedown'];
-      if (!allowedEscapeKeys.includes(key.name)) {
-        console.log(`[DEBUG] DAIRLoginPrompt filtered non-standard escape sequence: ${JSON.stringify(key.sequence)}, name: ${key.name}`);
-        return;
-      }
-    }
-
-    // Filter focus change control sequences
-    const focusChangeSequences = [
-      '\x1b[O',
-      '\x1b[I',
-      '\x1bO',
-      '\x1bI',
-    ];
-
-    if (focusChangeSequences.some(seq => key.sequence.startsWith(seq))) {
-      console.log(`[DEBUG] DAIRLoginPrompt filtered focus change sequence: ${JSON.stringify(key.sequence)}`);
-      return;
-    }
-
-    // Handle paste operations
-    if (key.paste) {
-      let cleanInput = (key.sequence || '')
-        .replace(/\u001b\[[0-9;]*[a-zA-Z]/g, '') // eslint-disable-line no-control-regex
-        .replace(/\[200~/g, '')
-        .replace(/\[201~/g, '')
-        .replace(/^\[|~$/g, '');
-
-      cleanInput = cleanInput
-        .split('')
-        .filter((ch) => ch.charCodeAt(0) >= 32)
-        .join('');
-
-      if (cleanInput.length > 0) {
-        console.log(`[DEBUG] DAIRLoginPrompt handling paste: ${cleanInput.length} characters`);
-        if (currentField === 'username') {
-          setUsername((prev) => prev + cleanInput);
-        } else if (currentField === 'password') {
-          setPassword((prev) => prev + cleanInput);
-        } else if (currentField === 'baseUrl') {
-          setBaseUrl((prev) => prev + cleanInput);
+      // Filter escape sequences that are not standard function keys
+      if (key.sequence.startsWith('\x1b')) {
+        const allowedEscapeKeys = [
+          'escape',
+          'up',
+          'down',
+          'left',
+          'right',
+          'tab',
+          'home',
+          'end',
+          'pageup',
+          'pagedown',
+        ];
+        if (!allowedEscapeKeys.includes(key.name)) {
+          console.log(
+            `[DEBUG] DAIRLoginPrompt filtered non-standard escape sequence: ${JSON.stringify(key.sequence)}, name: ${key.name}`,
+          );
+          return;
         }
       }
-      return;
-    }
 
-    // Handle paste shortcuts
-    if ((key.ctrl && key.sequence === 'v') || (key.meta && key.sequence === 'v')) {
-      console.log('[INFO] Paste shortcut detected. Use right-click menu or terminal paste function.');
-      return;
-    }
+      // Filter focus change control sequences
+      const focusChangeSequences = ['\x1b[O', '\x1b[I', '\x1bO', '\x1bI'];
 
-    // Handle special keys
-    if (key.name === 'return') {
-      if (currentField === 'username') {
-        setCurrentField('password');
+      if (focusChangeSequences.some((seq) => key.sequence.startsWith(seq))) {
+        console.log(
+          `[DEBUG] DAIRLoginPrompt filtered focus change sequence: ${JSON.stringify(key.sequence)}`,
+        );
         return;
-      } else if (currentField === 'password') {
-        setCurrentField('baseUrl');
+      }
+
+      // Handle paste operations
+      if (key.paste) {
+        let cleanInput = (key.sequence || '')
+          .replace(/\u001b\[[0-9;]*[a-zA-Z]/g, '') // eslint-disable-line no-control-regex
+          .replace(/\[200~/g, '')
+          .replace(/\[201~/g, '')
+          .replace(/^\[|~$/g, '');
+
+        cleanInput = cleanInput
+          .split('')
+          .filter((ch) => ch.charCodeAt(0) >= 32)
+          .join('');
+
+        if (cleanInput.length > 0) {
+          console.log(
+            `[DEBUG] DAIRLoginPrompt handling paste: ${cleanInput.length} characters`,
+          );
+          if (currentField === 'username') {
+            setUsername((prev) => prev + cleanInput);
+          } else if (currentField === 'password') {
+            setPassword((prev) => prev + cleanInput);
+          } else if (currentField === 'baseUrl') {
+            setBaseUrl((prev) => prev + cleanInput);
+          }
+        }
         return;
-      } else if (currentField === 'baseUrl') {
-        if (username.trim() && password.trim()) {
-          onSubmit(username.trim(), password.trim(), baseUrl.trim());
-        } else {
+      }
+
+      // Handle paste shortcuts
+      if (
+        (key.ctrl && key.sequence === 'v') ||
+        (key.meta && key.sequence === 'v')
+      ) {
+        console.log(
+          '[INFO] Paste shortcut detected. Use right-click menu or terminal paste function.',
+        );
+        return;
+      }
+
+      // Handle special keys
+      if (key.name === 'return') {
+        if (currentField === 'username') {
+          setCurrentField('password');
+          return;
+        } else if (currentField === 'password') {
+          setCurrentField('baseUrl');
+          return;
+        } else if (currentField === 'baseUrl') {
+          if (username.trim() && password.trim()) {
+            onSubmit(username.trim(), password.trim(), baseUrl.trim());
+          } else {
+            setCurrentField('username');
+          }
+        }
+        return;
+      }
+
+      if (key.name === 'escape') {
+        onCancel();
+        return;
+      }
+
+      if (key.name === 'backspace') {
+        if (currentField === 'username') {
+          setUsername((prev) => prev.slice(0, -1));
+        } else if (currentField === 'password') {
+          setPassword((prev) => prev.slice(0, -1));
+        } else if (currentField === 'baseUrl') {
+          setBaseUrl((prev) => prev.slice(0, -1));
+        }
+        return;
+      }
+
+      if (key.name === 'tab' || key.name === 'down') {
+        if (currentField === 'username') {
+          setCurrentField('password');
+        } else if (currentField === 'password') {
+          setCurrentField('baseUrl');
+        } else if (currentField === 'baseUrl') {
           setCurrentField('username');
         }
+        return;
       }
-      return;
-    }
 
-    if (key.name === 'escape') {
-      onCancel();
-      return;
-    }
-
-    if (key.name === 'backspace') {
-      if (currentField === 'username') {
-        setUsername((prev) => prev.slice(0, -1));
-      } else if (currentField === 'password') {
-        setPassword((prev) => prev.slice(0, -1));
-      } else if (currentField === 'baseUrl') {
-        setBaseUrl((prev) => prev.slice(0, -1));
-      }
-      return;
-    }
-
-    if (key.name === 'tab' || key.name === 'down') {
-      if (currentField === 'username') {
-        setCurrentField('password');
-      } else if (currentField === 'password') {
-        setCurrentField('baseUrl');
-      } else if (currentField === 'baseUrl') {
-        setCurrentField('username');
-      }
-      return;
-    }
-
-    if (key.name === 'up') {
-      if (currentField === 'username') {
-        setCurrentField('baseUrl');
-      } else if (currentField === 'password') {
-        setCurrentField('username');
-      } else if (currentField === 'baseUrl') {
-        setCurrentField('password');
-      }
-      return;
-    }
-
-    // Handle character input - only accept printable ASCII characters
-    if (!key.ctrl && !key.meta && key.sequence && key.sequence.length === 1) {
-      const char = key.sequence;
-      const charCode = char.charCodeAt(0);
-      if (charCode >= 32 && charCode <= 126) {
+      if (key.name === 'up') {
         if (currentField === 'username') {
-          setUsername((prev) => prev + char);
+          setCurrentField('baseUrl');
         } else if (currentField === 'password') {
-          setPassword((prev) => prev + char);
+          setCurrentField('username');
         } else if (currentField === 'baseUrl') {
-          setBaseUrl((prev) => prev + char);
+          setCurrentField('password');
         }
-      } else {
-        console.log(`[DEBUG] DAIRLoginPrompt filtered non-printable character: charCode=${charCode}, char=${JSON.stringify(char)}`);
+        return;
       }
-    }
-  }, [currentField, username, password, baseUrl, onSubmit, onCancel]);
+
+      // Handle character input - only accept printable ASCII characters
+      if (!key.ctrl && !key.meta && key.sequence && key.sequence.length === 1) {
+        const char = key.sequence;
+        const charCode = char.charCodeAt(0);
+        if (charCode >= 32 && charCode <= 126) {
+          if (currentField === 'username') {
+            setUsername((prev) => prev + char);
+          } else if (currentField === 'password') {
+            setPassword((prev) => prev + char);
+          } else if (currentField === 'baseUrl') {
+            setBaseUrl((prev) => prev + char);
+          }
+        } else {
+          console.log(
+            `[DEBUG] DAIRLoginPrompt filtered non-printable character: charCode=${charCode}, char=${JSON.stringify(char)}`,
+          );
+        }
+      }
+    },
+    [currentField, username, password, baseUrl, onSubmit, onCancel],
+  );
 
   useKeypress(handleKeypress, { isActive: true });
 
@@ -171,17 +193,17 @@ export function DAIRLoginPrompt({
       width="100%"
     >
       <Text bold color={Colors.AccentBlue}>
-        DAIR Account Login
+        SII Account Login
       </Text>
       <Box marginTop={1}>
-        <Text>
-          Please enter your DAIR account credentials to continue.
-        </Text>
+        <Text>Please enter your SII account credentials to continue.</Text>
       </Box>
       <Box marginTop={1} flexDirection="row">
         <Box width={12}>
           <Text
-            color={currentField === 'username' ? Colors.AccentBlue : Colors.Gray}
+            color={
+              currentField === 'username' ? Colors.AccentBlue : Colors.Gray
+            }
           >
             Username:
           </Text>
@@ -196,7 +218,9 @@ export function DAIRLoginPrompt({
       <Box marginTop={1} flexDirection="row">
         <Box width={12}>
           <Text
-            color={currentField === 'password' ? Colors.AccentBlue : Colors.Gray}
+            color={
+              currentField === 'password' ? Colors.AccentBlue : Colors.Gray
+            }
           >
             Password:
           </Text>
@@ -230,7 +254,8 @@ export function DAIRLoginPrompt({
       </Box>
       <Box marginTop={1}>
         <Text color={Colors.Gray}>
-          💡 Paste support: Right-click menu | Shift+Insert | Terminal native paste
+          💡 Paste support: Right-click menu | Shift+Insert | Terminal native
+          paste
         </Text>
       </Box>
     </Box>

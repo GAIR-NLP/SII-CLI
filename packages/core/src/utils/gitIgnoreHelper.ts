@@ -45,17 +45,18 @@ export class GitIgnoreHelper {
    */
   private hasExcludeRule(): boolean {
     const excludeFile = this.getExcludeFilePath();
-    
+
     try {
       const content = fs.readFileSync(excludeFile, 'utf-8');
-      const lines = content.split('\n').map(line => line.trim());
-      
+      const lines = content.split('\n').map((line) => line.trim());
+
       // 检查是否已经有 .sii/ 或 .sii 的规则
-      return lines.some(line => 
-        line === '.sii/' || 
-        line === '.sii' || 
-        line === `${GEMINI_DIR}/` || 
-        line === GEMINI_DIR
+      return lines.some(
+        (line) =>
+          line === '.sii/' ||
+          line === '.sii' ||
+          line === `${GEMINI_DIR}/` ||
+          line === GEMINI_DIR,
       );
     } catch {
       // 文件不存在或无法读取
@@ -68,7 +69,7 @@ export class GitIgnoreHelper {
    */
   private ensureInfoDirExists(): void {
     const infoDir = path.join(this.projectRoot, '.git', 'info');
-    
+
     try {
       if (!fs.existsSync(infoDir)) {
         fs.mkdirSync(infoDir, { recursive: true });
@@ -84,14 +85,14 @@ export class GitIgnoreHelper {
    */
   private addExcludeRule(): void {
     const excludeFile = this.getExcludeFilePath();
-    
+
     try {
       // 确保 info 目录存在
       this.ensureInfoDirExists();
-      
+
       let content = '';
       let needsNewline = false;
-      
+
       // 读取现有内容
       try {
         content = fs.readFileSync(excludeFile, 'utf-8');
@@ -100,11 +101,11 @@ export class GitIgnoreHelper {
       } catch {
         // 文件不存在，将创建新文件
       }
-      
+
       // 添加注释和规则
-      const ruleComment = '# Sii CLI temporary files and conversation logs';
+      const ruleComment = '# SII CLI temporary files and conversation logs';
       const rule = `${GEMINI_DIR}/`;
-      
+
       let newContent = content;
       if (needsNewline) {
         newContent += '\n';
@@ -113,9 +114,9 @@ export class GitIgnoreHelper {
         newContent += '\n';
       }
       newContent += `${ruleComment}\n${rule}\n`;
-      
+
       fs.writeFileSync(excludeFile, newContent, 'utf-8');
-      
+
       console.log(`✅ 已自动配置 Git 忽略 ${GEMINI_DIR}/ 文件夹`);
       console.log(`📁 配置位置: ${excludeFile}`);
     } catch (error) {
@@ -144,10 +145,12 @@ export class GitIgnoreHelper {
 
       // 添加忽略规则
       this.addExcludeRule();
-      
     } catch (error) {
       // 静默处理错误，不影响主程序运行
-      console.warn('Warning: Failed to auto-configure Git ignore for .sii folder:', error);
+      console.warn(
+        'Warning: Failed to auto-configure Git ignore for .sii folder:',
+        error,
+      );
     }
   }
 
@@ -173,7 +176,7 @@ export class GitIgnoreHelper {
       try {
         execSync(`git check-ignore "${siiPath}"`, {
           cwd: this.projectRoot,
-          stdio: 'pipe'
+          stdio: 'pipe',
         });
         return true; // 如果命令成功，说明被忽略了
       } catch {
@@ -190,7 +193,7 @@ export class GitIgnoreHelper {
    */
   public removeExcludeRule(): void {
     const excludeFile = this.getExcludeFilePath();
-    
+
     try {
       if (!fs.existsSync(excludeFile)) {
         return;
@@ -198,25 +201,24 @@ export class GitIgnoreHelper {
 
       const content = fs.readFileSync(excludeFile, 'utf-8');
       const lines = content.split('\n');
-      
+
       // 移除相关的行
-      const filteredLines = lines.filter(line => {
+      const filteredLines = lines.filter((line) => {
         const trimmed = line.trim();
         return !(
-          trimmed === '.sii/' || 
-          trimmed === '.sii' || 
-          trimmed === `${GEMINI_DIR}/` || 
+          trimmed === '.sii/' ||
+          trimmed === '.sii' ||
+          trimmed === `${GEMINI_DIR}/` ||
           trimmed === GEMINI_DIR ||
-          trimmed === '# Sii CLI temporary files and conversation logs'
+          trimmed === '# SII CLI temporary files and conversation logs'
         );
       });
-      
+
       // 如果有变化，写回文件
       if (filteredLines.length !== lines.length) {
         fs.writeFileSync(excludeFile, filteredLines.join('\n'), 'utf-8');
         console.log(`✅ 已移除 Git 忽略 ${GEMINI_DIR}/ 的配置`);
       }
-      
     } catch (error) {
       console.warn('Failed to remove exclude rule:', error);
     }
@@ -226,7 +228,9 @@ export class GitIgnoreHelper {
 /**
  * 便捷函数：自动配置当前项目的 Git 忽略
  */
-export function autoConfigureGitIgnore(projectRoot: string = process.cwd()): void {
+export function autoConfigureGitIgnore(
+  projectRoot: string = process.cwd(),
+): void {
   const helper = new GitIgnoreHelper(projectRoot);
   helper.autoConfigureGitIgnore();
 }
@@ -234,7 +238,7 @@ export function autoConfigureGitIgnore(projectRoot: string = process.cwd()): voi
 /**
  * 便捷函数：检查 .sii 文件夹是否被忽略
  */
-export function isSiiIgnored(projectRoot: string = process.cwd()): boolean {
+export function isSIIIgnored(projectRoot: string = process.cwd()): boolean {
   const helper = new GitIgnoreHelper(projectRoot);
   return helper.isIgnored();
 }

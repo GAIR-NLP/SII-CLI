@@ -5,10 +5,10 @@
  */
 
 import {
-    AuthType,
-    Config,
-    clearCachedCredentialFile,
-    getErrorMessage,
+  AuthType,
+  Config,
+  clearCachedCredentialFile,
+  getErrorMessage,
 } from '@gair/sii-cli-core';
 import { useCallback, useEffect, useState } from 'react';
 import { LoadedSettings, SettingScope } from '../../config/settings.js';

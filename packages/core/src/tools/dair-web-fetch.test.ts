@@ -43,16 +43,20 @@ describe('DAIRWebFetchTool', () => {
 
     it('should return error if no DAIR credentials', () => {
       const tool = new DAIRWebFetchTool(mockConfig);
-      const result = tool.validateParams({ prompt: 'fetch https://example.com' });
+      const result = tool.validateParams({
+        prompt: 'fetch https://example.com',
+      });
       expect(result).toContain('DAIR credentials not found');
     });
 
     it('should return null for valid params with credentials', () => {
       process.env.SII_DAIR_USERNAME = 'testuser';
       process.env.SII_DAIR_PASSWORD = 'testpass';
-      
+
       const tool = new DAIRWebFetchTool(mockConfig);
-      const result = tool.validateParams({ prompt: 'fetch https://example.com' });
+      const result = tool.validateParams({
+        prompt: 'fetch https://example.com',
+      });
       expect(result).toBeNull();
     });
   });
@@ -80,14 +84,16 @@ describe('DAIRWebFetchTool', () => {
     it('should convert github urls to raw format', async () => {
       const tool = new DAIRWebFetchTool(mockConfig);
       const params = {
-        prompt: 'fetch https://github.com/google/gemini-react/blob/main/README.md',
+        prompt:
+          'fetch https://github.com/google/gemini-react/blob/main/README.md',
       };
       const confirmationDetails = await tool.shouldConfirmExecute(params);
 
       expect(confirmationDetails).toEqual({
         type: 'info',
         title: 'Confirm DAIR Web Fetch',
-        prompt: 'fetch https://github.com/google/gemini-react/blob/main/README.md',
+        prompt:
+          'fetch https://github.com/google/gemini-react/blob/main/README.md',
         urls: [
           'https://raw.githubusercontent.com/google/gemini-react/main/README.md',
         ],
@@ -137,8 +143,11 @@ describe('DAIRWebFetchTool', () => {
 
     it('should return error for invalid params', async () => {
       const tool = new DAIRWebFetchTool(mockConfig);
-      const result = await tool.execute({ prompt: '' }, new AbortController().signal);
-      
+      const result = await tool.execute(
+        { prompt: '' },
+        new AbortController().signal,
+      );
+
       expect(result.llmContent).toContain('Error: Invalid parameters');
     });
 
@@ -146,9 +155,9 @@ describe('DAIRWebFetchTool', () => {
       const tool = new DAIRWebFetchTool(mockConfig);
       const result = await tool.execute(
         { prompt: 'no urls here' },
-        new AbortController().signal
+        new AbortController().signal,
       );
-      
+
       expect(result.llmContent).toContain('No URL found');
     });
 
@@ -164,10 +173,11 @@ describe('DAIRWebFetchTool', () => {
         if (url.includes('/engineer/browse')) {
           return Promise.resolve({
             ok: true,
-            json: () => Promise.resolve({
-              success: true,
-              content: 'Test content from the webpage',
-            }),
+            json: () =>
+              Promise.resolve({
+                success: true,
+                content: 'Test content from the webpage',
+              }),
           });
         }
         return Promise.reject(new Error('Unexpected URL'));
@@ -176,12 +186,14 @@ describe('DAIRWebFetchTool', () => {
       const tool = new DAIRWebFetchTool(mockConfig);
       const result = await tool.execute(
         { prompt: 'fetch https://example.com' },
-        new AbortController().signal
+        new AbortController().signal,
       );
 
       expect(result.llmContent).toContain('Successfully fetched content');
       expect(result.llmContent).toContain('Test content from the webpage');
-      expect(result.returnDisplay).toContain('Content processed from 1 URL(s) via DAIR');
+      expect(result.returnDisplay).toContain(
+        'Content processed from 1 URL(s) via DAIR',
+      );
     });
 
     it('should handle authentication failure', async () => {
@@ -200,7 +212,7 @@ describe('DAIRWebFetchTool', () => {
       const tool = new DAIRWebFetchTool(mockConfig);
       const result = await tool.execute(
         { prompt: 'fetch https://example.com' },
-        new AbortController().signal
+        new AbortController().signal,
       );
 
       expect(result.llmContent).toContain('Error');
@@ -228,7 +240,7 @@ describe('DAIRWebFetchTool', () => {
       const tool = new DAIRWebFetchTool(mockConfig);
       const result = await tool.execute(
         { prompt: 'fetch https://example.com' },
-        new AbortController().signal
+        new AbortController().signal,
       );
 
       expect(result.llmContent).toContain('Failed to fetch content');
@@ -240,8 +252,10 @@ describe('DAIRWebFetchTool', () => {
       const tool = new DAIRWebFetchTool(mockConfig);
       const longPrompt = 'a'.repeat(150);
       const description = tool.getDescription({ prompt: longPrompt });
-      
-      expect(description).toContain('Processing URLs and instructions via DAIR');
+
+      expect(description).toContain(
+        'Processing URLs and instructions via DAIR',
+      );
       expect(description.length).toBeLessThan(200);
     });
   });

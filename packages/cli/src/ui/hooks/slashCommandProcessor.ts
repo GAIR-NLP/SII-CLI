@@ -5,10 +5,10 @@
  */
 
 import {
-    Config,
-    GitService,
-    Logger,
-    ToolConfirmationOutcome,
+  Config,
+  GitService,
+  Logger,
+  ToolConfirmationOutcome,
 } from '@gair/sii-cli-core';
 import { type PartListUnion } from '@google/genai';
 import process from 'node:process';
@@ -21,11 +21,11 @@ import { McpPromptLoader } from '../../services/McpPromptLoader.js';
 import { type CommandContext, type SlashCommand } from '../commands/types.js';
 import { useSessionStats } from '../contexts/SessionContext.js';
 import {
-    HistoryItem,
-    HistoryItemWithoutId,
-    Message,
-    MessageType,
-    SlashCommandProcessorResult,
+  HistoryItem,
+  HistoryItemWithoutId,
+  Message,
+  MessageType,
+  SlashCommandProcessorResult,
 } from '../types.js';
 import { UseHistoryManagerReturn } from './useHistoryManager.js';
 import { useStateAndRef } from './useStateAndRef.js';

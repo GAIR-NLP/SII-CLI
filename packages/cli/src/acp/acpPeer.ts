@@ -7,20 +7,20 @@
 import { ReadableStream, WritableStream } from 'node:stream/web';
 
 import {
-    AuthType,
-    Config,
-    GeminiChat,
-    ToolCallConfirmationDetails,
-    ToolConfirmationOutcome,
-    ToolRegistry,
-    ToolResult,
-    clearCachedCredentialFile,
-    convertToFunctionResponse,
-    getErrorMessage,
-    getErrorStatus,
-    isNodeError,
-    isWithinRoot,
-    logToolCall,
+  AuthType,
+  Config,
+  GeminiChat,
+  ToolCallConfirmationDetails,
+  ToolConfirmationOutcome,
+  ToolRegistry,
+  ToolResult,
+  clearCachedCredentialFile,
+  convertToFunctionResponse,
+  getErrorMessage,
+  getErrorStatus,
+  isNodeError,
+  isWithinRoot,
+  logToolCall,
 } from '@gair/sii-cli-core';
 import { Content, FunctionCall, Part, PartListUnion } from '@google/genai';
 import * as fs from 'fs/promises';

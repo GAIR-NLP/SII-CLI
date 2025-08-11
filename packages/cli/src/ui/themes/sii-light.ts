@@ -24,8 +24,8 @@ const siiLightColors: ColorsTheme = {
   GradientColors: ['#399ee6', '#86b300'],
 };
 
-export const SiiLight: Theme = new Theme(
-  'Sii Light',
+export const SIILight: Theme = new Theme(
+  'SII Light',
   'light',
   {
     hljs: {

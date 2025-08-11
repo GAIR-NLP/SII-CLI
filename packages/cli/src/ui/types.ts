@@ -5,8 +5,8 @@
  */
 
 import {
-    ToolCallConfirmationDetails,
-    ToolResultDisplay,
+  ToolCallConfirmationDetails,
+  ToolResultDisplay,
 } from '@gair/sii-cli-core';
 
 // Only defining the state enum needed by the UI

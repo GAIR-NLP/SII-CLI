@@ -30,9 +30,8 @@ vi.mock('read-package-up', () => ({
 }));
 
 vi.mock('@gair/sii-cli-core', async () => {
-  const actualServer = await vi.importActual<typeof ServerConfig>(
-    '@gair/sii-cli-core',
-  );
+  const actualServer =
+    await vi.importActual<typeof ServerConfig>('@gair/sii-cli-core');
   return {
     ...actualServer,
     loadEnvironment: vi.fn(),

@@ -13,7 +13,10 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { ConfigManager } from './configManager.js';
 import { ConfigScope, UnifiedConfig } from './configSchema.js';
-import { getConfigTemplate, getConfigTemplateDescription } from './configTemplates.js';
+import {
+  getConfigTemplate,
+  getConfigTemplateDescription,
+} from './configTemplates.js';
 
 /**
  * 初始化选项
@@ -64,7 +67,10 @@ export class ConfigInitializer {
   /**
    * 初始化配置
    */
-  async initializeConfig(scope: ConfigScope, options: InitOptions = {}): Promise<InitResult> {
+  async initializeConfig(
+    scope: ConfigScope,
+    options: InitOptions = {},
+  ): Promise<InitResult> {
     try {
       const configPaths = this.configManager.getConfigPaths();
       const configPath = configPaths[scope];
@@ -102,9 +108,9 @@ export class ConfigInitializer {
 
       // 获取配置模板
       const template = getConfigTemplate(scope);
-      
+
       // 应用自定义配置
-      const finalConfig = options.customConfig 
+      const finalConfig = options.customConfig
         ? this.mergeConfig(template, options.customConfig)
         : template;
 
@@ -117,7 +123,6 @@ export class ConfigInitializer {
         created: !exists,
         config: finalConfig,
       };
-
     } catch (error) {
       return {
         success: false,
@@ -134,18 +139,18 @@ export class ConfigInitializer {
    */
   generateInitDescription(scope: ConfigScope, result: InitResult): string {
     const scopeName = this.getScopeName(scope);
-    
+
     if (!result.success) {
       return `## ❌ ${scopeName}配置初始化失败\n\n错误: ${result.error}`;
     }
 
     let output = `## 🎉 ${scopeName}配置初始化完成\n\n`;
     output += `配置文件已${result.created ? '创建' : '更新'}于: \`${result.configPath}\`\n\n`;
-    
+
     // 添加配置描述
     const description = getConfigTemplateDescription(scope);
     output += `### 配置说明\n\n${description}\n\n`;
-    
+
     // 显示应用的配置项
     output += '### 已应用的配置:\n\n';
     for (const [section, settings] of Object.entries(result.config)) {
@@ -157,7 +162,7 @@ export class ConfigInitializer {
         output += '\n';
       }
     }
-    
+
     // 添加后续操作建议
     output += '### 下一步操作:\n\n';
     output += '1. 使用 `/config list` 查看所有设置\n';
@@ -270,7 +275,8 @@ export class ConfigInitializer {
     output += '## 🤔 您希望如何处理？\n\n';
     output += '**选项说明**:\n';
     output += '- **覆盖 (overwrite)**: 用默认模板完全替换现有配置\n';
-    output += '- **合并 (merge)**: 将默认模板与现有配置合并，保留您的自定义设置\n';
+    output +=
+      '- **合并 (merge)**: 将默认模板与现有配置合并，保留您的自定义设置\n';
     output += '- **取消 (cancel)**: 保持现有配置不变\n';
     output += '- **仅查看 (view)**: 只查看配置内容，不做任何修改\n\n';
     output += '请选择您的操作...\n';
@@ -284,7 +290,7 @@ export class ConfigInitializer {
   async executeUserAction(
     scope: ConfigScope,
     action: UserAction,
-    options: InitOptions = {}
+    options: InitOptions = {},
   ): Promise<InitResult> {
     switch (action) {
       case UserAction.OVERWRITE:
@@ -325,7 +331,10 @@ export class ConfigInitializer {
   /**
    * 与现有配置合并
    */
-  private async mergeWithExistingConfig(scope: ConfigScope, options: InitOptions): Promise<InitResult> {
+  private async mergeWithExistingConfig(
+    scope: ConfigScope,
+    options: InitOptions,
+  ): Promise<InitResult> {
     try {
       const configPaths = this.configManager.getConfigPaths();
       const configPath = configPaths[scope];
@@ -354,7 +363,6 @@ export class ConfigInitializer {
         created: false,
         config: finalConfig,
       };
-
     } catch (error) {
       return {
         success: false,
@@ -369,7 +377,10 @@ export class ConfigInitializer {
   /**
    * 合并配置
    */
-  private mergeConfig(base: Partial<UnifiedConfig>, custom: Partial<UnifiedConfig>): Partial<UnifiedConfig> {
+  private mergeConfig(
+    base: Partial<UnifiedConfig>,
+    custom: Partial<UnifiedConfig>,
+  ): Partial<UnifiedConfig> {
     const result = { ...base };
 
     for (const [key, value] of Object.entries(custom)) {
@@ -424,7 +435,7 @@ export class ConfigInitializer {
       return String(value);
     }
     if (Array.isArray(value)) {
-      return `[${value.map(v => this.formatConfigValue(v)).join(', ')}]`;
+      return `[${value.map((v) => this.formatConfigValue(v)).join(', ')}]`;
     }
     if (typeof value === 'object') {
       return JSON.stringify(value);

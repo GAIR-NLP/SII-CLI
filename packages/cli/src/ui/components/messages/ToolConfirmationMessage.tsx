@@ -5,19 +5,19 @@
  */
 
 import {
-    Config,
-    ToolCallConfirmationDetails,
-    ToolConfirmationOutcome,
-    ToolExecuteConfirmationDetails,
-    ToolMcpConfirmationDetails,
+  Config,
+  ToolCallConfirmationDetails,
+  ToolConfirmationOutcome,
+  ToolExecuteConfirmationDetails,
+  ToolMcpConfirmationDetails,
 } from '@gair/sii-cli-core';
 import { Box, Text, useInput } from 'ink';
 import React from 'react';
 import { Colors } from '../../colors.js';
 import { MaxSizedBox } from '../shared/MaxSizedBox.js';
 import {
-    RadioButtonSelect,
-    RadioSelectItem,
+  RadioButtonSelect,
+  RadioSelectItem,
 } from '../shared/RadioButtonSelect.js';
 import { DiffRenderer } from './DiffRenderer.js';
 

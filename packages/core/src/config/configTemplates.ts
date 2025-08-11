@@ -138,39 +138,42 @@ export function validateConfigTemplateConsistency(): {
   errors: string[];
 } {
   const errors: string[] = [];
-  
+
   try {
     const globalTemplate = getGlobalConfigTemplate();
     const projectTemplate = getProjectConfigTemplate();
-    
+
     // 检查全局模板的遥测配置是否与 DEFAULT_CONFIG 一致
     if (globalTemplate.telemetry) {
       const defaultTelemetry = DEFAULT_CONFIG.telemetry;
       if (defaultTelemetry) {
         for (const [key, value] of Object.entries(defaultTelemetry)) {
           if ((globalTemplate.telemetry as any)[key] !== value) {
-            errors.push(`Global template telemetry.${key} (${(globalTemplate.telemetry as any)[key]}) differs from DEFAULT_CONFIG (${value})`);
+            errors.push(
+              `Global template telemetry.${key} (${(globalTemplate.telemetry as any)[key]}) differs from DEFAULT_CONFIG (${value})`,
+            );
           }
         }
       }
     }
-    
+
     // 检查项目模板的工具配置是否与 DEFAULT_CONFIG 一致
     if (projectTemplate.tools) {
       const defaultTools = DEFAULT_CONFIG.tools;
       if (defaultTools) {
         for (const [key, value] of Object.entries(defaultTools)) {
           if ((projectTemplate.tools as any)[key] !== value) {
-            errors.push(`Project template tools.${key} (${(projectTemplate.tools as any)[key]}) differs from DEFAULT_CONFIG (${value})`);
+            errors.push(
+              `Project template tools.${key} (${(projectTemplate.tools as any)[key]}) differs from DEFAULT_CONFIG (${value})`,
+            );
           }
         }
       }
     }
-    
   } catch (error) {
     errors.push(`Template validation error: ${error}`);
   }
-  
+
   return {
     valid: errors.length === 0,
     errors,

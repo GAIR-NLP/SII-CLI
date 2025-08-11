@@ -7,11 +7,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
-    Chat,
-    Content,
-    EmbedContentResponse,
-    GenerateContentResponse,
-    GoogleGenAI,
+  Chat,
+  Content,
+  EmbedContentResponse,
+  GenerateContentResponse,
+  GoogleGenAI,
 } from '@google/genai';
 import { Config } from '../config/config.js';
 import { DEFAULT_GEMINI_FLASH_MODEL } from '../config/models.js';

@@ -117,7 +117,10 @@ export class GeminiClient {
     this.loopDetector = new LoopDetectionService(config);
   }
 
-  async initialize(contentGeneratorConfig: ContentGeneratorConfig, notificationHandler?: any) {
+  async initialize(
+    contentGeneratorConfig: ContentGeneratorConfig,
+    notificationHandler?: any,
+  ) {
     this.contentGenerator = await createContentGenerator(
       contentGeneratorConfig,
       this.config,
@@ -186,7 +189,7 @@ export class GeminiClient {
       maxItems: this.config.getMaxFolderItems(),
     });
     const context = `
-  This is the Sii Cli. We are setting up the context for our chat.
+  This is the SII Cli. We are setting up the context for our chat.
   Today's date is ${today}.
   My operating system is: ${platform}
   I'm currently working in the directory: ${cwd}

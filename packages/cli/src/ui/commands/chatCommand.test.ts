@@ -5,22 +5,22 @@
  */
 
 import {
-    afterEach,
-    beforeEach,
-    describe,
-    expect,
-    it,
-    Mocked,
-    vi,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  Mocked,
+  vi,
 } from 'vitest';
 
 import { GeminiClient } from '@gair/sii-cli-core';
 import { Content } from '@google/genai';
 import { createMockCommandContext } from '../../test-utils/mockCommandContext.js';
 import {
-    type CommandContext,
-    MessageActionReturn,
-    SlashCommand,
+  type CommandContext,
+  MessageActionReturn,
+  SlashCommand,
 } from './types.js';
 
 import { Stats } from 'fs';

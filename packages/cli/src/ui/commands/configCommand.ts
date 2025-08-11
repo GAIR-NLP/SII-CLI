@@ -5,24 +5,21 @@
  */
 
 import {
-  ConfigCategory,
-  ConfigInitializer,
-  ConfigPersistenceManager,
-  ConfigScope,
-  ConfigStatusChecker,
-  FirstTimeSetupGuide,
-  formatAuthStatusDetailed,
-  getAuthErrorGuidance,
-  getAuthStatusFromGenerator,
-  getGlobalConfigAdapter,
-  SiiEnvironmentManager,
-  UserAction
+    ConfigCategory,
+    ConfigInitializer,
+    ConfigPersistenceManager,
+    ConfigScope,
+    ConfigStatusChecker,
+    FirstTimeSetupGuide,
+    formatAuthStatusDetailed,
+    getAuthErrorGuidance,
+    getAuthStatusFromGenerator,
+    getGlobalConfigAdapter,
+    SIIEnvironmentManager,
+    UserAction,
 } from '@gair/sii-cli-core';
 import { MessageType } from '../types.js';
-import {
-  CommandKind,
-  SlashCommand
-} from './types.js';
+import { CommandKind, SlashCommand } from './types.js';
 
 export const configCommand: SlashCommand = {
   name: 'config',
@@ -31,7 +28,8 @@ export const configCommand: SlashCommand = {
   subCommands: [
     {
       name: 'init',
-      description: 'Initialize configuration. Use --global or -g for global config. Options: --overwrite (replace existing), --merge (merge with existing).',
+      description:
+        'Initialize configuration. Use --global or -g for global config. Options: --overwrite (replace existing), --merge (merge with existing).',
       kind: CommandKind.BUILT_IN,
       action: async (context, args) => {
         const adapter = getGlobalConfigAdapter();
@@ -39,14 +37,16 @@ export const configCommand: SlashCommand = {
 
         try {
           // 解析参数
-          const isGlobal = args && (args.includes('--global') || args.includes('-g'));
+          const isGlobal =
+            args && (args.includes('--global') || args.includes('-g'));
           const scope = isGlobal ? ConfigScope.GLOBAL : ConfigScope.PROJECT;
 
           // 使用 ConfigInitializer 进行初始化
           const initializer = new ConfigInitializer(configManager);
 
           // 检查是否有特殊操作参数
-          const shouldOverwrite = args && (args.includes('--overwrite') || args.includes('--force'));
+          const shouldOverwrite =
+            args && (args.includes('--overwrite') || args.includes('--force'));
           const shouldMerge = args && args.includes('--merge');
 
           // 调试信息
@@ -65,7 +65,8 @@ export const configCommand: SlashCommand = {
               // 继续执行下面的逻辑
             } else {
               // 显示现有配置和交互式提示
-              const promptText = initializer.generateExistingConfigPrompt(scope);
+              const promptText =
+                initializer.generateExistingConfigPrompt(scope);
 
               context.ui.addItem(
                 {
@@ -90,13 +91,22 @@ export const configCommand: SlashCommand = {
           let result;
           if (shouldOverwrite) {
             // 覆盖现有配置
-            result = await initializer.initializeConfig(scope, { createDir: true, overwrite: true });
+            result = await initializer.initializeConfig(scope, {
+              createDir: true,
+              overwrite: true,
+            });
           } else if (shouldMerge) {
             // 合并配置
-            result = await initializer.executeUserAction(scope, UserAction.MERGE, { createDir: true });
+            result = await initializer.executeUserAction(
+              scope,
+              UserAction.MERGE,
+              { createDir: true },
+            );
           } else {
             // 正常初始化（文件不存在的情况）
-            result = await initializer.initializeConfig(scope, { createDir: true });
+            result = await initializer.initializeConfig(scope, {
+              createDir: true,
+            });
           }
 
           // 生成描述信息
@@ -109,7 +119,6 @@ export const configCommand: SlashCommand = {
             },
             Date.now(),
           );
-
         } catch (error) {
           context.ui.addItem(
             {
@@ -123,7 +132,8 @@ export const configCommand: SlashCommand = {
     },
     {
       name: 'wizard',
-      description: 'Interactive configuration wizard to guide you through setup.',
+      description:
+        'Interactive configuration wizard to guide you through setup.',
       kind: CommandKind.BUILT_IN,
       action: async (context, args) => {
         const adapter = getGlobalConfigAdapter();
@@ -131,7 +141,8 @@ export const configCommand: SlashCommand = {
 
         try {
           // 解析参数
-          const isGlobal = args && (args.includes('--global') || args.includes('-g'));
+          const isGlobal =
+            args && (args.includes('--global') || args.includes('-g'));
           const scope = isGlobal ? ConfigScope.GLOBAL : ConfigScope.PROJECT;
           const scopeName = isGlobal ? '全局' : '项目';
 
@@ -157,20 +168,24 @@ export const configCommand: SlashCommand = {
 
           output += '2. **配置遥测设置** (可选):\n';
           output += '   `/config set telemetry.enabled true` - 启用遥测\n';
-          output += '   `/config set telemetry.centralizedLogging true` - 启用集中式日志\n\n';
+          output +=
+            '   `/config set telemetry.centralizedLogging true` - 启用集中式日志\n\n';
 
           output += '3. **设置UI偏好**:\n';
           output += '   `/config set ui.theme dark` - 深色主题\n';
           output += '   `/config set ui.compactMode true` - 紧凑模式\n\n';
 
           output += '4. **配置记忆设置**:\n';
-          output += '   `/config set memory.autoLoadMemory true` - 自动加载记忆\n';
-          output += '   `/config set memory.maxMemorySize null` - 无限制大小\n\n';
+          output +=
+            '   `/config set memory.autoLoadMemory true` - 自动加载记忆\n';
+          output +=
+            '   `/config set memory.maxMemorySize null` - 无限制大小\n\n';
 
           if (!isGlobal) {
             output += '5. **配置工具设置**:\n';
             output += '   `/config set tools.toolTimeout 60` - 工具超时60秒\n';
-            output += '   `/config set tools.confirmDangerousTools true` - 确认危险工具\n\n';
+            output +=
+              '   `/config set tools.confirmDangerousTools true` - 确认危险工具\n\n';
           }
 
           output += '### 快速配置选项:\n\n';
@@ -189,7 +204,6 @@ export const configCommand: SlashCommand = {
             },
             Date.now(),
           );
-
         } catch (error) {
           context.ui.addItem(
             {
@@ -203,7 +217,8 @@ export const configCommand: SlashCommand = {
     },
     {
       name: 'quick-start',
-      description: 'Quick configuration for common scenarios: development, production, minimal.',
+      description:
+        'Quick configuration for common scenarios: development, production, minimal.',
       kind: CommandKind.BUILT_IN,
       action: async (context, args) => {
         const adapter = getGlobalConfigAdapter();
@@ -341,7 +356,9 @@ export const configCommand: SlashCommand = {
           for (const [section, settings] of Object.entries(config)) {
             output += `**${section}**:\n`;
             for (const [key, value] of Object.entries(settings as any)) {
-              const formattedValue = configManager.getFormattedValue(`${section}.${key}`);
+              const formattedValue = configManager.getFormattedValue(
+                `${section}.${key}`,
+              );
               output += `- ${key}: ${formattedValue}\n`;
             }
             output += '\n';
@@ -359,7 +376,6 @@ export const configCommand: SlashCommand = {
             },
             Date.now(),
           );
-
         } catch (error) {
           context.ui.addItem(
             {
@@ -373,7 +389,8 @@ export const configCommand: SlashCommand = {
     },
     {
       name: 'template',
-      description: 'Show complete configuration template with all available options.',
+      description:
+        'Show complete configuration template with all available options.',
       kind: CommandKind.BUILT_IN,
       action: async (context) => {
         const adapter = getGlobalConfigAdapter();
@@ -384,7 +401,8 @@ export const configCommand: SlashCommand = {
           const metadata = configManager.getMetadata() as any[];
 
           let output = '## 📋 Complete Configuration Template\n\n';
-          output += 'This template shows all available configuration options with their default values and descriptions.\n\n';
+          output +=
+            'This template shows all available configuration options with their default values and descriptions.\n\n';
           output += '```json\n';
           output += JSON.stringify(defaults, null, 2);
           output += '\n```\n\n';
@@ -417,7 +435,8 @@ export const configCommand: SlashCommand = {
           output += '## 🚀 Quick Start\n\n';
           output += '1. Use `/config init` to create a project configuration\n';
           output += '2. Use `/config set <key> <value>` to modify settings\n';
-          output += '3. Use `/config help <key>` for detailed help on specific settings\n';
+          output +=
+            '3. Use `/config help <key>` for detailed help on specific settings\n';
 
           context.ui.addItem(
             {
@@ -426,7 +445,6 @@ export const configCommand: SlashCommand = {
             },
             Date.now(),
           );
-
         } catch (error) {
           context.ui.addItem(
             {
@@ -445,49 +463,60 @@ export const configCommand: SlashCommand = {
       action: async (context, args) => {
         const adapter = getGlobalConfigAdapter();
         const configManager = adapter.getConfigManager();
-        
+
         try {
           let scope: ConfigScope | undefined;
           let category: ConfigCategory | undefined;
-          
+
           // 解析参数
           if (args) {
             const parts = args.trim().split(/\s+/);
             for (const part of parts) {
               if (Object.values(ConfigScope).includes(part as ConfigScope)) {
                 scope = part as ConfigScope;
-              } else if (Object.values(ConfigCategory).includes(part as ConfigCategory)) {
+              } else if (
+                Object.values(ConfigCategory).includes(part as ConfigCategory)
+              ) {
                 category = part as ConfigCategory;
               }
             }
           }
-          
-          const config = scope ? configManager.getAll(scope) : configManager.getAll();
+
+          const config = scope
+            ? configManager.getAll(scope)
+            : configManager.getAll();
           const metadata = configManager.getMetadata() as any[];
-          
+
           let output = '## Configuration Settings\n\n';
-          
+
           if (scope) {
             output += `**Scope:** ${scope}\n\n`;
           } else {
             output += '**Scope:** All (merged)\n\n';
           }
-          
+
           // 按类别组织配置项
-          const categories = new Map<ConfigCategory, Array<{ key: string; value: any; meta: any }>>();
-          
+          const categories = new Map<
+            ConfigCategory,
+            Array<{ key: string; value: any; meta: any }>
+          >();
+
           for (const meta of metadata) {
             if (category && meta.category !== category) continue;
-            
-            const value = scope ? configManager.get(meta.key, scope) : configManager.get(meta.key);
+
+            const value = scope
+              ? configManager.get(meta.key, scope)
+              : configManager.get(meta.key);
             if (value !== undefined) {
               if (!categories.has(meta.category)) {
                 categories.set(meta.category, []);
               }
-              categories.get(meta.category)!.push({ key: meta.key, value, meta });
+              categories
+                .get(meta.category)!
+                .push({ key: meta.key, value, meta });
             }
           }
-          
+
           for (const [cat, items] of categories) {
             output += `### ${cat.charAt(0).toUpperCase() + cat.slice(1)}\n\n`;
             for (const { key, value, meta } of items) {
@@ -498,7 +527,7 @@ export const configCommand: SlashCommand = {
             }
             output += '\n';
           }
-          
+
           context.ui.addItem(
             {
               type: MessageType.INFO,
@@ -532,44 +561,44 @@ export const configCommand: SlashCommand = {
           );
           return;
         }
-        
+
         const adapter = getGlobalConfigAdapter();
         const configManager = adapter.getConfigManager();
-        
+
         try {
           const parts = args.trim().split(/\s+/);
           const key = parts[0];
           const scope = parts[1] as ConfigScope | undefined;
-          
+
           const value = configManager.get(key, scope);
           const metadata = configManager.getMetadata(key) as any;
-          
+
           let output = `## Configuration: ${key}\n\n`;
-          
+
           if (value !== undefined) {
             output += `**Value:** \`${JSON.stringify(value, null, 2)}\`\n\n`;
-            
+
             if (scope) {
               output += `**Scope:** ${scope}\n\n`;
             } else {
               output += '**Scope:** Resolved from all scopes\n\n';
             }
-            
+
             if (metadata && metadata.description) {
               output += `**Description:** ${metadata.description}\n\n`;
             }
-            
+
             if (metadata && metadata.defaultValue !== undefined) {
               output += `**Default:** \`${JSON.stringify(metadata.defaultValue)}\`\n\n`;
             }
           } else {
             output += '**Value:** Not set\n\n';
-            
+
             if (metadata && metadata.defaultValue !== undefined) {
               output += `**Default:** \`${JSON.stringify(metadata.defaultValue)}\`\n\n`;
             }
           }
-          
+
           context.ui.addItem(
             {
               type: MessageType.INFO,
@@ -603,25 +632,28 @@ export const configCommand: SlashCommand = {
           );
           return;
         }
-        
+
         const adapter = getGlobalConfigAdapter();
         const configManager = adapter.getConfigManager();
-        
+
         try {
           const parts = args.trim().split(/\s+/);
           if (parts.length < 2) {
             throw new Error('Both key and value are required');
           }
-          
+
           const key = parts[0];
           const valueStr = parts.slice(1, -1).join(' ') || parts[1];
           const lastPart = parts[parts.length - 1];
-          
+
           let value: any;
           let scope: ConfigScope = ConfigScope.GLOBAL;
-          
+
           // 检查最后一个参数是否是作用域
-          if (Object.values(ConfigScope).includes(lastPart as ConfigScope) && parts.length > 2) {
+          if (
+            Object.values(ConfigScope).includes(lastPart as ConfigScope) &&
+            parts.length > 2
+          ) {
             scope = lastPart as ConfigScope;
             // 重新构建值字符串，排除作用域参数
             const valueParts = parts.slice(1, -1);
@@ -629,23 +661,23 @@ export const configCommand: SlashCommand = {
           } else {
             value = valueStr;
           }
-          
+
           // 尝试解析JSON值
           try {
             value = JSON.parse(value);
           } catch {
             // 如果不是有效的JSON，保持为字符串
           }
-          
+
           const oldValue = configManager.get(key, scope);
           await configManager.set(key, value, scope);
-          
+
           let output = `## Configuration Updated\n\n`;
           output += `**Key:** ${key}\n`;
           output += `**Old Value:** \`${JSON.stringify(oldValue)}\`\n`;
           output += `**New Value:** \`${JSON.stringify(value)}\`\n`;
           output += `**Scope:** ${scope}\n`;
-          
+
           context.ui.addItem(
             {
               type: MessageType.INFO,
@@ -671,10 +703,10 @@ export const configCommand: SlashCommand = {
       action: async (context, args) => {
         const adapter = getGlobalConfigAdapter();
         const configManager = adapter.getConfigManager();
-        
+
         try {
           let scope: ConfigScope = ConfigScope.GLOBAL;
-          
+
           if (args && args.trim()) {
             const scopeArg = args.trim();
             if (Object.values(ConfigScope).includes(scopeArg as ConfigScope)) {
@@ -683,9 +715,9 @@ export const configCommand: SlashCommand = {
               throw new Error(`Invalid scope: ${scopeArg}`);
             }
           }
-          
+
           await configManager.reset(scope);
-          
+
           context.ui.addItem(
             {
               type: MessageType.INFO,
@@ -711,18 +743,18 @@ export const configCommand: SlashCommand = {
       action: async (context) => {
         const adapter = getGlobalConfigAdapter();
         const configManager = adapter.getConfigManager();
-        
+
         try {
           const paths = configManager.getConfigPaths();
           const info = configManager.getConfigInfo();
-          
+
           let output = '## Configuration File Paths\n\n';
-          
+
           for (const [scope, path] of Object.entries(paths)) {
-            const fileInfo = info.find(i => i.scope === scope);
+            const fileInfo = info.find((i) => i.scope === scope);
             output += `### ${scope.charAt(0).toUpperCase() + scope.slice(1)}\n`;
             output += `**Path:** \`${path}\`\n`;
-            
+
             if (fileInfo) {
               output += `**Exists:** ${fileInfo.exists ? '✅' : '❌'}\n`;
               if (fileInfo.exists) {
@@ -738,7 +770,7 @@ export const configCommand: SlashCommand = {
             }
             output += '\n';
           }
-          
+
           context.ui.addItem(
             {
               type: MessageType.INFO,
@@ -810,10 +842,10 @@ export const configCommand: SlashCommand = {
             output += `Set globally: \`/config set ${key} <value> global\`\n\n`;
             output += `Set for project: \`/config set ${key} <value> project\`\n\n`;
             output += `Set for session: \`/config set ${key} <value> session\`\n\n`;
-
           } else {
             output += '**Status:** Unknown configuration key\n\n';
-            output += 'This key is not recognized in the current configuration schema.\n\n';
+            output +=
+              'This key is not recognized in the current configuration schema.\n\n';
             output += '## 💡 Suggestions\n\n';
             output += '- Use `/config template` to see all available options\n';
             output += '- Use `/config list` to see current settings\n';
@@ -827,7 +859,6 @@ export const configCommand: SlashCommand = {
             },
             Date.now(),
           );
-
         } catch (error) {
           context.ui.addItem(
             {
@@ -841,7 +872,8 @@ export const configCommand: SlashCommand = {
     },
     {
       name: 'validate',
-      description: 'Validate current configuration and provide optimization suggestions.',
+      description:
+        'Validate current configuration and provide optimization suggestions.',
       kind: CommandKind.BUILT_IN,
       action: async (context) => {
         const adapter = getGlobalConfigAdapter();
@@ -880,26 +912,35 @@ export const configCommand: SlashCommand = {
 
           // 检查遥测设置
           if (allConfig.telemetry?.enabled && !allConfig.telemetry.target) {
-            output += '- Consider setting `telemetry.target` when telemetry is enabled\n';
+            output +=
+              '- Consider setting `telemetry.target` when telemetry is enabled\n';
           }
 
           // 检查记忆设置
-          if (allConfig.memory?.maxMemorySize && allConfig.memory.maxMemorySize > 5120) {
+          if (
+            allConfig.memory?.maxMemorySize &&
+            allConfig.memory.maxMemorySize > 5120
+          ) {
             output += '- Large memory size (>5MB) may impact performance\n';
           }
 
           // 检查工具设置
-          if (allConfig.tools?.toolTimeout && allConfig.tools.toolTimeout < 10) {
+          if (
+            allConfig.tools?.toolTimeout &&
+            allConfig.tools.toolTimeout < 10
+          ) {
             output += '- Very short tool timeout (<10s) may cause failures\n';
           }
 
           if (validation.valid && validation.warnings.length === 0) {
-            output += 'No optimization suggestions at this time. Your configuration looks good! 🎉\n';
+            output +=
+              'No optimization suggestions at this time. Your configuration looks good! 🎉\n';
           }
 
           output += '\n### 🛠️ Next Steps\n\n';
           output += '- Use `/config set <key> <value>` to fix any issues\n';
-          output += '- Use `/config help <key>` for detailed help on specific settings\n';
+          output +=
+            '- Use `/config help <key>` for detailed help on specific settings\n';
           output += '- Use `/config template` to see all available options\n';
 
           context.ui.addItem(
@@ -909,7 +950,6 @@ export const configCommand: SlashCommand = {
             },
             Date.now(),
           );
-
         } catch (error) {
           context.ui.addItem(
             {
@@ -947,7 +987,6 @@ export const configCommand: SlashCommand = {
             },
             Date.now(),
           );
-
         } catch (error) {
           context.ui.addItem(
             {
@@ -966,7 +1005,7 @@ export const configCommand: SlashCommand = {
       kind: CommandKind.BUILT_IN,
       action: async (context) => {
         try {
-          const report = SiiEnvironmentManager.generateStatusReport();
+          const report = SIIEnvironmentManager.generateStatusReport();
 
           context.ui.addItem(
             {
@@ -975,7 +1014,6 @@ export const configCommand: SlashCommand = {
             },
             Date.now(),
           );
-
         } catch (error) {
           context.ui.addItem(
             {
@@ -993,7 +1031,7 @@ export const configCommand: SlashCommand = {
       kind: CommandKind.BUILT_IN,
       action: async (context) => {
         try {
-          const guide = SiiEnvironmentManager.getEnvironmentSetupGuide();
+          const guide = SIIEnvironmentManager.getEnvironmentSetupGuide();
 
           context.ui.addItem(
             {
@@ -1002,7 +1040,6 @@ export const configCommand: SlashCommand = {
             },
             Date.now(),
           );
-
         } catch (error) {
           context.ui.addItem(
             {
@@ -1016,24 +1053,29 @@ export const configCommand: SlashCommand = {
     },
     {
       name: 'migrate',
-      description: 'Show migration guide from legacy environment variables to SII_ prefixed ones. Use --auto for automatic migration.',
+      description:
+        'Show migration guide from legacy environment variables to SII_ prefixed ones. Use --auto for automatic migration.',
       kind: CommandKind.BUILT_IN,
       action: async (context, args) => {
         try {
-          const isAutoMigration = args && (args.includes('--auto') || args.includes('--copy'));
+          const isAutoMigration =
+            args && (args.includes('--auto') || args.includes('--copy'));
 
           if (isAutoMigration) {
             // 执行自动迁移
-            if (!SiiEnvironmentManager.canAutoMigrate()) {
-              const envStatus = SiiEnvironmentManager.getEnvironmentStatus();
+            if (!SIIEnvironmentManager.canAutoMigrate()) {
+              const envStatus = SIIEnvironmentManager.getEnvironmentStatus();
               let errorMessage = '❌ 无法执行自动迁移\n\n';
 
               if (!envStatus.legacyDetection.hasLegacyVars) {
-                errorMessage += '原因：未检测到传统环境变量 (OPENAI_API_KEY, OPENAI_MODEL)';
+                errorMessage +=
+                  '原因：未检测到传统环境变量 (OPENAI_API_KEY, OPENAI_MODEL)';
               } else if (!envStatus.legacyDetection.isComplete) {
-                errorMessage += '原因：传统环境变量配置不完整，缺少 OPENAI_API_KEY';
+                errorMessage +=
+                  '原因：传统环境变量配置不完整，缺少 OPENAI_API_KEY';
               } else if (envStatus.hasValidApiKey || envStatus.hasModel) {
-                errorMessage += '原因：已存在 SII 环境变量配置，避免覆盖现有设置';
+                errorMessage +=
+                  '原因：已存在 SII 环境变量配置，避免覆盖现有设置';
               }
 
               errorMessage += '\n\n💡 运行 `/config migrate` 查看手动迁移指导';
@@ -1049,19 +1091,23 @@ export const configCommand: SlashCommand = {
             }
 
             // 执行迁移
-            const migrationResult = SiiEnvironmentManager.performAutoMigration();
+            const migrationResult =
+              SIIEnvironmentManager.performAutoMigration();
 
             if (migrationResult.success) {
               // 尝试持久化配置
               const envVars: Record<string, string> = {};
-              migrationResult.migratedVars.forEach(varName => {
+              migrationResult.migratedVars.forEach((varName) => {
                 const value = process.env[varName];
                 if (value) {
                   envVars[varName] = value;
                 }
               });
 
-              const persistResult = await ConfigPersistenceManager.persistSiiEnvironmentVariables(envVars);
+              const persistResult =
+                await ConfigPersistenceManager.persistSIIEnvironmentVariables(
+                  envVars,
+                );
 
               let successMessage = '✅ 自动迁移成功完成！\n\n';
               successMessage += `已迁移 ${migrationResult.migratedCount} 个环境变量：\n`;
@@ -1075,7 +1121,10 @@ export const configCommand: SlashCommand = {
 
                 // 尝试自动刷新环境变量
                 try {
-                  const refreshResult = await ConfigPersistenceManager.autoRefreshEnvironment(persistResult.filePath!);
+                  const refreshResult =
+                    await ConfigPersistenceManager.autoRefreshEnvironment(
+                      persistResult.filePath!,
+                    );
                   if (refreshResult.success) {
                     successMessage += `✅ 环境变量已自动刷新（${refreshResult.method}）\n\n`;
                     successMessage += `🎉 迁移完成！配置已生效，您可以立即使用 SII CLI。\n\n`;
@@ -1115,7 +1164,7 @@ export const configCommand: SlashCommand = {
           }
 
           // 显示迁移指导
-          const envStatus = SiiEnvironmentManager.getEnvironmentStatus();
+          const envStatus = SIIEnvironmentManager.getEnvironmentStatus();
 
           if (!envStatus.legacyDetection.hasLegacyVars) {
             context.ui.addItem(
@@ -1128,23 +1177,28 @@ export const configCommand: SlashCommand = {
             return;
           }
 
-          let migrationMessage = SiiEnvironmentManager.generateMigrationMessage();
+          let migrationMessage =
+            SIIEnvironmentManager.generateMigrationMessage();
 
           // 添加详细的迁移步骤
           migrationMessage += '\n\n## 📋 详细迁移步骤\n\n';
           migrationMessage += '**手动迁移：**\n';
           migrationMessage += '1. 复制现有环境变量值到 SII_ 前缀变量\n';
-          migrationMessage += '2. 验证新环境变量生效：运行 `/config env-status`\n';
+          migrationMessage +=
+            '2. 验证新环境变量生效：运行 `/config env-status`\n';
           migrationMessage += '3. 测试 SII CLI 功能：确保一切正常工作\n';
-          migrationMessage += '4. 清理旧环境变量：删除传统的环境变量（可选）\n\n';
+          migrationMessage +=
+            '4. 清理旧环境变量：删除传统的环境变量（可选）\n\n';
 
           // 检查是否可以自动迁移
-          if (SiiEnvironmentManager.canAutoMigrate()) {
+          if (SIIEnvironmentManager.canAutoMigrate()) {
             migrationMessage += '**自动迁移：**\n';
-            migrationMessage += '运行 `/config migrate --auto` 自动复制传统环境变量到 SII_ 前缀变量\n\n';
+            migrationMessage +=
+              '运行 `/config migrate --auto` 自动复制传统环境变量到 SII_ 前缀变量\n\n';
           }
 
-          migrationMessage += '💡 **提示**：您可以同时保留两套环境变量，SII CLI 只会使用 SII_ 前缀的变量。';
+          migrationMessage +=
+            '💡 **提示**：您可以同时保留两套环境变量，SII CLI 只会使用 SII_ 前缀的变量。';
 
           context.ui.addItem(
             {
@@ -1153,7 +1207,6 @@ export const configCommand: SlashCommand = {
             },
             Date.now(),
           );
-
         } catch (error) {
           context.ui.addItem(
             {
@@ -1167,11 +1220,12 @@ export const configCommand: SlashCommand = {
     },
     {
       name: 'persist',
-      description: 'Persist current SII environment variables to shell configuration file.',
+      description:
+        'Persist current SII environment variables to shell configuration file.',
       kind: CommandKind.BUILT_IN,
       action: async (context) => {
         try {
-          const envStatus = SiiEnvironmentManager.getEnvironmentStatus();
+          const envStatus = SIIEnvironmentManager.getEnvironmentStatus();
 
           if (!envStatus.isComplete) {
             context.ui.addItem(
@@ -1186,7 +1240,7 @@ export const configCommand: SlashCommand = {
 
           // 收集当前的 SII 环境变量
           const envVars: Record<string, string> = {};
-          const siiConfig = SiiEnvironmentManager.getSiiEnvironmentConfig();
+          const siiConfig = SIIEnvironmentManager.getSIIEnvironmentConfig();
 
           if (siiConfig.apiKey) {
             envVars.SII_OPENAI_API_KEY = siiConfig.apiKey;
@@ -1199,7 +1253,10 @@ export const configCommand: SlashCommand = {
           }
 
           // 尝试持久化
-          const persistResult = await ConfigPersistenceManager.persistSiiEnvironmentVariables(envVars);
+          const persistResult =
+            await ConfigPersistenceManager.persistSIIEnvironmentVariables(
+              envVars,
+            );
 
           let resultMessage = '';
 
@@ -1209,21 +1266,27 @@ export const configCommand: SlashCommand = {
 
             // 尝试自动刷新环境变量
             try {
-              const refreshResult = await ConfigPersistenceManager.autoRefreshEnvironment(persistResult.filePath!);
+              const refreshResult =
+                await ConfigPersistenceManager.autoRefreshEnvironment(
+                  persistResult.filePath!,
+                );
               if (refreshResult.success) {
                 resultMessage += `✅ 环境变量已自动刷新（${refreshResult.method}）\n\n`;
                 resultMessage += `🎉 配置已生效！您可以立即使用 SII CLI。\n\n`;
-                resultMessage += '现在您的 SII 环境变量将在新的终端会话中自动生效。';
+                resultMessage +=
+                  '现在您的 SII 环境变量将在新的终端会话中自动生效。';
               } else {
                 resultMessage += `⚠️ 自动刷新失败：${refreshResult.error}\n\n`;
                 resultMessage += `请手动重新加载配置：${persistResult.manualCommand}\n\n`;
                 resultMessage += `或重启终端以使配置生效。\n\n`;
-                resultMessage += '现在您的 SII 环境变量将在新的终端会话中自动生效。';
+                resultMessage +=
+                  '现在您的 SII 环境变量将在新的终端会话中自动生效。';
               }
             } catch (error) {
               resultMessage += `⚠️ 自动刷新过程中出错：${error}\n\n`;
               resultMessage += `请手动重新加载配置：${persistResult.manualCommand}\n\n`;
-              resultMessage += '现在您的 SII 环境变量将在新的终端会话中自动生效。';
+              resultMessage +=
+                '现在您的 SII 环境变量将在新的终端会话中自动生效。';
             }
           } else {
             resultMessage = '⚠️ 自动持久化失败\n\n';
@@ -1235,12 +1298,13 @@ export const configCommand: SlashCommand = {
 
           context.ui.addItem(
             {
-              type: persistResult.success ? MessageType.INFO : MessageType.ERROR,
+              type: persistResult.success
+                ? MessageType.INFO
+                : MessageType.ERROR,
               text: resultMessage,
             },
             Date.now(),
           );
-
         } catch (error) {
           context.ui.addItem(
             {
@@ -1297,7 +1361,7 @@ export const configCommand: SlashCommand = {
 
           // Check authentication status
           const authStatus = await getAuthStatusFromGenerator(contentGenerator);
-          
+
           if (!authStatus) {
             context.ui.addItem(
               {
@@ -1310,11 +1374,12 @@ export const configCommand: SlashCommand = {
           }
 
           // Format the detailed status report
-          const { summary, details, color } = formatAuthStatusDetailed(authStatus);
-          
+          const { summary, details, color } =
+            formatAuthStatusDetailed(authStatus);
+
           let output = `## 🔐 Authentication Status Report\n\n`;
           output += `${summary}\n\n`;
-          
+
           output += `### Details\n\n`;
           for (const detail of details) {
             output += `- ${detail}\n`;
@@ -1347,12 +1412,13 @@ export const configCommand: SlashCommand = {
 
           context.ui.addItem(
             {
-              type: authStatus.isAuthenticated ? MessageType.INFO : MessageType.ERROR,
+              type: authStatus.isAuthenticated
+                ? MessageType.INFO
+                : MessageType.ERROR,
               text: output,
             },
             Date.now(),
           );
-
         } catch (error) {
           context.ui.addItem(
             {

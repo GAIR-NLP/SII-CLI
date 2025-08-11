@@ -6,20 +6,20 @@
 
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import {
-    SSEClientTransport,
-    SSEClientTransportOptions,
+  SSEClientTransport,
+  SSEClientTransportOptions,
 } from '@modelcontextprotocol/sdk/client/sse.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import {
-    StreamableHTTPClientTransport,
-    StreamableHTTPClientTransportOptions,
+  StreamableHTTPClientTransport,
+  StreamableHTTPClientTransportOptions,
 } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import {
-    GetPromptResult,
-    GetPromptResultSchema,
-    ListPromptsResultSchema,
-    Prompt,
+  GetPromptResult,
+  GetPromptResultSchema,
+  ListPromptsResultSchema,
+  Prompt,
 } from '@modelcontextprotocol/sdk/types.js';
 import { parse } from 'shell-quote';
 import { AuthProviderType, MCPServerConfig } from '../config/config.js';
@@ -566,7 +566,7 @@ export async function connectToMcpServer(
 ): Promise<Client> {
   const mcpClient = new Client({
     name: 'gemini-cli-mcp-client',
-    version: '0.0.7',
+    version: '0.0.10',
   });
 
   // patch Client.callTool to use request timeout as genai McpCallTool.callTool does not do it

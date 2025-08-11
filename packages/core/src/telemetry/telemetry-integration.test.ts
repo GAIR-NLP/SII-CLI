@@ -19,7 +19,7 @@ import {
   logUserPrompt,
   shutdownTelemetry,
   ToolCallEvent,
-  UserPromptEvent
+  UserPromptEvent,
 } from './index.js';
 import { isTelemetrySdkInitialized } from './sdk.js';
 
@@ -56,8 +56,10 @@ describe('Telemetry Integration Tests', () => {
       debugLog('Shutting down existing SDK');
       await shutdownTelemetry();
       // Wait longer to ensure complete shutdown
-      await new Promise(resolve => setTimeout(resolve, 300));
-      debugLog('SDK shutdown complete', { initialized: isTelemetrySdkInitialized() });
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      debugLog('SDK shutdown complete', {
+        initialized: isTelemetrySdkInitialized(),
+      });
     }
 
     // Create a temporary directory for each test with more unique naming
@@ -82,12 +84,12 @@ describe('Telemetry Integration Tests', () => {
     debugLog('Initializing telemetry', {
       telemetryFile,
       sessionId: mockConfig.getSessionId(),
-      enabled: mockConfig.getTelemetryEnabled()
+      enabled: mockConfig.getTelemetryEnabled(),
     });
     initializeTelemetry(mockConfig);
 
     // Wait longer for SDK initialization to complete
-    await new Promise(resolve => setTimeout(resolve, 500));
+    await new Promise((resolve) => setTimeout(resolve, 500));
     debugLog('Post-initialization wait complete');
 
     // Verify SDK is initialized, with retry logic
@@ -96,19 +98,21 @@ describe('Telemetry Integration Tests', () => {
       if (isTelemetrySdkInitialized()) {
         break;
       }
-      await new Promise(resolve => setTimeout(resolve, 200));
+      await new Promise((resolve) => setTimeout(resolve, 200));
       retries--;
     }
 
     if (!isTelemetrySdkInitialized()) {
       debugLog('SDK INITIALIZATION FAILED', { testDir, retries });
-      throw new Error(`SDK failed to initialize after multiple attempts. Test dir: ${testDir}`);
+      throw new Error(
+        `SDK failed to initialize after multiple attempts. Test dir: ${testDir}`,
+      );
     }
 
     debugLog('=== BEFOREEACH COMPLETE ===', {
       sdkInitialized: isTelemetrySdkInitialized(),
       telemetryFile,
-      testDir
+      testDir,
     });
   });
 
@@ -119,7 +123,7 @@ describe('Telemetry Integration Tests', () => {
     }
 
     // Wait longer to ensure complete shutdown and resource cleanup
-    await new Promise(resolve => setTimeout(resolve, 300));
+    await new Promise((resolve) => setTimeout(resolve, 300));
 
     // Clean up test directory
     if (existsSync(testDir)) {
@@ -159,23 +163,27 @@ describe('Telemetry Integration Tests', () => {
       logToolCall(mockConfig, toolCallEvent);
 
       // Give more time for the log to be written in batch mode
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      debugLog('Pre-shutdown SDK state', { initialized: isTelemetrySdkInitialized() });
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      debugLog('Pre-shutdown SDK state', {
+        initialized: isTelemetrySdkInitialized(),
+      });
 
       // Force shutdown to flush logs
       await shutdownTelemetry();
 
       // Additional wait after shutdown to ensure file is written
-      await new Promise(resolve => setTimeout(resolve, 500));
-      debugLog('Post-shutdown SDK state', { initialized: isTelemetrySdkInitialized() });
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      debugLog('Post-shutdown SDK state', {
+        initialized: isTelemetrySdkInitialized(),
+      });
 
       // Verify the file exists and contains the expected data
       debugLog('Checking telemetry file', {
         exists: existsSync(telemetryFile),
-        path: telemetryFile
+        path: telemetryFile,
       });
       expect(existsSync(telemetryFile)).toBe(true);
-      
+
       const logContent = readFileSync(telemetryFile, 'utf-8');
       expect(logContent).toContain('sii-cli.tool_call');
       expect(logContent).toContain('write_file');
@@ -206,11 +214,17 @@ describe('Telemetry Integration Tests', () => {
       const toolCallEvent = new ToolCallEvent(mockFailedToolCall);
 
       // Debug: Check if SDK is still initialized
-      console.log('SDK initialized before logToolCall:', isTelemetrySdkInitialized());
-      console.log('ToolCallEvent created:', JSON.stringify(toolCallEvent, null, 2));
+      console.log(
+        'SDK initialized before logToolCall:',
+        isTelemetrySdkInitialized(),
+      );
+      console.log(
+        'ToolCallEvent created:',
+        JSON.stringify(toolCallEvent, null, 2),
+      );
 
       logToolCall(mockConfig, toolCallEvent);
-      await new Promise(resolve => setTimeout(resolve, 500));
+      await new Promise((resolve) => setTimeout(resolve, 500));
       await shutdownTelemetry();
 
       // Debug: Check file content
@@ -229,18 +243,32 @@ describe('Telemetry Integration Tests', () => {
     it('should log a complete user interaction sequence', async () => {
       // Simulate a typical user interaction sequence
       const sessionId = 'complete-session-test';
-      
+
       // 1. User provides a prompt
       const promptText = 'Create a file with hello world';
-      const userPrompt = new UserPromptEvent(promptText.length, sessionId, 'openai', promptText);
+      const userPrompt = new UserPromptEvent(
+        promptText.length,
+        sessionId,
+        'openai',
+        promptText,
+      );
       logUserPrompt(mockConfig, userPrompt);
 
       // 2. API request is made
-      const apiRequest = new ApiRequestEvent('gpt-4', sessionId, 'Create a file with hello world');
+      const apiRequest = new ApiRequestEvent(
+        'gpt-4',
+        sessionId,
+        'Create a file with hello world',
+      );
       logApiRequest(mockConfig, apiRequest);
 
       // 3. API responds successfully
-      const apiResponse = new ApiResponseEvent('gpt-4', 1500, sessionId, 'openai');
+      const apiResponse = new ApiResponseEvent(
+        'gpt-4',
+        1500,
+        sessionId,
+        'openai',
+      );
       logApiResponse(mockConfig, apiResponse);
 
       // 4. Tool is called successfully
@@ -265,17 +293,17 @@ describe('Telemetry Integration Tests', () => {
       const toolCall = new ToolCallEvent(mockSuccessfulToolCall);
       logToolCall(mockConfig, toolCall);
 
-      await new Promise(resolve => setTimeout(resolve, 500));
+      await new Promise((resolve) => setTimeout(resolve, 500));
       await shutdownTelemetry();
 
       const logContent = readFileSync(telemetryFile, 'utf-8');
-      
+
       // Verify all events are present
       expect(logContent).toContain('sii-cli.user_prompt');
       expect(logContent).toContain('sii-cli.api_request');
       expect(logContent).toContain('sii-cli.api_response');
       expect(logContent).toContain('sii-cli.tool_call');
-      
+
       // Verify they all have the same session ID
       const sessionMatches = logContent.match(/complete-session-test/g);
       expect(sessionMatches!.length).toBeGreaterThanOrEqual(4);
@@ -366,7 +394,7 @@ describe('Telemetry Log Parsing Tests', () => {
       expect(logs[0].toolRequest.name).toBe('write_file');
       expect(logs[0].toolRequest.success).toBe(true);
       expect(logs[0].toolRequest.duration_ms).toBe(150);
-      
+
       expect(logs[1].toolRequest.name).toBe('read_file');
       expect(logs[1].toolRequest.success).toBe(false);
       expect(logs[1].toolRequest.duration_ms).toBe(75);
@@ -387,7 +415,7 @@ describe('Telemetry Log Parsing Tests', () => {
 
       // Use line-by-line processing for better malformed JSON handling
       // This is more realistic to how actual log processing works
-      const lines = content.split('\n').filter(line => line.trim());
+      const lines = content.split('\n').filter((line) => line.trim());
 
       const logs: any[] = [];
       for (const jsonStr of lines) {
@@ -445,7 +473,7 @@ undefined
       const content = readFileSync(telemetryFile, 'utf-8');
 
       // Use line-by-line processing for better malformed JSON handling
-      const lines = content.split('\n').filter(line => line.trim());
+      const lines = content.split('\n').filter((line) => line.trim());
 
       const logs: any[] = [];
       for (const jsonStr of lines) {

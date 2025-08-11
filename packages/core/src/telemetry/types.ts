@@ -188,7 +188,7 @@ export class ApiRequestEvent {
       auth_type?: string;
       call_stack?: string;
       parent_request_id?: string;
-    }
+    },
   ) {
     this['event.name'] = 'api_request';
     this['event.timestamp'] = new Date().toISOString();
@@ -389,7 +389,7 @@ export class SessionStartEvent {
     session_id: string,
     cli_version: string,
     working_directory: string,
-    command_line_args: string[]
+    command_line_args: string[],
   ) {
     this['event.name'] = 'session_start';
     this['event.timestamp'] = new Date().toISOString();
@@ -420,7 +420,7 @@ export class SessionEndEvent {
       total_tool_calls: number;
       total_api_requests: number;
       exit_code?: number;
-    }
+    },
   ) {
     this['event.name'] = 'session_end';
     this['event.timestamp'] = new Date().toISOString();
@@ -447,7 +447,7 @@ export class CliStartEvent {
     startup_time_ms: number,
     config_loaded: boolean,
     telemetry_enabled: boolean,
-    memory_files_found: number
+    memory_files_found: number,
   ) {
     this['event.name'] = 'cli_start';
     this['event.timestamp'] = new Date().toISOString();
@@ -473,7 +473,7 @@ export class ConfigChangeEvent {
     config_key: string,
     old_value: any,
     new_value: any,
-    scope: string
+    scope: string,
   ) {
     this['event.name'] = 'config_change';
     this['event.timestamp'] = new Date().toISOString();
@@ -499,7 +499,7 @@ export class ErrorEvent {
     error_type: string,
     error_message: string,
     stack_trace?: string,
-    context?: Record<string, any>
+    context?: Record<string, any>,
   ) {
     this['event.name'] = 'error';
     this['event.timestamp'] = new Date().toISOString();

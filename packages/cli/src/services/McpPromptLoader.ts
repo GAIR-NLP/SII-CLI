@@ -5,16 +5,16 @@
  */
 
 import {
-    Config,
-    getErrorMessage,
-    getMCPServerPrompts,
+  Config,
+  getErrorMessage,
+  getMCPServerPrompts,
 } from '@gair/sii-cli-core';
 import { PromptArgument } from '@modelcontextprotocol/sdk/types.js';
 import {
-    CommandContext,
-    CommandKind,
-    SlashCommand,
-    SlashCommandActionReturn,
+  CommandContext,
+  CommandKind,
+  SlashCommand,
+  SlashCommandActionReturn,
 } from '../ui/commands/types.js';
 import { ICommandLoader } from './types.js';
 

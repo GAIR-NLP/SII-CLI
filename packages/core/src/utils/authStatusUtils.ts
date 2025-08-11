@@ -11,16 +11,19 @@ import { ContentGenerator } from '../core/contentGenerator.js';
  * Check if a content generator supports authentication status checking
  */
 export function isAuthStatusProvider(
-  generator: ContentGenerator
+  generator: ContentGenerator,
 ): generator is ContentGenerator & AuthStatusProvider {
-  return 'checkAuthStatus' in generator && typeof generator.checkAuthStatus === 'function';
+  return (
+    'checkAuthStatus' in generator &&
+    typeof generator.checkAuthStatus === 'function'
+  );
 }
 
 /**
  * Get authentication status from a content generator
  */
 export async function getAuthStatusFromGenerator(
-  generator: ContentGenerator
+  generator: ContentGenerator,
 ): Promise<AuthStatus | null> {
   if (isAuthStatusProvider(generator)) {
     try {
@@ -31,7 +34,7 @@ export async function getAuthStatusFromGenerator(
         method: 'Unknown',
         connectionStatus: 'error',
         error: error instanceof Error ? error.message : 'Status check failed',
-        lastChecked: new Date()
+        lastChecked: new Date(),
       };
     }
   }
@@ -63,9 +66,9 @@ export function formatAuthStatusDetailed(status: AuthStatus): {
 } {
   const statusIcon = getAuthStatusIcon(status);
   const summary = `${statusIcon} ${status.method} Authentication`;
-  
+
   const details: string[] = [];
-  
+
   if (status.isAuthenticated) {
     details.push(`Status: Connected`);
     if (status.username) {
@@ -100,7 +103,7 @@ export function getAuthStatusIcon(status: AuthStatus): string {
   if (status.isAuthenticated && status.connectionStatus === 'connected') {
     return '✅';
   }
-  
+
   switch (status.connectionStatus) {
     case 'checking':
       return '⏳';
@@ -116,11 +119,13 @@ export function getAuthStatusIcon(status: AuthStatus): string {
 /**
  * Get appropriate color for authentication status
  */
-export function getAuthStatusColor(status: AuthStatus): 'green' | 'red' | 'yellow' | 'gray' {
+export function getAuthStatusColor(
+  status: AuthStatus,
+): 'green' | 'red' | 'yellow' | 'gray' {
   if (status.isAuthenticated && status.connectionStatus === 'connected') {
     return 'green';
   }
-  
+
   switch (status.connectionStatus) {
     case 'checking':
       return 'yellow';
@@ -187,6 +192,6 @@ export function createUnknownAuthStatus(method?: string): AuthStatus {
     method: 'Unknown',
     connectionStatus: 'error',
     error: `Authentication status check not supported for ${method || 'this method'}`,
-    lastChecked: new Date()
+    lastChecked: new Date(),
   };
 }

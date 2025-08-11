@@ -5,11 +5,11 @@
  */
 
 import {
-    DiscoveredMCPTool,
-    MCPDiscoveryState,
-    MCPServerStatus,
-    getMCPDiscoveryState,
-    getMCPServerStatus,
+  DiscoveredMCPTool,
+  MCPDiscoveryState,
+  MCPServerStatus,
+  getMCPDiscoveryState,
+  getMCPServerStatus,
 } from '@gair/sii-cli-core';
 import { CallableTool, Type } from '@google/genai';
 import open from 'open';
@@ -24,8 +24,7 @@ vi.mock('open', () => ({
 }));
 
 vi.mock('@gair/sii-cli-core', async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import('@gair/sii-cli-core')>();
+  const actual = await importOriginal<typeof import('@gair/sii-cli-core')>();
   return {
     ...actual,
     getMCPServerStatus: vi.fn(),

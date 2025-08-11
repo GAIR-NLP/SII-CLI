@@ -8,13 +8,13 @@ import { type Config } from '@gair/sii-cli-core';
 import * as child_process from 'child_process';
 import { glob } from 'glob';
 import {
-    afterEach,
-    beforeEach,
-    describe,
-    expect,
-    it,
-    MockInstance,
-    vi,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  MockInstance,
+  vi,
 } from 'vitest';
 import { ideCommand } from './ideCommand.js';
 import { type CommandContext } from './types.js';

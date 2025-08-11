@@ -1,7 +1,7 @@
 {
   "name": "@gair/sii-cli-core",
-  "version": "0.0.7",
-  "description": "Sii Cli Core",
+  "version": "0.0.10",
+  "description": "SII Cli Core",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/GAIR-NLP/sii-cli.git"

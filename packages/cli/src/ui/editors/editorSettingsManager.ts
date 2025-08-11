@@ -5,9 +5,9 @@
  */
 
 import {
-    allowEditorTypeInSandbox,
-    checkHasEditorType,
-    type EditorType,
+  allowEditorTypeInSandbox,
+  checkHasEditorType,
+  type EditorType,
 } from '@gair/sii-cli-core';
 
 export interface EditorDisplay {

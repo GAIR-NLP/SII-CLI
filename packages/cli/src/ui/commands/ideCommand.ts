@@ -11,10 +11,10 @@ import * as path from 'path';
 import * as process from 'process';
 import { fileURLToPath } from 'url';
 import {
-    CommandContext,
-    CommandKind,
-    SlashCommand,
-    SlashCommandActionReturn,
+  CommandContext,
+  CommandKind,
+  SlashCommand,
+  SlashCommandActionReturn,
 } from './types.js';
 
 const VSCODE_COMMAND = process.platform === 'win32' ? 'code.cmd' : 'code';

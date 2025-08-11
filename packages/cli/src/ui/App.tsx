@@ -5,34 +5,34 @@
  */
 
 import {
-    ApprovalMode,
-    AuthType,
-    EditorType,
-    FlashFallbackEvent,
-    getAllGeminiMdFilenames,
-    getErrorMessage,
-    ideContext,
-    isEditorAvailable,
-    isGenericQuotaExceededError,
-    isProQuotaExceededError,
-    logFlashFallback,
-    UserTierId,
-    conversationLogger,
-    type Config,
-    type OpenFiles
+  ApprovalMode,
+  AuthType,
+  conversationLogger,
+  EditorType,
+  FlashFallbackEvent,
+  getAllGeminiMdFilenames,
+  getErrorMessage,
+  ideContext,
+  isEditorAvailable,
+  isGenericQuotaExceededError,
+  isProQuotaExceededError,
+  logFlashFallback,
+  UserTierId,
+  type Config,
+  type OpenFiles,
 } from '@gair/sii-cli-core';
 import ansiEscapes from 'ansi-escapes';
 import * as fs from 'fs';
 import {
-    Box,
-    DOMElement,
-    measureElement,
-    Static,
-    Text,
-    useInput,
-    useStdin,
-    useStdout,
-    type Key as InkKeyType,
+  Box,
+  DOMElement,
+  measureElement,
+  Static,
+  Text,
+  useInput,
+  useStdin,
+  useStdout,
+  type Key as InkKeyType,
 } from 'ink';
 import process from 'node:process';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -59,18 +59,21 @@ import { useTextBuffer } from './components/shared/text-buffer.js';
 import { ShellConfirmationDialog } from './components/ShellConfirmationDialog.js';
 import { ShellModeIndicator } from './components/ShellModeIndicator.js';
 import { ShowMoreLines } from './components/ShowMoreLines.js';
-import { StableSiiConfigDialog } from './components/StableSiiConfigDialog.js';
+import { StableSIIConfigDialog } from './components/StableSIIConfigDialog.js';
 import { ThemeDialog } from './components/ThemeDialog.js';
 import { Tips } from './components/Tips.js';
 import { UpdateNotification } from './components/UpdateNotification.js';
 import { NotificationProvider } from './contexts/NotificationContext.js';
 import { OverflowProvider } from './contexts/OverflowContext.js';
 import {
-    SessionStatsProvider,
-    useSessionStats,
+  SessionStatsProvider,
+  useSessionStats,
 } from './contexts/SessionContext.js';
 import { StreamingContext } from './contexts/StreamingContext.js';
-import { SystemStatusProvider, useSystemStatusHelpers } from './contexts/SystemStatusContext.js';
+import {
+  SystemStatusProvider,
+  useSystemStatusHelpers,
+} from './contexts/SystemStatusContext.js';
 import { useVimMode, VimModeProvider } from './contexts/VimModeContext.js';
 import { useSlashCommandProcessor } from './hooks/slashCommandProcessor.js';
 import { useAuthCommand } from './hooks/useAuthCommand.js';
@@ -118,15 +121,17 @@ export const AppWrapper = (props: AppProps) => (
   </SessionStatsProvider>
 );
 
-const AppInner = ({ config, settings, startupWarnings = [], version }: AppProps) => {
+const AppInner = ({
+  config,
+  settings,
+  startupWarnings = [],
+  version,
+}: AppProps) => {
   // 获取系统状态管理器
   const systemStatusHelpers = useSystemStatusHelpers();
 
   // 创建UI通知处理器（现在使用全局API，不需要参数）
-  const uiNotificationHandler = useMemo(
-    () => new UINotificationHandler(),
-    []
-  );
+  const uiNotificationHandler = useMemo(() => new UINotificationHandler(), []);
 
   const isFocused = useFocus();
   useBracketedPaste();
@@ -168,7 +173,7 @@ const AppInner = ({ config, settings, startupWarnings = [], version }: AppProps)
   const [themeError, setThemeError] = useState<string | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const [editorError, setEditorError] = useState<string | null>(null);
-  const [isSiiConfigDialogOpen, setIsSiiConfigDialogOpen] = useState(false);
+  const [isSIIConfigDialogOpen, setIsSIIConfigDialogOpen] = useState(false);
   const [footerHeight, setFooterHeight] = useState<number>(0);
   const [corgiMode, setCorgiMode] = useState(false);
   const [currentModel, setCurrentModel] = useState(config.getModel());
@@ -178,7 +183,7 @@ const AppInner = ({ config, settings, startupWarnings = [], version }: AppProps)
     method: 'Unknown',
     connectionStatus: 'checking',
     lastChecked: new Date(),
-    error: undefined
+    error: undefined,
   });
   const [showErrorDetails, setShowErrorDetails] = useState<boolean>(false);
   const [showToolDescriptions, setShowToolDescriptions] =
@@ -257,17 +262,23 @@ const AppInner = ({ config, settings, startupWarnings = [], version }: AppProps)
       const authConfig = config.getContentGeneratorConfig();
       const authType = authConfig?.authType;
 
-      const currentMethod = authType === AuthType.USE_DAIR ? 'DAIR' :
-                           authType === AuthType.USE_OPENAI ? 'OpenAI' :
-                           authType === AuthType.USE_GEMINI ? 'Gemini' :
-                           authType === AuthType.USE_VERTEX_AI ? 'VertexAI' : 'Unknown';
+      const currentMethod =
+        authType === AuthType.USE_DAIR
+          ? 'DAIR'
+          : authType === AuthType.USE_OPENAI
+            ? 'OpenAI'
+            : authType === AuthType.USE_GEMINI
+              ? 'Gemini'
+              : authType === AuthType.USE_VERTEX_AI
+                ? 'VertexAI'
+                : 'Unknown';
 
       // Set checking status with the correct method name
       setAuthStatus((prev: any) => ({
         ...prev,
         connectionStatus: 'checking',
         method: currentMethod,
-        lastChecked: new Date()
+        lastChecked: new Date(),
       }));
 
       if (geminiClient) {
@@ -278,11 +289,14 @@ const AppInner = ({ config, settings, startupWarnings = [], version }: AppProps)
             method: currentMethod,
             connectionStatus: 'checking',
             lastChecked: new Date(),
-            error: undefined
+            error: undefined,
           };
 
           // Check if content generator has checkAuthStatus method
-          if (contentGenerator && typeof (contentGenerator as any).checkAuthStatus === 'function') {
+          if (
+            contentGenerator &&
+            typeof (contentGenerator as any).checkAuthStatus === 'function'
+          ) {
             try {
               status = await (contentGenerator as any).checkAuthStatus();
               // Ensure the method name is consistent
@@ -293,7 +307,10 @@ const AppInner = ({ config, settings, startupWarnings = [], version }: AppProps)
                 method: currentMethod,
                 connectionStatus: 'error',
                 lastChecked: new Date(),
-                error: error instanceof Error ? error.message : 'Status check failed'
+                error:
+                  error instanceof Error
+                    ? error.message
+                    : 'Status check failed',
               };
             }
           } else {
@@ -303,14 +320,17 @@ const AppInner = ({ config, settings, startupWarnings = [], version }: AppProps)
               method: currentMethod,
               connectionStatus: 'connected',
               lastChecked: new Date(),
-              error: undefined
+              error: undefined,
             };
           }
 
           setAuthStatus(status);
-          
+
           // Start conversation logging if authentication is successful and not already started
-          if (status.isAuthenticated && !conversationLogger.getCurrentSession()) {
+          if (
+            status.isAuthenticated &&
+            !conversationLogger.getCurrentSession()
+          ) {
             startConversationLogging();
           }
         } else {
@@ -320,7 +340,7 @@ const AppInner = ({ config, settings, startupWarnings = [], version }: AppProps)
             method: currentMethod,
             connectionStatus: 'error',
             lastChecked: new Date(),
-            error: 'No content generator available'
+            error: 'No content generator available',
           });
         }
       } else {
@@ -330,7 +350,7 @@ const AppInner = ({ config, settings, startupWarnings = [], version }: AppProps)
           method: currentMethod,
           connectionStatus: 'error',
           lastChecked: new Date(),
-          error: 'No client available'
+          error: 'No client available',
         });
       }
     } catch (error) {
@@ -339,7 +359,7 @@ const AppInner = ({ config, settings, startupWarnings = [], version }: AppProps)
         ...prev,
         connectionStatus: 'error',
         lastChecked: new Date(),
-        error: error instanceof Error ? error.message : 'Status check failed'
+        error: error instanceof Error ? error.message : 'Status check failed',
       }));
     }
   }, [config, startConversationLogging]);
@@ -353,13 +373,16 @@ const AppInner = ({ config, settings, startupWarnings = [], version }: AppProps)
   } = useAuthCommand(settings, setAuthError, config, uiNotificationHandler);
 
   // Wrap handleAuthSelect to trigger auth status refresh
-  const handleAuthSelect = useCallback(async (authType: AuthType | undefined, scope: SettingScope) => {
-    await originalHandleAuthSelect(authType, scope);
-    // Trigger immediate auth status check after auth method change
-    setTimeout(() => {
-      checkAuthStatus();
-    }, 500); // Small delay to allow auth system to initialize
-  }, [originalHandleAuthSelect, checkAuthStatus]);
+  const handleAuthSelect = useCallback(
+    async (authType: AuthType | undefined, scope: SettingScope) => {
+      await originalHandleAuthSelect(authType, scope);
+      // Trigger immediate auth status check after auth method change
+      setTimeout(() => {
+        checkAuthStatus();
+      }, 500); // Small delay to allow auth system to initialize
+    },
+    [originalHandleAuthSelect, checkAuthStatus],
+  );
 
   // 简化的认证流程：始终显示认证选择对话框
   useEffect(() => {
@@ -377,18 +400,20 @@ const AppInner = ({ config, settings, startupWarnings = [], version }: AppProps)
       const siiStatus = (global as any).siiConfigStatus;
 
       // 检查是否需要配置或迁移
-      const needsConfig = !process.env.SII_OPENAI_API_KEY ||
-                         (siiStatus && (!siiStatus.isComplete || siiStatus.shouldShowMigrationPrompt));
+      const needsConfig =
+        !process.env.SII_OPENAI_API_KEY ||
+        (siiStatus &&
+          (!siiStatus.isComplete || siiStatus.shouldShowMigrationPrompt));
 
       if (needsConfig) {
         // 延迟一点时间确保认证对话框已关闭，然后显示 SII 配置对话框
         setTimeout(() => {
-          setIsSiiConfigDialogOpen(true);
+          setIsSIIConfigDialogOpen(true);
         }, 200);
       }
     } else {
       // 如果选择了非 OpenAI 认证方式，确保 SII 配置对话框关闭
-      setIsSiiConfigDialogOpen(false);
+      setIsSIIConfigDialogOpen(false);
     }
   }, [settings.merged.selectedAuthType]);
 
@@ -625,18 +650,21 @@ const AppInner = ({ config, settings, startupWarnings = [], version }: AppProps)
   }, [openAuthDialog, setAuthError]);
 
   // SII 配置对话框回调
-  const handleSiiConfigClose = useCallback(() => {
-    setIsSiiConfigDialogOpen(false);
+  const handleSIIConfigClose = useCallback(() => {
+    setIsSIIConfigDialogOpen(false);
   }, []);
 
-  const handleSiiConfigured = useCallback(async () => {
+  const handleSIIConfigured = useCallback(async () => {
     // 配置完成后，执行完整的刷新流程
     setAuthError(null);
 
     try {
       // 1. 刷新Config对象以使用新的环境变量
       if (settings.merged.selectedAuthType) {
-        await config.refreshAuth(settings.merged.selectedAuthType, uiNotificationHandler);
+        await config.refreshAuth(
+          settings.merged.selectedAuthType,
+          uiNotificationHandler,
+        );
       }
 
       // 2. 重新检查认证状态
@@ -645,20 +673,28 @@ const AppInner = ({ config, settings, startupWarnings = [], version }: AppProps)
       }, 500);
 
       // 3. 刷新全局SII配置状态
-      const { SiiEnvironmentManager } = await import('@gair/sii-cli-core');
-      const envStatus = SiiEnvironmentManager.getEnvironmentStatus();
+      const { SIIEnvironmentManager } = await import('@gair/sii-cli-core');
+      const envStatus = SIIEnvironmentManager.getEnvironmentStatus();
       (global as any).siiConfigStatus = {
         ...((global as any).siiConfigStatus || {}),
         isComplete: envStatus.isComplete,
-        shouldShowMigrationPrompt: SiiEnvironmentManager.shouldShowMigrationPrompt(),
+        shouldShowMigrationPrompt:
+          SIIEnvironmentManager.shouldShowMigrationPrompt(),
       };
 
       console.log('✅ SII配置已完成，认证状态已刷新');
     } catch (error) {
       console.error('刷新认证状态时出错:', error);
-      setAuthError(`认证刷新失败: ${error instanceof Error ? error.message : '未知错误'}`);
+      setAuthError(
+        `认证刷新失败: ${error instanceof Error ? error.message : '未知错误'}`,
+      );
     }
-  }, [config, settings.merged.selectedAuthType, uiNotificationHandler, checkAuthStatus]);
+  }, [
+    config,
+    settings.merged.selectedAuthType,
+    uiNotificationHandler,
+    checkAuthStatus,
+  ]);
 
   // Core hooks and processors
   const {
@@ -1106,11 +1142,11 @@ const AppInner = ({ config, settings, startupWarnings = [], version }: AppProps)
                 initialErrorMessage={authError}
               />
             </Box>
-          ) : isSiiConfigDialogOpen ? (
+          ) : isSIIConfigDialogOpen ? (
             <Box flexDirection="column">
-              <StableSiiConfigDialog
-                onClose={handleSiiConfigClose}
-                onConfigured={handleSiiConfigured}
+              <StableSIIConfigDialog
+                onClose={handleSIIConfigClose}
+                onConfigured={handleSIIConfigured}
                 initialErrorMessage={authError || undefined}
               />
             </Box>

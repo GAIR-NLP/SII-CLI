@@ -8,7 +8,13 @@ import { Type } from '@google/genai';
 import { ApprovalMode, Config } from '../config/config.js';
 import { getErrorMessage } from '../utils/errors.js';
 import { SchemaValidator } from '../utils/schemaValidator.js';
-import { BaseTool, Icon, ToolCallConfirmationDetails, ToolConfirmationOutcome, ToolResult } from './tools.js';
+import {
+  BaseTool,
+  Icon,
+  ToolCallConfirmationDetails,
+  ToolConfirmationOutcome,
+  ToolResult,
+} from './tools.js';
 
 // Helper function to extract URLs from a string
 function extractUrls(text: string): string[] {
@@ -29,7 +35,10 @@ export interface DAIRWebFetchToolParams {
 /**
  * A tool to fetch web content using DAIR backend browse API.
  */
-export class DAIRWebFetchTool extends BaseTool<DAIRWebFetchToolParams, ToolResult> {
+export class DAIRWebFetchTool extends BaseTool<
+  DAIRWebFetchToolParams,
+  ToolResult
+> {
   static readonly Name: string = 'dair_web_fetch';
   private dairBaseUrl: string;
   private dairToken: string | null = null;
@@ -53,14 +62,17 @@ export class DAIRWebFetchTool extends BaseTool<DAIRWebFetchToolParams, ToolResul
       },
     );
 
-    this.dairBaseUrl = process.env.SII_DAIR_BASE_URL || 'http://hk.opensii.ai:8001';
+    this.dairBaseUrl =
+      process.env.SII_DAIR_BASE_URL || 'http://hk.opensii.ai:8001';
     this.dairToken = null; // Will be acquired dynamically
   }
 
   /**
    * Ensure we have a valid DAIR authentication token
    */
-  private async ensureValidToken(forceRefresh: boolean = false): Promise<string> {
+  private async ensureValidToken(
+    forceRefresh: boolean = false,
+  ): Promise<string> {
     // If force refresh is requested, clear existing token
     if (forceRefresh) {
       this.dairToken = null;
@@ -84,7 +96,9 @@ export class DAIRWebFetchTool extends BaseTool<DAIRWebFetchToolParams, ToolResul
     const password = process.env.SII_DAIR_PASSWORD;
 
     if (!username || !password) {
-      throw new Error('DAIR credentials not found. Please set SII_DAIR_USERNAME and SII_DAIR_PASSWORD environment variables.');
+      throw new Error(
+        'DAIR credentials not found. Please set SII_DAIR_USERNAME and SII_DAIR_PASSWORD environment variables.',
+      );
     }
 
     console.log('🔐 Authenticating with DAIR service...');
@@ -93,19 +107,23 @@ export class DAIRWebFetchTool extends BaseTool<DAIRWebFetchToolParams, ToolResul
     const response = await fetch(`${this.dairBaseUrl}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: `username=${encodeURIComponent(username)}&password=${encodeURIComponent(password)}`
+      body: `username=${encodeURIComponent(username)}&password=${encodeURIComponent(password)}`,
     });
 
     if (!response.ok) {
       const errorText = await response.text().catch(() => 'No response body');
-      throw new Error(`Failed to authenticate with DAIR (${response.status}): ${errorText}. Please check your credentials.`);
+      throw new Error(
+        `Failed to authenticate with DAIR (${response.status}): ${errorText}. Please check your credentials.`,
+      );
     }
 
     const data = await response.json();
     const token = data.access_token;
 
     if (!token) {
-      throw new Error('Failed to get access token from DAIR authentication response.');
+      throw new Error(
+        'Failed to get access token from DAIR authentication response.',
+      );
     }
 
     console.log('✅ DAIR authentication successful');
@@ -120,7 +138,9 @@ export class DAIRWebFetchTool extends BaseTool<DAIRWebFetchToolParams, ToolResul
   /**
    * Make a request with automatic retry on 401 (token expiry)
    */
-  private async makeRequestWithRetry(requestFn: () => Promise<Response>): Promise<Response> {
+  private async makeRequestWithRetry(
+    requestFn: () => Promise<Response>,
+  ): Promise<Response> {
     let response = await requestFn();
 
     // If we get a 401, try refreshing the token and retry once
@@ -135,11 +155,15 @@ export class DAIRWebFetchTool extends BaseTool<DAIRWebFetchToolParams, ToolResul
         response = await requestFn();
 
         if (response.status === 401) {
-          throw new Error('DAIR authentication failed even after token refresh. Please check your credentials.');
+          throw new Error(
+            'DAIR authentication failed even after token refresh. Please check your credentials.',
+          );
         }
       } catch (retryError: any) {
         console.error('DAIR token refresh failed:', retryError);
-        throw new Error(`DAIR authentication failed after token refresh: ${getErrorMessage(retryError)}`);
+        throw new Error(
+          `DAIR authentication failed after token refresh: ${getErrorMessage(retryError)}`,
+        );
       }
     }
 
@@ -164,7 +188,7 @@ export class DAIRWebFetchTool extends BaseTool<DAIRWebFetchToolParams, ToolResul
     // Check if we have credentials to acquire token
     const username = process.env.SII_DAIR_USERNAME;
     const password = process.env.SII_DAIR_PASSWORD;
-    
+
     if (!username || !password) {
       return 'DAIR credentials not found. Please set SII_DAIR_USERNAME and SII_DAIR_PASSWORD environment variables.';
     }
@@ -219,11 +243,14 @@ export class DAIRWebFetchTool extends BaseTool<DAIRWebFetchToolParams, ToolResul
   /**
    * Browse a specific URL using DAIR backend
    */
-  private async browseUrl(url: string, signal: AbortSignal): Promise<string | null> {
+  private async browseUrl(
+    url: string,
+    signal: AbortSignal,
+  ): Promise<string | null> {
     const browseUrl = `${this.dairBaseUrl}/engineer/browse`;
-    
+
     const requestBody = {
-      url
+      url,
     };
 
     try {
@@ -232,7 +259,7 @@ export class DAIRWebFetchTool extends BaseTool<DAIRWebFetchToolParams, ToolResul
         return fetch(browseUrl, {
           method: 'POST',
           headers: {
-            'Authorization': `Bearer ${token}`,
+            Authorization: `Bearer ${token}`,
             'Content-Type': 'application/json',
           },
           body: JSON.stringify(requestBody),
@@ -241,12 +268,14 @@ export class DAIRWebFetchTool extends BaseTool<DAIRWebFetchToolParams, ToolResul
       });
 
       if (!response.ok) {
-        console.warn(`DAIR browse API returned status ${response.status} for URL: ${url}`);
+        console.warn(
+          `DAIR browse API returned status ${response.status} for URL: ${url}`,
+        );
         return null;
       }
 
       const result = await response.json();
-      
+
       if (result.success) {
         return result.content || null;
       }
@@ -283,7 +312,7 @@ export class DAIRWebFetchTool extends BaseTool<DAIRWebFetchToolParams, ToolResul
     try {
       // Process each URL and collect content
       const urlContents: Array<{ url: string; content: string | null }> = [];
-      
+
       for (const url of urls) {
         // Convert GitHub blob URL to raw URL
         let processedUrl = url;
@@ -298,12 +327,16 @@ export class DAIRWebFetchTool extends BaseTool<DAIRWebFetchToolParams, ToolResul
       }
 
       // Filter out failed fetches
-      const successfulFetches = urlContents.filter(item => item.content !== null);
-      
+      const successfulFetches = urlContents.filter(
+        (item) => item.content !== null,
+      );
+
       if (successfulFetches.length === 0) {
         return {
-          llmContent: 'Error: Failed to fetch content from any of the provided URLs.',
-          returnDisplay: 'Error: Failed to fetch content from any of the provided URLs.',
+          llmContent:
+            'Error: Failed to fetch content from any of the provided URLs.',
+          returnDisplay:
+            'Error: Failed to fetch content from any of the provided URLs.',
         };
       }
 
@@ -324,7 +357,6 @@ export class DAIRWebFetchTool extends BaseTool<DAIRWebFetchToolParams, ToolResul
         llmContent: responseText,
         returnDisplay: `Content processed from ${successfulFetches.length} URL(s) via DAIR.`,
       };
-
     } catch (error: unknown) {
       const errorMessage = `Error processing web content via DAIR for prompt "${userPrompt.substring(
         0,

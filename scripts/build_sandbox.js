@@ -85,12 +85,9 @@ if (!argv.s) {
 console.log('packing @gair/sii-cli ...');
 const cliPackageDir = join('packages', 'cli');
 rmSync(join(cliPackageDir, 'dist', 'sii-cli-*.tgz'), { force: true });
-execSync(
-  `npm pack -w @gair/sii-cli --pack-destination ./packages/cli/dist`,
-  {
-    stdio: 'ignore',
-  },
-);
+execSync(`npm pack -w @gair/sii-cli --pack-destination ./packages/cli/dist`, {
+  stdio: 'ignore',
+});
 
 console.log('packing @gair/sii-cli-core ...');
 const corePackageDir = join('packages', 'core');
@@ -111,11 +108,7 @@ chmodSync(
   0o755,
 );
 chmodSync(
-  join(
-    corePackageDir,
-    'dist',
-    `sii-cli-sii-cli-core-${packageVersion}.tgz`,
-  ),
+  join(corePackageDir, 'dist', `sii-cli-sii-cli-core-${packageVersion}.tgz`),
   0o755,
 );
 

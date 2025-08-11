@@ -5,8 +5,8 @@
  */
 
 import {
-    checkCommandPermissions,
-    ShellExecutionService,
+  checkCommandPermissions,
+  ShellExecutionService,
 } from '@gair/sii-cli-core';
 
 import { CommandContext } from '../../ui/commands/types.js';

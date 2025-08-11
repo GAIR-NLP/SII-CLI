@@ -4,11 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import {
-    CodeAssistServer,
-    Config,
-    UserTierId,
-} from '@gair/sii-cli-core';
+import { CodeAssistServer, Config, UserTierId } from '@gair/sii-cli-core';
 import { useCallback, useEffect, useState } from 'react';
 
 export interface PrivacyState {

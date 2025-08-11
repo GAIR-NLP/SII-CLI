@@ -6,22 +6,22 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-    CompletedToolCall,
-    ErroredToolCall,
-    SuccessfulToolCall,
+  CompletedToolCall,
+  ErroredToolCall,
+  SuccessfulToolCall,
 } from '../core/coreToolScheduler.js';
 import { Tool, ToolConfirmationOutcome } from '../tools/tools.js';
 import {
-    EVENT_API_ERROR,
-    EVENT_API_RESPONSE,
-    EVENT_TOOL_CALL,
+  EVENT_API_ERROR,
+  EVENT_API_RESPONSE,
+  EVENT_TOOL_CALL,
 } from './constants.js';
 import { conversationLogger } from './conversationLogger.js';
 import {
-    ApiErrorEvent,
-    ApiResponseEvent,
-    ToolCallDecision,
-    ToolCallEvent,
+  ApiErrorEvent,
+  ApiResponseEvent,
+  ToolCallDecision,
+  ToolCallEvent,
 } from './types.js';
 import { UiTelemetryService } from './uiTelemetry.js';
 
@@ -665,7 +665,7 @@ describe('UiTelemetryService', () => {
             total: 30,
             cached: 5,
           },
-        }
+        },
       );
     });
 
@@ -702,7 +702,7 @@ describe('UiTelemetryService', () => {
             total: 15,
             cached: 0,
           },
-        })
+        }),
       );
     });
   });

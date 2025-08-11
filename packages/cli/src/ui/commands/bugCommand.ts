@@ -11,9 +11,9 @@ import { getCliVersion } from '../../utils/version.js';
 import { MessageType } from '../types.js';
 import { formatMemoryUsage } from '../utils/formatters.js';
 import {
-    type CommandContext,
-    type SlashCommand,
-    CommandKind,
+  type CommandContext,
+  type SlashCommand,
+  CommandKind,
 } from './types.js';
 
 export const bugCommand: SlashCommand = {

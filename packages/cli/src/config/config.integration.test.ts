@@ -5,9 +5,9 @@
  */
 
 import {
-    Config,
-    ConfigParameters,
-    ContentGeneratorConfig,
+  Config,
+  ConfigParameters,
+  ContentGeneratorConfig,
 } from '@gair/sii-cli-core';
 import * as fs from 'fs';
 import { tmpdir } from 'os';

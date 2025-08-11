@@ -15,7 +15,7 @@ import {
 
 export const docsCommand: SlashCommand = {
   name: 'docs',
-  description: 'open full Sii Cli documentation in your browser',
+  description: 'open full SII Cli documentation in your browser',
   kind: CommandKind.BUILT_IN,
   action: async (context: CommandContext): Promise<void> => {
     const docsUrl = 'https://github.com/GAIR-NLP/sii-cli';

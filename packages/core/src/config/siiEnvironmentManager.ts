@@ -12,7 +12,7 @@
 /**
  * SII 环境变量配置映射
  */
-export interface SiiEnvironmentConfig {
+export interface SIIEnvironmentConfig {
   /** OpenAI API 密钥 */
   apiKey?: string;
   /** OpenAI API 端点 */
@@ -40,7 +40,7 @@ export interface LegacyEnvironmentDetection {
  */
 export interface EnvironmentStatus {
   /** SII 环境变量配置 */
-  siiConfig: SiiEnvironmentConfig;
+  siiConfig: SIIEnvironmentConfig;
   /** 是否有有效的 API 密钥 */
   hasValidApiKey: boolean;
   /** 是否有模型配置 */
@@ -70,7 +70,7 @@ export interface AutoMigrationResult {
 /**
  * SII 环境变量管理器
  */
-export class SiiEnvironmentManager {
+export class SIIEnvironmentManager {
   /** SII 环境变量前缀 */
   private static readonly SII_PREFIX = 'SII_';
 
@@ -83,15 +83,15 @@ export class SiiEnvironmentManager {
 
   /** 传统环境变量映射 */
   private static readonly LEGACY_ENV_MAPPING = {
-    'OPENAI_API_KEY': 'SII_OPENAI_API_KEY',
-    'OPENAI_BASE_URL': 'SII_OPENAI_BASE_URL',
-    'OPENAI_MODEL': 'SII_OPENAI_MODEL',
+    OPENAI_API_KEY: 'SII_OPENAI_API_KEY',
+    OPENAI_BASE_URL: 'SII_OPENAI_BASE_URL',
+    OPENAI_MODEL: 'SII_OPENAI_MODEL',
   } as const;
 
   /**
    * 获取 SII 环境变量配置
    */
-  static getSiiEnvironmentConfig(): SiiEnvironmentConfig {
+  static getSIIEnvironmentConfig(): SIIEnvironmentConfig {
     return {
       apiKey: process.env[this.SII_ENV_MAPPING.apiKey],
       baseUrl: process.env[this.SII_ENV_MAPPING.baseUrl],
@@ -130,10 +130,12 @@ export class SiiEnvironmentManager {
    * 获取完整的环境变量状态
    */
   static getEnvironmentStatus(): EnvironmentStatus {
-    const siiConfig = this.getSiiEnvironmentConfig();
+    const siiConfig = this.getSIIEnvironmentConfig();
     const legacyDetection = this.detectLegacyEnvironmentVariables();
 
-    const hasValidApiKey = !!(siiConfig.apiKey && siiConfig.apiKey.trim() !== '');
+    const hasValidApiKey = !!(
+      siiConfig.apiKey && siiConfig.apiKey.trim() !== ''
+    );
     const hasModel = !!(siiConfig.model && siiConfig.model.trim() !== '');
     const isComplete = hasValidApiKey && hasModel;
 
@@ -151,7 +153,7 @@ export class SiiEnvironmentManager {
    */
   static shouldShowMigrationPrompt(): boolean {
     const status = this.getEnvironmentStatus();
-    
+
     // 如果已经有完整的 SII 配置，不需要迁移提示
     if (status.isComplete) {
       return false;
@@ -194,31 +196,40 @@ export class SiiEnvironmentManager {
     message += '为了避免与其他工具冲突，SII CLI 使用 SII_ 前缀的环境变量。\n';
     message += '检测到以下传统环境变量：\n\n';
 
-    for (const [legacyVar, value] of Object.entries(legacyDetection.detectedVars)) {
-      const maskedValue = legacyVar.includes('KEY') ?
-        this.maskApiKey(value) : value;
+    for (const [legacyVar, value] of Object.entries(
+      legacyDetection.detectedVars,
+    )) {
+      const maskedValue = legacyVar.includes('KEY')
+        ? this.maskApiKey(value)
+        : value;
       message += `  ${legacyVar}: ${maskedValue}\n`;
     }
 
     message += '\n建议的迁移命令：\n\n';
-    for (const [legacyVar, siiVar] of Object.entries(legacyDetection.migrationMapping)) {
+    for (const [legacyVar, siiVar] of Object.entries(
+      legacyDetection.migrationMapping,
+    )) {
       if (legacyDetection.detectedVars[legacyVar]) {
         // 对于 API 密钥，使用占位符而不是真实值
-        const value = legacyVar.includes('KEY') ?
-          'your-api-key' : legacyDetection.detectedVars[legacyVar];
+        const value = legacyVar.includes('KEY')
+          ? 'your-api-key'
+          : legacyDetection.detectedVars[legacyVar];
         message += `  export ${siiVar}="${value}"\n`;
       }
     }
 
     message += '\n💡 运行 `/config migrate` 获取详细的迁移指导';
-    
+
     return message;
   }
 
   /**
    * 验证 SII 环境变量值
    */
-  static validateSiiEnvironmentVariable(key: keyof SiiEnvironmentConfig, value: string): {
+  static validateSIIEnvironmentVariable(
+    key: keyof SIIEnvironmentConfig,
+    value: string,
+  ): {
     valid: boolean;
     error?: string;
   } {
@@ -232,7 +243,7 @@ export class SiiEnvironmentManager {
           return { valid: false, error: 'API 密钥长度过短' };
         }
         break;
-      
+
       case 'baseUrl':
         try {
           new URL(value);
@@ -240,7 +251,7 @@ export class SiiEnvironmentManager {
           return { valid: false, error: '无效的 URL 格式' };
         }
         break;
-      
+
       case 'model':
         if (!/^[a-zA-Z0-9\-_.]+$/.test(value)) {
           return { valid: false, error: '模型名称包含无效字符' };
@@ -256,9 +267,9 @@ export class SiiEnvironmentManager {
    */
   static getEnvironmentSetupGuide(): string {
     const isWindows = process.platform === 'win32';
-    
+
     let guide = '🛠️ SII 环境变量设置指南\n\n';
-    
+
     if (isWindows) {
       guide += '**Windows PowerShell:**\n';
       guide += '```powershell\n';
@@ -266,7 +277,7 @@ export class SiiEnvironmentManager {
       guide += '$env:SII_OPENAI_MODEL="gpt-4"\n';
       guide += '$env:SII_OPENAI_BASE_URL="https://api.openai.com/v1"  # 可选\n';
       guide += '```\n\n';
-      
+
       guide += '**Windows CMD:**\n';
       guide += '```cmd\n';
       guide += 'set SII_OPENAI_API_KEY=your-api-key\n';
@@ -278,12 +289,14 @@ export class SiiEnvironmentManager {
       guide += '```bash\n';
       guide += 'export SII_OPENAI_API_KEY="your-api-key"\n';
       guide += 'export SII_OPENAI_MODEL="gpt-4"\n';
-      guide += 'export SII_OPENAI_BASE_URL="https://api.openai.com/v1"  # 可选\n';
+      guide +=
+        'export SII_OPENAI_BASE_URL="https://api.openai.com/v1"  # 可选\n';
       guide += '```\n\n';
-      
+
       guide += '**持久化设置 (添加到 ~/.bashrc 或 ~/.zshrc):**\n';
       guide += '```bash\n';
-      guide += 'echo \'export SII_OPENAI_API_KEY="your-api-key"\' >> ~/.bashrc\n';
+      guide +=
+        'echo \'export SII_OPENAI_API_KEY="your-api-key"\' >> ~/.bashrc\n';
       guide += 'echo \'export SII_OPENAI_MODEL="gpt-4"\' >> ~/.bashrc\n';
       guide += 'source ~/.bashrc\n';
       guide += '```\n\n';
@@ -293,7 +306,7 @@ export class SiiEnvironmentManager {
     guide += '- `gpt-4` - 最新的 GPT-4 模型\n';
     guide += '- `gpt-4o` - GPT-4 Omni 模型\n';
     guide += '- `gpt-3.5-turbo` - 更快更便宜的选择\n\n';
-    
+
     guide += '💡 设置完成后重启终端或运行 `source ~/.bashrc` 使配置生效';
 
     return guide;
@@ -337,7 +350,9 @@ export class SiiEnvironmentManager {
       const migratedVars: string[] = [];
 
       // 执行迁移
-      for (const [legacyVar, siiVar] of Object.entries(legacyDetection.migrationMapping)) {
+      for (const [legacyVar, siiVar] of Object.entries(
+        legacyDetection.migrationMapping,
+      )) {
         const value = legacyDetection.detectedVars[legacyVar];
         if (value) {
           process.env[siiVar] = value;
@@ -346,7 +361,9 @@ export class SiiEnvironmentManager {
       }
 
       // 生成持久化指导
-      const persistenceGuide = this.generatePersistenceGuide(legacyDetection.detectedVars);
+      const persistenceGuide = this.generatePersistenceGuide(
+        legacyDetection.detectedVars,
+      );
 
       return {
         success: true,
@@ -354,7 +371,6 @@ export class SiiEnvironmentManager {
         migratedVars,
         persistenceGuide,
       };
-
     } catch (error) {
       return {
         success: false,
@@ -369,17 +385,23 @@ export class SiiEnvironmentManager {
   /**
    * 生成持久化配置指导
    */
-  private static generatePersistenceGuide(detectedVars: Record<string, string>): string {
+  private static generatePersistenceGuide(
+    detectedVars: Record<string, string>,
+  ): string {
     const isWindows = process.platform === 'win32';
 
     let guide = '🔧 持久化配置指导\n\n';
-    guide += '当前迁移仅在本次会话中生效。要使配置永久生效，请执行以下命令：\n\n';
+    guide +=
+      '当前迁移仅在本次会话中生效。要使配置永久生效，请执行以下命令：\n\n';
 
     if (isWindows) {
       guide += '**Windows PowerShell (推荐):**\n';
       guide += '```powershell\n';
       for (const [legacyVar, value] of Object.entries(detectedVars)) {
-        const siiVar = this.LEGACY_ENV_MAPPING[legacyVar as keyof typeof this.LEGACY_ENV_MAPPING];
+        const siiVar =
+          this.LEGACY_ENV_MAPPING[
+            legacyVar as keyof typeof this.LEGACY_ENV_MAPPING
+          ];
         if (siiVar) {
           const safeValue = legacyVar.includes('KEY') ? 'your-api-key' : value;
           guide += `$env:${siiVar}="${safeValue}"\n`;
@@ -396,7 +418,10 @@ export class SiiEnvironmentManager {
       guide += '**macOS/Linux (Bash/Zsh):**\n';
       guide += '```bash\n';
       for (const [legacyVar, value] of Object.entries(detectedVars)) {
-        const siiVar = this.LEGACY_ENV_MAPPING[legacyVar as keyof typeof this.LEGACY_ENV_MAPPING];
+        const siiVar =
+          this.LEGACY_ENV_MAPPING[
+            legacyVar as keyof typeof this.LEGACY_ENV_MAPPING
+          ];
         if (siiVar) {
           const safeValue = legacyVar.includes('KEY') ? 'your-api-key' : value;
           guide += `export ${siiVar}="${safeValue}"\n`;
@@ -407,7 +432,10 @@ export class SiiEnvironmentManager {
       guide += '**添加到 shell 配置文件 (永久生效):**\n';
       guide += '```bash\n';
       for (const [legacyVar, value] of Object.entries(detectedVars)) {
-        const siiVar = this.LEGACY_ENV_MAPPING[legacyVar as keyof typeof this.LEGACY_ENV_MAPPING];
+        const siiVar =
+          this.LEGACY_ENV_MAPPING[
+            legacyVar as keyof typeof this.LEGACY_ENV_MAPPING
+          ];
         if (siiVar) {
           const safeValue = legacyVar.includes('KEY') ? 'your-api-key' : value;
           guide += `echo 'export ${siiVar}="${safeValue}"' >> ~/.bashrc\n`;
@@ -427,29 +455,32 @@ export class SiiEnvironmentManager {
    */
   static generateStatusReport(): string {
     const status = this.getEnvironmentStatus();
-    
+
     let report = '📊 SII 环境变量配置状态\n\n';
-    
+
     // SII 配置状态
     report += '**当前 SII 配置：**\n';
     report += `- API 密钥: ${status.hasValidApiKey ? '✅ 已设置' : '❌ 未设置'}\n`;
     report += `- 模型: ${status.hasModel ? `✅ ${status.siiConfig.model}` : '❌ 未设置'}\n`;
     report += `- API 端点: ${status.siiConfig.baseUrl ? `✅ ${status.siiConfig.baseUrl}` : '⚪ 使用默认'}\n\n`;
-    
+
     // 配置完整性
     report += `**配置状态：** ${status.isComplete ? '✅ 完整' : '⚠️ 不完整'}\n\n`;
-    
+
     // 传统环境变量检测
     if (status.legacyDetection.hasLegacyVars) {
       report += '**检测到传统环境变量：**\n';
-      for (const [legacyVar, value] of Object.entries(status.legacyDetection.detectedVars)) {
-        const maskedValue = legacyVar.includes('KEY') ?
-          this.maskApiKey(value) : value;
+      for (const [legacyVar, value] of Object.entries(
+        status.legacyDetection.detectedVars,
+      )) {
+        const maskedValue = legacyVar.includes('KEY')
+          ? this.maskApiKey(value)
+          : value;
         report += `- ${legacyVar}: ${maskedValue}\n`;
       }
       report += '\n💡 运行 `/config migrate` 获取迁移指导\n\n';
     }
-    
+
     // 下一步建议
     if (!status.isComplete) {
       report += '**下一步操作：**\n';
@@ -461,7 +492,7 @@ export class SiiEnvironmentManager {
       }
       report += '3. 运行 `/config env-guide` 查看详细设置指南\n';
     }
-    
+
     return report;
   }
 }

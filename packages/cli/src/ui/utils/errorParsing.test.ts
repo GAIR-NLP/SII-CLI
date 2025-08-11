@@ -5,10 +5,10 @@
  */
 
 import {
-    AuthType,
-    DEFAULT_GEMINI_FLASH_MODEL,
-    isProQuotaExceededError,
-    UserTierId,
+  AuthType,
+  DEFAULT_GEMINI_FLASH_MODEL,
+  isProQuotaExceededError,
+  UserTierId,
 } from '@gair/sii-cli-core';
 import { describe, expect, it } from 'vitest';
 import { parseAndFormatApiError } from './errorParsing.js';

@@ -7,10 +7,10 @@
 import { strict as assert } from 'assert';
 import { test } from 'node:test';
 import {
-    TestRig,
-    createToolCallErrorMessage,
-    printDebugInfo,
-    validateModelOutput,
+  TestRig,
+  createToolCallErrorMessage,
+  printDebugInfo,
+  validateModelOutput,
 } from './test-helper.js';
 
 test('should be able to write a file', async (t) => {

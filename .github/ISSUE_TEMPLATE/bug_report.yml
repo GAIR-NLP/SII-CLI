@@ -1,5 +1,5 @@
 name: Bug Report
-description: Report a bug to help us improve Sii Cli
+description: Report a bug to help us improve SII Cli
 labels: ['kind/bug', 'status/need-triage']
 body:
   - type: markdown
@@ -29,7 +29,7 @@ body:
     id: info
     attributes:
       label: Client information
-      description: Please paste the full text from the `/about` command run from Sii Cli. Also include which platform (macOS, Windows, Linux).
+      description: Please paste the full text from the `/about` command run from SII Cli. Also include which platform (macOS, Windows, Linux).
       value: |
         <details>
 

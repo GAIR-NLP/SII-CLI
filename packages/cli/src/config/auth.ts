@@ -68,7 +68,11 @@ export const setOpenAIModel = (model: string): void => {
   process.env.SII_OPENAI_MODEL = model;
 };
 
-export const setDAIRCredentials = (username: string, password: string, baseUrl?: string): void => {
+export const setDAIRCredentials = (
+  username: string,
+  password: string,
+  baseUrl?: string,
+): void => {
   process.env.SII_DAIR_USERNAME = username;
   process.env.SII_DAIR_PASSWORD = password;
   if (baseUrl) {

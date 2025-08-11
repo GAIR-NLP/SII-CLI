@@ -8,26 +8,20 @@
 // where function responses are not treated as "valid" responses: https://b.corp.google.com/issues/420354090
 
 import {
-    Content,
-    createUserContent,
-    GenerateContentConfig,
-    GenerateContentResponse,
-    GenerateContentResponseUsageMetadata,
-    Part,
-    SendMessageParameters,
-    Tool,
+  Content,
+  createUserContent,
+  GenerateContentConfig,
+  GenerateContentResponse,
+  GenerateContentResponseUsageMetadata,
+  Part,
+  SendMessageParameters,
+  Tool,
 } from '@google/genai';
 import { Config } from '../config/config.js';
 import { DEFAULT_GEMINI_FLASH_MODEL } from '../config/models.js';
 import { conversationLogger } from '../telemetry/conversationLogger.js';
-import {
-    logApiError,
-    logApiRequest
-} from '../telemetry/loggers.js';
-import {
-    ApiErrorEvent,
-    ApiRequestEvent
-} from '../telemetry/types.js';
+import { logApiError, logApiRequest } from '../telemetry/loggers.js';
+import { ApiErrorEvent, ApiRequestEvent } from '../telemetry/types.js';
 import { isFunctionResponse } from '../utils/messageInspectors.js';
 import { retryWithBackoff } from '../utils/retry.js';
 import { AuthType, ContentGenerator } from './contentGenerator.js';
@@ -140,27 +134,32 @@ export class GeminiChat {
     return JSON.stringify(contents);
   }
 
-  private getProviderInfo(): { provider: string; actualModel: string; authType: string } {
+  private getProviderInfo(): {
+    provider: string;
+    actualModel: string;
+    authType: string;
+  } {
     const contentGeneratorName = this.contentGenerator.constructor.name;
-    const configAuthType = this.config.getContentGeneratorConfig()?.authType || 'unknown';
+    const configAuthType =
+      this.config.getContentGeneratorConfig()?.authType || 'unknown';
 
     if (contentGeneratorName === 'OpenAIContentGenerator') {
       return {
         provider: 'openai',
         actualModel: this.config.getModel() || 'unknown',
-        authType: 'openai'
+        authType: 'openai',
       };
     } else if (contentGeneratorName === 'DAIRContentGenerator') {
       return {
         provider: 'dair',
         actualModel: this.config.getModel() || 'unknown',
-        authType: 'dair'
+        authType: 'dair',
       };
     } else {
       return {
         provider: 'gemini',
         actualModel: this.config.getModel() || 'unknown',
-        authType: configAuthType
+        authType: configAuthType,
       };
     }
   }
@@ -185,7 +184,8 @@ export class GeminiChat {
     // 新的完整请求记录
     try {
       // 获取调用栈信息（用于调试）
-      const callStack = new Error().stack?.split('\n').slice(1, 6).join('\n') || '';
+      const callStack =
+        new Error().stack?.split('\n').slice(1, 6).join('\n') || '';
 
       // Determine the actual provider based on the content generator
       const providerInfo = this.getProviderInfo();
@@ -220,7 +220,7 @@ export class GeminiChat {
           is_streaming: isStreaming,
           auth_type: providerInfo.authType,
           call_stack: callStack,
-        }
+        },
       );
     } catch (error) {
       console.warn('Failed to log complete API request:', error);
@@ -352,31 +352,52 @@ export class GeminiChat {
           mergedConfig,
           false, // 非流式
           'user_input',
-          { userMessage: params.message }
+          { userMessage: params.message },
         );
 
         // Ensure systemInstruction is preserved if it exists in generationConfig
         // but not in params.config (prevent accidental override)
-        if (this.generationConfig.systemInstruction &&
-            params.config &&
-            !params.config.systemInstruction) {
-          mergedConfig.systemInstruction = this.generationConfig.systemInstruction;
+        if (
+          this.generationConfig.systemInstruction &&
+          params.config &&
+          !params.config.systemInstruction
+        ) {
+          mergedConfig.systemInstruction =
+            this.generationConfig.systemInstruction;
         }
 
         // Debug: Log config merging for DAIR
         if (this.contentGenerator.constructor.name === 'DAIRContentGenerator') {
           console.log('🔧 GeminiChat: Config merging for DAIR (sendMessage)');
-          console.log(`  - generationConfig.systemInstruction exists: ${!!this.generationConfig.systemInstruction}`);
+          console.log(
+            `  - generationConfig.systemInstruction exists: ${!!this.generationConfig.systemInstruction}`,
+          );
           console.log(`  - params.config exists: ${!!params.config}`);
-          console.log(`  - params.config.systemInstruction exists: ${!!params.config?.systemInstruction}`);
-          console.log(`  - merged.systemInstruction exists: ${!!mergedConfig.systemInstruction}`);
-          console.log(`  - systemInstruction protected: ${!!this.generationConfig.systemInstruction && !!params.config && !params.config.systemInstruction}`);
+          console.log(
+            `  - params.config.systemInstruction exists: ${!!params.config?.systemInstruction}`,
+          );
+          console.log(
+            `  - merged.systemInstruction exists: ${!!mergedConfig.systemInstruction}`,
+          );
+          console.log(
+            `  - systemInstruction protected: ${!!this.generationConfig.systemInstruction && !!params.config && !params.config.systemInstruction}`,
+          );
 
-          if (this.generationConfig.systemInstruction && typeof this.generationConfig.systemInstruction === 'string') {
-            console.log(`  - generationConfig.systemInstruction preview: "${this.generationConfig.systemInstruction.substring(0, 100)}..."`);
+          if (
+            this.generationConfig.systemInstruction &&
+            typeof this.generationConfig.systemInstruction === 'string'
+          ) {
+            console.log(
+              `  - generationConfig.systemInstruction preview: "${this.generationConfig.systemInstruction.substring(0, 100)}..."`,
+            );
           }
-          if (mergedConfig.systemInstruction && typeof mergedConfig.systemInstruction === 'string') {
-            console.log(`  - merged.systemInstruction preview: "${mergedConfig.systemInstruction.substring(0, 100)}..."`);
+          if (
+            mergedConfig.systemInstruction &&
+            typeof mergedConfig.systemInstruction === 'string'
+          ) {
+            console.log(
+              `  - merged.systemInstruction preview: "${mergedConfig.systemInstruction.substring(0, 100)}..."`,
+            );
           }
         }
 
@@ -492,31 +513,54 @@ export class GeminiChat {
           mergedConfig,
           true, // 流式
           'user_input',
-          { userMessage: params.message }
+          { userMessage: params.message },
         );
 
         // Ensure systemInstruction is preserved if it exists in generationConfig
         // but not in params.config (prevent accidental override)
-        if (this.generationConfig.systemInstruction &&
-            params.config &&
-            !params.config.systemInstruction) {
-          mergedConfig.systemInstruction = this.generationConfig.systemInstruction;
+        if (
+          this.generationConfig.systemInstruction &&
+          params.config &&
+          !params.config.systemInstruction
+        ) {
+          mergedConfig.systemInstruction =
+            this.generationConfig.systemInstruction;
         }
 
         // Debug: Log config merging for DAIR
         if (this.contentGenerator.constructor.name === 'DAIRContentGenerator') {
-          console.log('🔧 GeminiChat: Config merging for DAIR (sendMessageStream)');
-          console.log(`  - generationConfig.systemInstruction exists: ${!!this.generationConfig.systemInstruction}`);
+          console.log(
+            '🔧 GeminiChat: Config merging for DAIR (sendMessageStream)',
+          );
+          console.log(
+            `  - generationConfig.systemInstruction exists: ${!!this.generationConfig.systemInstruction}`,
+          );
           console.log(`  - params.config exists: ${!!params.config}`);
-          console.log(`  - params.config.systemInstruction exists: ${!!params.config?.systemInstruction}`);
-          console.log(`  - merged.systemInstruction exists: ${!!mergedConfig.systemInstruction}`);
-          console.log(`  - systemInstruction protected: ${!!this.generationConfig.systemInstruction && !!params.config && !params.config.systemInstruction}`);
+          console.log(
+            `  - params.config.systemInstruction exists: ${!!params.config?.systemInstruction}`,
+          );
+          console.log(
+            `  - merged.systemInstruction exists: ${!!mergedConfig.systemInstruction}`,
+          );
+          console.log(
+            `  - systemInstruction protected: ${!!this.generationConfig.systemInstruction && !!params.config && !params.config.systemInstruction}`,
+          );
 
-          if (this.generationConfig.systemInstruction && typeof this.generationConfig.systemInstruction === 'string') {
-            console.log(`  - generationConfig.systemInstruction preview: "${this.generationConfig.systemInstruction.substring(0, 100)}..."`);
+          if (
+            this.generationConfig.systemInstruction &&
+            typeof this.generationConfig.systemInstruction === 'string'
+          ) {
+            console.log(
+              `  - generationConfig.systemInstruction preview: "${this.generationConfig.systemInstruction.substring(0, 100)}..."`,
+            );
           }
-          if (mergedConfig.systemInstruction && typeof mergedConfig.systemInstruction === 'string') {
-            console.log(`  - merged.systemInstruction preview: "${mergedConfig.systemInstruction.substring(0, 100)}..."`);
+          if (
+            mergedConfig.systemInstruction &&
+            typeof mergedConfig.systemInstruction === 'string'
+          ) {
+            console.log(
+              `  - merged.systemInstruction preview: "${mergedConfig.systemInstruction.substring(0, 100)}..."`,
+            );
           }
         }
 

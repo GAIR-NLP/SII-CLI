@@ -161,7 +161,7 @@ function entrypoint(workdir: string): string[] {
 
   ports().forEach((p) =>
     shellCmds.push(
-      `socat TCP4-LISTEN:${p},bind=$(hostname -i),fork,reuseaddr TCP4:127.0.0.7:${p} 2> /dev/null &`,
+      `socat TCP4-LISTEN:${p},bind=$(hostname -i),fork,reuseaddr TCP4:127.0.0.10:${p} 2> /dev/null &`,
     ),
   );
 
@@ -517,12 +517,15 @@ export async function start_sandbox(
     args.push('--env', `GOOGLE_API_KEY=${process.env.GOOGLE_API_KEY}`);
   }
 
-  // copy SII environment variables for Sii
+  // copy SII environment variables for SII
   if (process.env.SII_OPENAI_API_KEY) {
     args.push('--env', `SII_OPENAI_API_KEY=${process.env.SII_OPENAI_API_KEY}`);
   }
   if (process.env.SII_OPENAI_BASE_URL) {
-    args.push('--env', `SII_OPENAI_BASE_URL=${process.env.SII_OPENAI_BASE_URL}`);
+    args.push(
+      '--env',
+      `SII_OPENAI_BASE_URL=${process.env.SII_OPENAI_BASE_URL}`,
+    );
   }
   if (process.env.SII_OPENAI_MODEL) {
     args.push('--env', `SII_OPENAI_MODEL=${process.env.SII_OPENAI_MODEL}`);

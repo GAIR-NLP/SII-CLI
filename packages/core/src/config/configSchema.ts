@@ -16,9 +16,9 @@ import { AuthType, MCPServerConfig, TelemetrySettings } from './config.js';
  * 配置作用域枚举 - 优化后的三级作用域
  */
 export enum ConfigScope {
-  GLOBAL = 'global',    // ~/.sii/config.json - 用户默认设置
-  PROJECT = 'project',  // ./.sii/config.json - 项目特定设置
-  SESSION = 'session',  // ./.sii/session.json - 会话持久化设置
+  GLOBAL = 'global', // ~/.sii/config.json - 用户默认设置
+  PROJECT = 'project', // ./.sii/config.json - 项目特定设置
+  SESSION = 'session', // ./.sii/session.json - 会话持久化设置
 }
 
 /**
@@ -48,53 +48,53 @@ export interface UnifiedConfig {
   excludeTools?: string[];
   telemetry?: TelemetrySettings;
   mcpServers?: Record<string, MCPServerConfig>;
-  
+
   // === 新增配置项 ===
-  
+
   // 通用配置
   general?: {
     autoSave?: boolean;
     confirmBeforeExit?: boolean;
     maxHistoryItems?: number;
-    sessionTokenLimit?: number;     // 会话令牌限制
+    sessionTokenLimit?: number; // 会话令牌限制
   };
-  
+
   // API 配置 - 仅支持 OpenAI 格式
   api?: {
-    openaiApiKey?: string;          // OpenAI API 密钥
-    openaiBaseUrl?: string;         // OpenAI API 基础URL
-    openaiModel?: string;           // OpenAI 模型名称
-    requestTimeout?: number;        // API 请求超时(秒)
-    maxRetries?: number;           // 最大重试次数
-    retryDelay?: number;           // 重试延迟(毫秒)
+    openaiApiKey?: string; // OpenAI API 密钥
+    openaiBaseUrl?: string; // OpenAI API 基础URL
+    openaiModel?: string; // OpenAI 模型名称
+    requestTimeout?: number; // API 请求超时(秒)
+    maxRetries?: number; // 最大重试次数
+    retryDelay?: number; // 重试延迟(毫秒)
   };
-  
+
   // 记忆文件配置
   memory?: {
-    globalMemoryFile?: string;      // 全局SII.md路径
-    projectMemoryFile?: string;     // 项目SII.md路径
-    autoLoadMemory?: boolean;       // 自动加载记忆
+    globalMemoryFile?: string; // 全局SII.md路径
+    projectMemoryFile?: string; // 项目SII.md路径
+    autoLoadMemory?: boolean; // 自动加载记忆
     memoryMergeStrategy?: 'replace' | 'merge' | 'append';
-    maxMemorySize?: number | null;  // 记忆文件最大大小(KB)，null表示无限制
+    maxMemorySize?: number | null; // 记忆文件最大大小(KB)，null表示无限制
   };
-  
+
   // 对话历史配置
   conversation?: {
-    saveConversations?: boolean;    // 是否保存对话历史
-    conversationDir?: string;       // 对话保存目录
-    retentionDays?: number;         // 保留天数 (-1 = 永久)
-    autoCleanup?: boolean;          // 自动清理过期对话
-    indexConversations?: boolean;   // 是否建立对话索引
+    saveConversations?: boolean; // 是否保存对话历史
+    conversationDir?: string; // 对话保存目录
+    retentionDays?: number; // 保留天数 (-1 = 永久)
+    autoCleanup?: boolean; // 自动清理过期对话
+    indexConversations?: boolean; // 是否建立对话索引
   };
-  
+
   // 日志配置
   logging?: {
     level?: 'debug' | 'info' | 'warn' | 'error';
-    logFile?: string;               // 日志文件路径
-    maxLogSize?: number;            // 最大日志文件大小(MB)
-    rotateCount?: number;           // 日志轮转保留数量
+    logFile?: string; // 日志文件路径
+    maxLogSize?: number; // 最大日志文件大小(MB)
+    rotateCount?: number; // 日志轮转保留数量
   };
-  
+
   // UI配置
   ui?: {
     showWelcomeMessage?: boolean;
@@ -103,15 +103,15 @@ export interface UnifiedConfig {
     compactMode?: boolean;
     fontSize?: number;
     lineHeight?: number;
-    theme?: string;                 // UI主题
+    theme?: string; // UI主题
   };
-  
+
   // 工具配置
   tools?: {
-    toolTimeout?: number;           // 工具执行超时(秒)
-    parallelExecution?: boolean;    // 是否允许并行执行工具
+    toolTimeout?: number; // 工具执行超时(秒)
+    parallelExecution?: boolean; // 是否允许并行执行工具
     confirmDangerousTools?: boolean; // 确认危险工具执行
-    toolOutputLimit?: number;       // 工具输出限制(字符)
+    toolOutputLimit?: number; // 工具输出限制(字符)
   };
 }
 
@@ -125,9 +125,9 @@ export interface ConfigMetadata {
   defaultValue?: any;
   description: string;
   validation?: (value: any) => boolean | string;
-  scope?: ConfigScope[];  // 允许的作用域
+  scope?: ConfigScope[]; // 允许的作用域
   deprecated?: boolean;
-  since?: string;         // 引入版本
+  since?: string; // 引入版本
 }
 
 /**
@@ -180,26 +180,26 @@ export interface IConfigManager {
   set<T = any>(key: string, value: T, scope?: ConfigScope): Promise<void>;
   has(key: string, scope?: ConfigScope): boolean;
   delete(key: string, scope?: ConfigScope): Promise<void>;
-  
+
   // 批量操作
   getAll(scope?: ConfigScope): UnifiedConfig;
   setAll(config: Partial<UnifiedConfig>, scope?: ConfigScope): Promise<void>;
   reset(scope?: ConfigScope): Promise<void>;
-  
+
   // 文件操作
   load(scope?: ConfigScope): Promise<void>;
   save(scope?: ConfigScope): Promise<void>;
   reload(): Promise<void>;
-  
+
   // 验证和元数据
   validate(config?: Partial<UnifiedConfig>): ConfigValidationResult;
   getMetadata(key?: string): ConfigMetadata | ConfigMetadata[];
   getDefaults(): UnifiedConfig;
-  
+
   // 路径和信息
   getConfigPaths(): Record<ConfigScope, string>;
   getConfigInfo(): ConfigFileInfo[];
-  
+
   // 事件监听
   onChange(callback: (event: ConfigChangeEvent) => void): void;
   offChange(callback: (event: ConfigChangeEvent) => void): void;
@@ -216,9 +216,9 @@ export const DEFAULT_CONFIG: UnifiedConfig = {
     sessionTokenLimit: 128000,
   },
   api: {
-    openaiApiKey: "",
-    openaiBaseUrl: "",
-    openaiModel: "",
+    openaiApiKey: '',
+    openaiBaseUrl: '',
+    openaiModel: '',
     requestTimeout: 60,
     maxRetries: 3,
     retryDelay: 1000,
@@ -231,10 +231,10 @@ export const DEFAULT_CONFIG: UnifiedConfig = {
     maxMemorySize: 8196,
   },
   conversation: {
-    saveConversations: true,     // 默认启用对话保存
+    saveConversations: true, // 默认启用对话保存
     conversationDir: 'conversations',
-    retentionDays: 30,          // 30天保留期
-    autoCleanup: true,          // 自动清理过期对话
+    retentionDays: 30, // 30天保留期
+    autoCleanup: true, // 自动清理过期对话
     indexConversations: true,
   },
   logging: {
@@ -262,10 +262,10 @@ export const DEFAULT_CONFIG: UnifiedConfig = {
     target: 'local' as TelemetryTarget,
     otlpEndpoint: '',
     logPrompts: false,
-    centralizedLogging: false,  // 默认禁用，用户可通过配置启用
-    logDirectory: 'telemetry/logs',  // 相对于 ~/.sii/
+    centralizedLogging: false, // 默认禁用，用户可通过配置启用
+    logDirectory: 'telemetry/logs', // 相对于 ~/.sii/
     logFilePrefix: 'sii-telemetry',
-    sessionContinuation: true,  // 默认启用会话续写，避免每次交互产生新文件
-    timestampFormat: 'YYYY-MM-DD-HH-mm-ss',  // 移除毫秒，减少文件名冲突
+    sessionContinuation: true, // 默认启用会话续写，避免每次交互产生新文件
+    timestampFormat: 'YYYY-MM-DD-HH-mm-ss', // 移除毫秒，减少文件名冲突
   },
 };

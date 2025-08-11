@@ -10,41 +10,41 @@ import { SemanticAttributes } from '@opentelemetry/semantic-conventions';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Config } from '../config/config.js';
 import {
-    AuthType,
-    CompletedToolCall,
-    ContentGeneratorConfig,
-    EditTool,
-    ErroredToolCall,
-    GeminiClient,
-    ToolConfirmationOutcome,
-    ToolRegistry,
+  AuthType,
+  CompletedToolCall,
+  ContentGeneratorConfig,
+  EditTool,
+  ErroredToolCall,
+  GeminiClient,
+  ToolConfirmationOutcome,
+  ToolRegistry,
 } from '../index.js';
 import {
-    EVENT_API_REQUEST,
-    EVENT_API_RESPONSE,
-    EVENT_CLI_CONFIG,
-    EVENT_FLASH_FALLBACK,
-    EVENT_TOOL_CALL,
-    EVENT_USER_PROMPT,
+  EVENT_API_REQUEST,
+  EVENT_API_RESPONSE,
+  EVENT_CLI_CONFIG,
+  EVENT_FLASH_FALLBACK,
+  EVENT_TOOL_CALL,
+  EVENT_USER_PROMPT,
 } from './constants.js';
 import {
-    logApiRequest,
-    logApiResponse,
-    logCliConfiguration,
-    logFlashFallback,
-    logToolCall,
-    logUserPrompt,
+  logApiRequest,
+  logApiResponse,
+  logCliConfiguration,
+  logFlashFallback,
+  logToolCall,
+  logUserPrompt,
 } from './loggers.js';
 import * as metrics from './metrics.js';
 import * as sdk from './sdk.js';
 import {
-    ApiRequestEvent,
-    ApiResponseEvent,
-    FlashFallbackEvent,
-    StartSessionEvent,
-    ToolCallDecision,
-    ToolCallEvent,
-    UserPromptEvent,
+  ApiRequestEvent,
+  ApiResponseEvent,
+  FlashFallbackEvent,
+  StartSessionEvent,
+  ToolCallDecision,
+  ToolCallEvent,
+  UserPromptEvent,
 } from './types.js';
 import * as uiTelemetry from './uiTelemetry.js';
 

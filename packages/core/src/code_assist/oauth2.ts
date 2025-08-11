@@ -6,10 +6,10 @@
 
 import crypto from 'crypto';
 import {
-    CodeChallengeMethod,
-    Compute,
-    Credentials,
-    OAuth2Client,
+  CodeChallengeMethod,
+  Compute,
+  Credentials,
+  OAuth2Client,
 } from 'google-auth-library';
 import * as http from 'http';
 import * as net from 'net';
@@ -23,9 +23,9 @@ import { Config } from '../config/config.js';
 import { AuthType } from '../core/contentGenerator.js';
 import { getErrorMessage } from '../utils/errors.js';
 import {
-    cacheGoogleAccount,
-    clearCachedGoogleAccount,
-    getCachedGoogleAccount,
+  cacheGoogleAccount,
+  clearCachedGoogleAccount,
+  getCachedGoogleAccount,
 } from '../utils/user_account.js';
 
 //  OAuth Client ID used to initiate OAuth2Client class.
@@ -238,7 +238,7 @@ async function authWithWeb(client: OAuth2Client): Promise<OauthWebLogin> {
   // The hostname used for the HTTP server binding (e.g., '0.0.0.0' in Docker).
   const host = process.env.OAUTH_CALLBACK_HOST || 'localhost';
   // The `redirectUri` sent to Google's authorization server MUST use a loopback IP literal
-  // (i.e., 'localhost' or '127.0.0.7'). This is a strict security policy for credentials of
+  // (i.e., 'localhost' or '127.0.0.10'). This is a strict security policy for credentials of
   // type 'Desktop app' or 'Web application' (when using loopback flow) to mitigate
   // authorization code interception attacks.
   const redirectUri = `http://localhost:${port}/oauth2callback`;

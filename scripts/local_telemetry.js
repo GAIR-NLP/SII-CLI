@@ -11,13 +11,13 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import {
-    BIN_DIR,
-    OTEL_DIR,
-    ensureBinary,
-    fileExists,
-    manageTelemetrySettings,
-    registerCleanup,
-    waitForPort,
+  BIN_DIR,
+  OTEL_DIR,
+  ensureBinary,
+  fileExists,
+  manageTelemetrySettings,
+  registerCleanup,
+  waitForPort,
 } from './telemetry_utils.js';
 
 const __filename = fileURLToPath(import.meta.url);

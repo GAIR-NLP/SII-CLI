@@ -21,7 +21,7 @@ import {
     DEFAULT_OTLP_ENDPOINT,
     DEFAULT_TELEMETRY_TARGET,
     initializeTelemetry,
-    TelemetryTarget
+    TelemetryTarget,
 } from '../telemetry/index.js';
 import { DAIRWebFetchTool } from '../tools/dair-web-fetch.js';
 import { DAIRWebSearchTool } from '../tools/dair-web-search.js';
@@ -53,7 +53,7 @@ import {
 export { AuthType };
 
 // Re-export OAuth config type
-  export type { MCPOAuthConfig };
+    export type { MCPOAuthConfig };
 
 export enum ApprovalMode {
   DEFAULT = 'default',
@@ -81,12 +81,12 @@ export interface TelemetrySettings {
   outfile?: string;
 
   // 集中式日志配置
-  centralizedLogging?: boolean;  // 是否启用集中式日志
-  logDirectory?: string;         // 日志目录路径 (默认: ~/.sii/telemetry/logs/)
-  logFilePrefix?: string;        // 日志文件前缀 (默认: sii-telemetry)
+  centralizedLogging?: boolean; // 是否启用集中式日志
+  logDirectory?: string; // 日志目录路径 (默认: ~/.sii/telemetry/logs/)
+  logFilePrefix?: string; // 日志文件前缀 (默认: sii-telemetry)
   sessionContinuation?: boolean; // 是否支持会话续写 (默认: true)
-  timestampFormat?: string;      // 时间戳格式 (默认: YYYY-MM-DD-HH-mm-ss-SSS)
-  
+  timestampFormat?: string; // 时间戳格式 (默认: YYYY-MM-DD-HH-mm-ss-SSS)
+
   // Token display configuration
   includeInternalTokensInDisplay?: boolean; // 是否在用户界面显示内部调用的token (默认: false)
 }
@@ -301,16 +301,41 @@ export class Config {
     this.showMemoryUsage = params.showMemoryUsage ?? false;
     this.accessibility = params.accessibility ?? {};
     this.telemetrySettings = {
-      enabled: params.telemetry?.enabled ?? (DEFAULT_CONFIG.telemetry?.enabled ?? false),
-      target: params.telemetry?.target ?? (DEFAULT_CONFIG.telemetry?.target ?? DEFAULT_TELEMETRY_TARGET),
-      otlpEndpoint: params.telemetry?.otlpEndpoint ?? (DEFAULT_CONFIG.telemetry?.otlpEndpoint ?? DEFAULT_OTLP_ENDPOINT),
-      logPrompts: params.telemetry?.logPrompts ?? (DEFAULT_CONFIG.telemetry?.logPrompts ?? false),
+      enabled:
+        params.telemetry?.enabled ?? DEFAULT_CONFIG.telemetry?.enabled ?? false,
+      target:
+        params.telemetry?.target ??
+        DEFAULT_CONFIG.telemetry?.target ??
+        DEFAULT_TELEMETRY_TARGET,
+      otlpEndpoint:
+        params.telemetry?.otlpEndpoint ??
+        DEFAULT_CONFIG.telemetry?.otlpEndpoint ??
+        DEFAULT_OTLP_ENDPOINT,
+      logPrompts:
+        params.telemetry?.logPrompts ??
+        DEFAULT_CONFIG.telemetry?.logPrompts ??
+        false,
       outfile: params.telemetry?.outfile,
-      centralizedLogging: params.telemetry?.centralizedLogging ?? (DEFAULT_CONFIG.telemetry?.centralizedLogging ?? false),  // 默认禁用
-      logDirectory: params.telemetry?.logDirectory ?? (DEFAULT_CONFIG.telemetry?.logDirectory ?? 'telemetry/logs'),
-      logFilePrefix: params.telemetry?.logFilePrefix ?? (DEFAULT_CONFIG.telemetry?.logFilePrefix ?? 'sii-telemetry'),
-      sessionContinuation: params.telemetry?.sessionContinuation ?? (DEFAULT_CONFIG.telemetry?.sessionContinuation ?? false),
-      timestampFormat: params.telemetry?.timestampFormat ?? (DEFAULT_CONFIG.telemetry?.timestampFormat ?? 'YYYY-MM-DD-HH-mm-ss-SSS'),
+      centralizedLogging:
+        params.telemetry?.centralizedLogging ??
+        DEFAULT_CONFIG.telemetry?.centralizedLogging ??
+        false, // 默认禁用
+      logDirectory:
+        params.telemetry?.logDirectory ??
+        DEFAULT_CONFIG.telemetry?.logDirectory ??
+        'telemetry/logs',
+      logFilePrefix:
+        params.telemetry?.logFilePrefix ??
+        DEFAULT_CONFIG.telemetry?.logFilePrefix ??
+        'sii-telemetry',
+      sessionContinuation:
+        params.telemetry?.sessionContinuation ??
+        DEFAULT_CONFIG.telemetry?.sessionContinuation ??
+        false,
+      timestampFormat:
+        params.telemetry?.timestampFormat ??
+        DEFAULT_CONFIG.telemetry?.timestampFormat ??
+        'YYYY-MM-DD-HH-mm-ss-SSS',
     };
     this.usageStatisticsEnabled = params.usageStatisticsEnabled ?? true;
 
@@ -362,10 +387,12 @@ export class Config {
       await this.getGitService();
     }
 
-    // Auto-configure Git to ignore .sii folder
+    // Auto-configure Git to ignore .sii folder using internal .gitignore
     try {
-      const { autoConfigureGitIgnore } = await import('../utils/gitIgnoreHelper.js');
-      autoConfigureGitIgnore(this.getProjectRoot());
+      const { ensureSIIGitIgnore } = await import(
+        '../utils/simpleGitIgnore.js'
+      );
+      ensureSIIGitIgnore(this.getProjectRoot());
     } catch (error) {
       // Silently handle errors to avoid interrupting initialization
       console.warn('Warning: Failed to auto-configure Git ignore:', error);
@@ -382,7 +409,10 @@ export class Config {
     );
 
     this.geminiClient = new GeminiClient(this);
-    await this.geminiClient.initialize(this.contentGeneratorConfig, notificationHandler);
+    await this.geminiClient.initialize(
+      this.contentGeneratorConfig,
+      notificationHandler,
+    );
 
     // Re-register authentication-dependent tools based on the new auth type
     await this.refreshAuthDependentTools();
@@ -456,7 +486,9 @@ export class Config {
   /**
    * Select the best available search tool based on authentication type and environment
    */
-  private selectBestSearchTool(authType?: AuthType): WebSearchTool | DAIRWebSearchTool {
+  private selectBestSearchTool(
+    authType?: AuthType,
+  ): WebSearchTool | DAIRWebSearchTool {
     // Priority 1: DAIR search if user is authenticated with DAIR
     if (authType === AuthType.USE_DAIR) {
       return new DAIRWebSearchTool(this);
@@ -464,8 +496,12 @@ export class Config {
 
     // Priority 2: Google search for all other auth types
     // Note: DuckDuckGo has been temporarily disabled due to severe rate limiting issues
-    if (authType !== AuthType.USE_GEMINI && authType !== AuthType.USE_VERTEX_AI &&
-        authType !== AuthType.LOGIN_WITH_GOOGLE && authType !== AuthType.CLOUD_SHELL) {
+    if (
+      authType !== AuthType.USE_GEMINI &&
+      authType !== AuthType.USE_VERTEX_AI &&
+      authType !== AuthType.LOGIN_WITH_GOOGLE &&
+      authType !== AuthType.CLOUD_SHELL
+    ) {
     }
     return new WebSearchTool(this);
   }
@@ -473,7 +509,9 @@ export class Config {
   /**
    * Select the best available web fetch tool based on authentication type and environment
    */
-  private selectBestWebFetchTool(authType?: AuthType): WebFetchTool | DAIRWebFetchTool {
+  private selectBestWebFetchTool(
+    authType?: AuthType,
+  ): WebFetchTool | DAIRWebFetchTool {
     // Priority 1: DAIR web fetch if user is authenticated with DAIR
     if (authType === AuthType.USE_DAIR) {
       return new DAIRWebFetchTool(this);
@@ -486,7 +524,11 @@ export class Config {
   /**
    * Get information about the current search tool configuration
    */
-  getSearchToolInfo(): { name: string; description: string; limitations?: string } {
+  getSearchToolInfo(): {
+    name: string;
+    description: string;
+    limitations?: string;
+  } {
     const authType = this.getContentGeneratorConfig()?.authType;
 
     if (authType === AuthType.USE_DAIR) {
@@ -499,17 +541,24 @@ export class Config {
     return {
       name: 'Google Search',
       description: 'Google search via Gemini API with grounding support',
-      limitations: authType !== AuthType.USE_GEMINI && authType !== AuthType.USE_VERTEX_AI &&
-                   authType !== AuthType.LOGIN_WITH_GOOGLE && authType !== AuthType.CLOUD_SHELL
-                   ? 'For enhanced search capabilities, consider using DAIR authentication'
-                   : undefined,
+      limitations:
+        authType !== AuthType.USE_GEMINI &&
+        authType !== AuthType.USE_VERTEX_AI &&
+        authType !== AuthType.LOGIN_WITH_GOOGLE &&
+        authType !== AuthType.CLOUD_SHELL
+          ? 'For enhanced search capabilities, consider using DAIR authentication'
+          : undefined,
     };
   }
 
   /**
    * Get information about the current web fetch tool configuration
    */
-  getWebFetchToolInfo(): { name: string; description: string; limitations?: string } {
+  getWebFetchToolInfo(): {
+    name: string;
+    description: string;
+    limitations?: string;
+  } {
     const authType = this.getContentGeneratorConfig()?.authType;
 
     if (authType === AuthType.USE_DAIR) {
@@ -522,10 +571,13 @@ export class Config {
     return {
       name: 'Standard Web Fetch',
       description: 'Web content fetching via Gemini API with fallback support',
-      limitations: authType !== AuthType.USE_GEMINI && authType !== AuthType.USE_VERTEX_AI &&
-                   authType !== AuthType.LOGIN_WITH_GOOGLE && authType !== AuthType.CLOUD_SHELL
-                   ? 'For enhanced web fetching capabilities, consider using DAIR authentication'
-                   : undefined,
+      limitations:
+        authType !== AuthType.USE_GEMINI &&
+        authType !== AuthType.USE_VERTEX_AI &&
+        authType !== AuthType.LOGIN_WITH_GOOGLE &&
+        authType !== AuthType.CLOUD_SHELL
+          ? 'For enhanced web fetching capabilities, consider using DAIR authentication'
+          : undefined,
     };
   }
 
@@ -679,7 +731,11 @@ export class Config {
   }
 
   getTelemetryLogPromptsEnabled(): boolean {
-    return this.telemetrySettings.logPrompts ?? (DEFAULT_CONFIG.telemetry?.logPrompts ?? false);
+    return (
+      this.telemetrySettings.logPrompts ??
+      DEFAULT_CONFIG.telemetry?.logPrompts ??
+      false
+    );
   }
 
   getTelemetryOtlpEndpoint(): string {
@@ -707,11 +763,19 @@ export class Config {
   }
 
   getTelemetrySessionContinuation(): boolean {
-    return this.telemetrySettings.sessionContinuation ?? (DEFAULT_CONFIG.telemetry?.sessionContinuation ?? true);
+    return (
+      this.telemetrySettings.sessionContinuation ??
+      DEFAULT_CONFIG.telemetry?.sessionContinuation ??
+      true
+    );
   }
 
   getTelemetryTimestampFormat(): string {
-    return this.telemetrySettings.timestampFormat ?? (DEFAULT_CONFIG.telemetry?.timestampFormat ?? 'YYYY-MM-DD-HH-mm-ss');
+    return (
+      this.telemetrySettings.timestampFormat ??
+      DEFAULT_CONFIG.telemetry?.timestampFormat ??
+      'YYYY-MM-DD-HH-mm-ss'
+    );
   }
 
   getTelemetryIncludeInternalTokensInDisplay(): boolean {
