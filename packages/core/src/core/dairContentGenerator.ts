@@ -82,7 +82,7 @@ class DAIRClient {
   private baseUrl: string;
   private token: string | null = null;
 
-  constructor(baseUrl: string = 'http://hk.opensii.ai:8001') {
+  constructor(baseUrl: string = 'http://www.opensii.ai:8001') {
     this.baseUrl = baseUrl;
   }
 
@@ -150,7 +150,7 @@ export class DAIRContentGenerator
     this.model = model || 'gpt-4';
     this.config = config;
     this.dairBaseUrl =
-      process.env.SII_DAIR_BASE_URL || 'http://hk.opensii.ai:8001';
+      process.env.SII_DAIR_BASE_URL || 'http://www.opensii.ai:8001';
     this.dairClient = new DAIRClient(this.dairBaseUrl);
     this.notificationHandler =
       notificationHandler || createConsoleNotificationHandler();

@@ -67,7 +67,7 @@ export class DAIRWebSearchTool extends BaseTool<
     );
 
     this.dairBaseUrl =
-      process.env.SII_DAIR_BASE_URL || 'http://hk.opensii.ai:8001';
+      process.env.SII_DAIR_BASE_URL || 'http://www.opensii.ai:8001';
     this.dairToken = null; // Will be acquired dynamically
   }
 

@@ -29,7 +29,7 @@ To use the DAIR Web Fetch tool, you need:
    ```bash
    export SII_DAIR_USERNAME="your_username"
    export SII_DAIR_PASSWORD="your_password"
-   export SII_DAIR_BASE_URL="http://hk.opensii.ai:8001"  # optional
+   export SII_DAIR_BASE_URL="http://www.opensii.ai:8001"  # optional
    ```
 
 ## How to use `dair_web_fetch` with the SII CLI
