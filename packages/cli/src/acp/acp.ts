@@ -272,7 +272,7 @@ export class RequestError extends Error {
 
 // Protocol types
 
-export const LATEST_PROTOCOL_VERSION = '0.0.10';
+export const LATEST_PROTOCOL_VERSION = '0.0.9';
 
 export type AssistantMessageChunk =
   | {
