@@ -36,6 +36,7 @@ export * from './code_assist/server.js';
 export * from './code_assist/types.js';
 
 // Export utilities
+export * from './utils/authStatusUtils.js';
 export * from './utils/editor.js';
 export * from './utils/errors.js';
 export * from './utils/fileUtils.js';
@@ -48,7 +49,6 @@ export * from './utils/quotaErrorDetection.js';
 export * from './utils/retry.js';
 export * from './utils/schemaValidator.js';
 export * from './utils/shell-utils.js';
-export * from './utils/authStatusUtils.js';
 
 // Export types
 export * from './types/auth.js';
@@ -74,6 +74,7 @@ export * from './tools/tools.js';
 export * from './prompts/mcp-prompts.js';
 
 // Export specific tool logic
+export * from './tools/dair-cognitions.js';
 export * from './tools/edit.js';
 export * from './tools/glob.js';
 export * from './tools/grep.js';
@@ -87,6 +88,7 @@ export * from './tools/shell.js';
 export * from './tools/web-fetch.js';
 export * from './tools/web-search.js';
 export * from './tools/write-file.js';
+export * from './tools/dair-cognitions.js';
 
 // MCP OAuth
 export { MCPOAuthProvider } from './mcp/oauth-provider.js';

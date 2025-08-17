@@ -281,7 +281,8 @@ const AppInner = ({
         lastChecked: new Date(),
       }));
 
-      if (geminiClient) {
+      if (geminiClient && geminiClient.isInitialized()) {
+        // Only proceed if the client is fully initialized
         const contentGenerator = geminiClient.getContentGenerator();
         if (contentGenerator) {
           let status: any = {
@@ -343,6 +344,15 @@ const AppInner = ({
             error: 'No content generator available',
           });
         }
+      } else if (geminiClient) {
+        // Client exists but not fully initialized yet
+        setAuthStatus({
+          isAuthenticated: false,
+          method: currentMethod,
+          connectionStatus: 'checking',
+          lastChecked: new Date(),
+          error: 'Client initializing...',
+        });
       } else {
         // No client available
         setAuthStatus({

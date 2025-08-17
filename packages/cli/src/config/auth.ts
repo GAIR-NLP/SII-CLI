@@ -9,6 +9,9 @@ import { loadEnvironment } from './settings.js';
 
 export const validateAuthMethod = (authMethod: string): string | null => {
   loadEnvironment();
+
+  console.log(`[DEBUG] validateAuthMethod called with: ${authMethod}`);
+
   if (
     authMethod === AuthType.LOGIN_WITH_GOOGLE ||
     authMethod === AuthType.CLOUD_SHELL
@@ -46,8 +49,19 @@ export const validateAuthMethod = (authMethod: string): string | null => {
   }
 
   if (authMethod === AuthType.USE_DAIR) {
+    console.log(`[DEBUG] Checking DAIR environment variables:`);
+    console.log(
+      `[DEBUG] SII_DAIR_USERNAME: ${process.env.SII_DAIR_USERNAME ? 'SET' : 'NOT SET'}`,
+    );
+    console.log(
+      `[DEBUG] SII_DAIR_PASSWORD: ${process.env.SII_DAIR_PASSWORD ? 'SET' : 'NOT SET'}`,
+    );
+    console.log(
+      `[DEBUG] SII_DAIR_BASE_URL: ${process.env.SII_DAIR_BASE_URL || 'NOT SET'}`,
+    );
+
     // Check for username/password as primary auth method
-    if (!process.env.SII_DAIR_USERNAME) {
+    if (!process.env.SII_DAIR_USERNAME || !process.env.SII_DAIR_PASSWORD) {
       return 'DAIR credentials not found. You can enter them interactively or add SII_DAIR_USERNAME/SII_DAIR_PASSWORD to your .env file.';
     }
     return null;

@@ -8,9 +8,9 @@ import * as path from 'node:path';
 import process from 'node:process';
 import { GeminiClient } from '../core/client.js';
 import {
-    AuthType,
-    ContentGeneratorConfig,
-    createContentGeneratorConfig,
+  AuthType,
+  ContentGeneratorConfig,
+  createContentGeneratorConfig,
 } from '../core/contentGenerator.js';
 import { IdeClient } from '../ide/ide-client.js';
 import { MCPOAuthConfig } from '../mcp/oauth-provider.js';
@@ -18,11 +18,12 @@ import { PromptRegistry } from '../prompts/prompt-registry.js';
 import { FileDiscoveryService } from '../services/fileDiscoveryService.js';
 import { GitService } from '../services/gitService.js';
 import {
-    DEFAULT_OTLP_ENDPOINT,
-    DEFAULT_TELEMETRY_TARGET,
-    initializeTelemetry,
-    TelemetryTarget,
+  DEFAULT_OTLP_ENDPOINT,
+  DEFAULT_TELEMETRY_TARGET,
+  initializeTelemetry,
+  TelemetryTarget,
 } from '../telemetry/index.js';
+import { DAIRCognitionsTool } from '../tools/dair-cognitions.js';
 import { DAIRWebFetchTool } from '../tools/dair-web-fetch.js';
 import { DAIRWebSearchTool } from '../tools/dair-web-search.js';
 import { EditTool } from '../tools/edit.js';
@@ -30,9 +31,9 @@ import { GlobTool } from '../tools/glob.js';
 import { GrepTool } from '../tools/grep.js';
 import { LSTool } from '../tools/ls.js';
 import {
-    GEMINI_CONFIG_DIR as GEMINI_DIR,
-    MemoryTool,
-    setGeminiMdFilename,
+  GEMINI_CONFIG_DIR as GEMINI_DIR,
+  MemoryTool,
+  setGeminiMdFilename,
 } from '../tools/memoryTool.js';
 import { ReadFileTool } from '../tools/read-file.js';
 import { ReadManyFilesTool } from '../tools/read-many-files.js';
@@ -45,15 +46,15 @@ import { shouldAttemptBrowserLaunch } from '../utils/browser.js';
 import { getProjectTempDir } from '../utils/paths.js';
 import { DEFAULT_CONFIG } from './configSchema.js';
 import {
-    DEFAULT_GEMINI_EMBEDDING_MODEL,
-    DEFAULT_GEMINI_FLASH_MODEL,
+  DEFAULT_GEMINI_EMBEDDING_MODEL,
+  DEFAULT_GEMINI_FLASH_MODEL,
 } from './models.js';
 
 // Re-export AuthType for use in other modules
 export { AuthType };
 
 // Re-export OAuth config type
-    export type { MCPOAuthConfig };
+export type { MCPOAuthConfig };
 
 export enum ApprovalMode {
   DEFAULT = 'default',
@@ -522,6 +523,19 @@ export class Config {
   }
 
   /**
+   * Select the DAIR cognitions tool if user is authenticated with DAIR
+   */
+  private selectCognitionsTool(authType?: AuthType): DAIRCognitionsTool | null {
+    // Only available when authenticated with DAIR
+    if (authType === AuthType.USE_DAIR) {
+      return new DAIRCognitionsTool(this);
+    }
+
+    // Not available for other auth types
+    return null;
+  }
+
+  /**
    * Get information about the current search tool configuration
    */
   getSearchToolInfo(): {
@@ -975,6 +989,12 @@ export class Config {
     // Smart web fetch tool selection
     const webFetchTool = this.selectBestWebFetchTool(authType);
     registry.registerTool(webFetchTool);
+
+    // DAIR cognitions tool (only available with DAIR authentication)
+    const cognitionsTool = this.selectCognitionsTool(authType);
+    if (cognitionsTool) {
+      registry.registerTool(cognitionsTool);
+    }
 
     await registry.discoverAllTools();
     return registry;

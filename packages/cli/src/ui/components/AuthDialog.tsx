@@ -88,7 +88,7 @@ export function AuthDialog({
         onSelect(authMethod, SettingScope.User);
       } else if (
         authMethod === AuthType.USE_DAIR &&
-        !process.env.SII_DAIR_USERNAME
+        (!process.env.SII_DAIR_USERNAME || !process.env.SII_DAIR_PASSWORD)
       ) {
         setShowDAIRLoginPrompt(true);
         setErrorMessage(null);
@@ -96,6 +96,7 @@ export function AuthDialog({
         setErrorMessage(error);
       }
     } else {
+      // 如果没有错误，说明环境变量已经配置好了，直接选择认证方式
       setErrorMessage(null);
       onSelect(authMethod, SettingScope.User);
     }
@@ -124,32 +125,54 @@ export function AuthDialog({
     baseUrl: string,
   ) => {
     try {
+      console.log(`[DEBUG] DAIR login attempt - URL: ${baseUrl}/auth/login`);
+      console.log(`[DEBUG] DAIR login attempt - Username: ${username}`);
+      console.log(
+        `[DEBUG] DAIR login attempt - Password length: ${password.length}`,
+      );
+
       // Test login to validate credentials
+      const requestBody = `username=${encodeURIComponent(username)}&password=${encodeURIComponent(password)}`;
+      console.log(`[DEBUG] DAIR login request body: ${requestBody}`);
+
       const response = await fetch(`${baseUrl}/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: `username=${encodeURIComponent(username)}&password=${encodeURIComponent(password)}`,
+        body: requestBody,
       });
+
+      console.log(`[DEBUG] DAIR login response status: ${response.status}`);
+      console.log(
+        `[DEBUG] DAIR login response headers:`,
+        Object.fromEntries(response.headers.entries()),
+      );
 
       if (response.ok) {
         const data = await response.json();
+        console.log(`[DEBUG] DAIR login response data:`, data);
 
         // Verify we got a valid access_token
         if (data.access_token) {
+          console.log(`[DEBUG] DAIR login successful, saving credentials`);
           // Save credentials for later token acquisition
           setDAIRCredentials(username, password, baseUrl);
           setShowDAIRLoginPrompt(false);
           onSelect(AuthType.USE_DAIR, SettingScope.User);
         } else {
+          console.log(`[DEBUG] DAIR login failed: No access_token in response`);
           setErrorMessage('DAIR login failed: Invalid response format.');
         }
       } else {
         const errorText = await response.text();
+        console.log(
+          `[DEBUG] DAIR login failed with status ${response.status}: ${errorText}`,
+        );
         setErrorMessage(
           `DAIR login failed (${response.status}): ${errorText || 'Please check your credentials.'}`,
         );
       }
     } catch (error) {
+      console.log(`[DEBUG] DAIR login error:`, error);
       setErrorMessage(
         'DAIR login failed. Please check your connection and credentials.',
       );

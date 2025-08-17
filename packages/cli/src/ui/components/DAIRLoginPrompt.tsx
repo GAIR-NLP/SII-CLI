@@ -24,6 +24,7 @@ export function DAIRLoginPrompt({
   const [currentField, setCurrentField] = useState<
     'username' | 'password' | 'baseUrl'
   >('username');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleKeypress = useCallback(
     async (key: Key) => {
@@ -103,6 +104,11 @@ export function DAIRLoginPrompt({
 
       // Handle special keys
       if (key.name === 'return') {
+        // 防止在提交过程中重复处理Enter键
+        if (isSubmitting) {
+          return;
+        }
+
         if (currentField === 'username') {
           setCurrentField('password');
           return;
@@ -111,7 +117,14 @@ export function DAIRLoginPrompt({
           return;
         } else if (currentField === 'baseUrl') {
           if (username.trim() && password.trim()) {
-            onSubmit(username.trim(), password.trim(), baseUrl.trim());
+            setIsSubmitting(true);
+            try {
+              await onSubmit(username.trim(), password.trim(), baseUrl.trim());
+            } catch (error) {
+              console.error('DAIR login submission failed:', error);
+            } finally {
+              setIsSubmitting(false);
+            }
           } else {
             setCurrentField('username');
           }
@@ -176,7 +189,15 @@ export function DAIRLoginPrompt({
         }
       }
     },
-    [currentField, username, password, baseUrl, onSubmit, onCancel],
+    [
+      currentField,
+      username,
+      password,
+      baseUrl,
+      onSubmit,
+      onCancel,
+      isSubmitting,
+    ],
   );
 
   useKeypress(handleKeypress, { isActive: true });
@@ -249,7 +270,9 @@ export function DAIRLoginPrompt({
       </Box>
       <Box marginTop={1}>
         <Text color={Colors.Gray}>
-          Press Enter to continue, Tab/↑↓ to navigate, Esc to cancel
+          {isSubmitting
+            ? '🔄 Authenticating...'
+            : 'Press Enter to continue, Tab/↑↓ to navigate, Esc to cancel'}
         </Text>
       </Box>
       <Box marginTop={1}>
