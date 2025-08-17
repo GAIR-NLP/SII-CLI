@@ -20,13 +20,13 @@ import { WebFetchTool } from './web-fetch.js';
 export interface AuthToolDefinition {
   /** Unique identifier for this tool type */
   id: string;
-  
+
   /** Tool names that should be unregistered when refreshing */
   toolNames: string[];
-  
+
   /** Function to create the appropriate tool based on auth type */
   createTool: (authType: AuthType | undefined, config: Config) => Tool | null;
-  
+
   /** Optional function to get tool information */
   getToolInfo?: (authType: AuthType | undefined) => {
     name: string;
@@ -95,12 +95,14 @@ export class AuthToolManager {
         if (authType === AuthType.USE_DAIR) {
           return {
             name: 'DAIR Web Fetch',
-            description: 'Enhanced web content fetching service via DAIR backend',
+            description:
+              'Enhanced web content fetching service via DAIR backend',
           };
         }
         return {
           name: 'Standard Web Fetch',
-          description: 'Web content fetching via Gemini API with fallback support',
+          description:
+            'Web content fetching via Gemini API with fallback support',
           limitations:
             authType !== AuthType.USE_GEMINI &&
             authType !== AuthType.USE_VERTEX_AI &&
@@ -144,16 +146,23 @@ export class AuthToolManager {
   /**
    * Register all authentication-dependent tools to the registry
    */
-  registerAllTools(registry: ToolRegistry, authType: AuthType | undefined): void {
-    console.log(`[DEBUG] AuthToolManager: Registering tools for authType: ${authType}`);
-    
+  registerAllTools(
+    registry: ToolRegistry,
+    authType: AuthType | undefined,
+  ): void {
+    console.log(
+      `[DEBUG] AuthToolManager: Registering tools for authType: ${authType}`,
+    );
+
     for (const [id, definition] of this.toolDefinitions) {
       const tool = definition.createTool(authType, this.config);
       if (tool) {
         console.log(`[DEBUG] Registering ${id} tool: ${tool.name}`);
         registry.registerTool(tool);
       } else {
-        console.log(`[DEBUG] No tool created for ${id} with authType: ${authType}`);
+        console.log(
+          `[DEBUG] No tool created for ${id} with authType: ${authType}`,
+        );
       }
     }
   }
@@ -163,7 +172,9 @@ export class AuthToolManager {
    */
   async refreshAllTools(registry: ToolRegistry): Promise<void> {
     const authType = this.config.getContentGeneratorConfig()?.authType;
-    console.log(`[DEBUG] AuthToolManager: Refreshing tools for authType: ${authType}`);
+    console.log(
+      `[DEBUG] AuthToolManager: Refreshing tools for authType: ${authType}`,
+    );
 
     // Remove all existing auth-dependent tools
     for (const definition of this.toolDefinitions.values()) {

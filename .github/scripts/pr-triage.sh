@@ -116,7 +116,7 @@ process_pr() {
         fi
 
         if [ -z "$LABELS_TO_ADD" ] && [ -z "$LABELS_TO_REMOVE" ]; then
-            echo "✅ Labels already synchronized"
+            echo "[OK] Labels already synchronized"
         fi
         echo "needs_comment=false" >> $GITHUB_OUTPUT
     fi
@@ -138,7 +138,7 @@ else
     fi
     
     if [ -z "$PR_NUMBERS" ]; then
-        echo "✅ No open PRs found"
+        echo "[OK] No open PRs found"
     else
         # Count the number of PRs
         PR_COUNT=$(echo "$PR_NUMBERS" | wc -w | tr -d ' ')
@@ -160,4 +160,4 @@ else
     echo "prs_needing_comment=[$PRS_NEEDING_COMMENT]" >> $GITHUB_OUTPUT
 fi
 
-echo "✅ PR triage completed"
+echo "[OK] PR triage completed"

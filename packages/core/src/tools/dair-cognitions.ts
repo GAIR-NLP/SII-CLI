@@ -159,7 +159,8 @@ export class DAIRCognitionsTool extends BaseTool<
           },
           source_filter: {
             type: Type.STRING,
-            description: 'Source filter (only for "list" action, default: "all").',
+            description:
+              'Source filter (only for "list" action, default: "all").',
           },
           author_filter: {
             type: Type.STRING,
@@ -244,7 +245,7 @@ export class DAIRCognitionsTool extends BaseTool<
       );
     }
 
-    console.log('✅ DAIR authentication successful');
+    console.log('[OK] DAIR authentication successful');
 
     // Store the token
     this.dairToken = token;
@@ -422,7 +423,9 @@ export class DAIRCognitionsTool extends BaseTool<
 
     const response = await this.makeRequestWithRetry(async () => {
       const token = await this.ensureValidToken();
-      console.log(`[DEBUG] DAIR Cognitions using token: ${token ? token.substring(0, 20) + '...' : 'null'}`);
+      console.log(
+        `[DEBUG] DAIR Cognitions using token: ${token ? token.substring(0, 20) + '...' : 'null'}`,
+      );
       return fetch(fullUrl, {
         method: 'GET',
         headers: {

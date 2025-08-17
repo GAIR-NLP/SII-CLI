@@ -5,18 +5,18 @@
  */
 
 import {
-    ConfigCategory,
-    ConfigInitializer,
-    ConfigPersistenceManager,
-    ConfigScope,
-    ConfigStatusChecker,
-    FirstTimeSetupGuide,
-    formatAuthStatusDetailed,
-    getAuthErrorGuidance,
-    getAuthStatusFromGenerator,
-    getGlobalConfigAdapter,
-    SIIEnvironmentManager,
-    UserAction,
+  ConfigCategory,
+  ConfigInitializer,
+  ConfigPersistenceManager,
+  ConfigScope,
+  ConfigStatusChecker,
+  FirstTimeSetupGuide,
+  formatAuthStatusDetailed,
+  getAuthErrorGuidance,
+  getAuthStatusFromGenerator,
+  getGlobalConfigAdapter,
+  SIIEnvironmentManager,
+  UserAction,
 } from '@gair/sii-cli-core';
 import { MessageType } from '../types.js';
 import { CommandKind, SlashCommand } from './types.js';
@@ -756,10 +756,10 @@ export const configCommand: SlashCommand = {
             output += `**Path:** \`${path}\`\n`;
 
             if (fileInfo) {
-              output += `**Exists:** ${fileInfo.exists ? '✅' : '❌'}\n`;
+              output += `**Exists:** ${fileInfo.exists ? '[OK]' : '❌'}\n`;
               if (fileInfo.exists) {
-                output += `**Readable:** ${fileInfo.readable ? '✅' : '❌'}\n`;
-                output += `**Writable:** ${fileInfo.writable ? '✅' : '❌'}\n`;
+                output += `**Readable:** ${fileInfo.readable ? '[OK]' : '❌'}\n`;
+                output += `**Writable:** ${fileInfo.writable ? '[OK]' : '❌'}\n`;
                 if (fileInfo.size !== undefined) {
                   output += `**Size:** ${fileInfo.size} bytes\n`;
                 }
@@ -886,7 +886,7 @@ export const configCommand: SlashCommand = {
           let output = '## 🔍 Configuration Validation Report\n\n';
 
           if (validation.valid) {
-            output += '✅ **Status:** Configuration is valid\n\n';
+            output += '[OK] **Status:** Configuration is valid\n\n';
           } else {
             output += '❌ **Status:** Configuration has errors\n\n';
           }
@@ -1109,7 +1109,7 @@ export const configCommand: SlashCommand = {
                   envVars,
                 );
 
-              let successMessage = '✅ 自动迁移成功完成！\n\n';
+              let successMessage = '[OK] 自动迁移成功完成！\n\n';
               successMessage += `已迁移 ${migrationResult.migratedCount} 个环境变量：\n`;
               for (const varName of migrationResult.migratedVars) {
                 successMessage += `- ${varName}\n`;
@@ -1117,7 +1117,7 @@ export const configCommand: SlashCommand = {
               successMessage += '\n';
 
               if (persistResult.success) {
-                successMessage += `✅ 配置已持久化到：${persistResult.filePath}\n\n`;
+                successMessage += `[OK] 配置已持久化到：${persistResult.filePath}\n\n`;
 
                 // 尝试自动刷新环境变量
                 try {
@@ -1126,7 +1126,7 @@ export const configCommand: SlashCommand = {
                       persistResult.filePath!,
                     );
                   if (refreshResult.success) {
-                    successMessage += `✅ 环境变量已自动刷新（${refreshResult.method}）\n\n`;
+                    successMessage += `[OK] 环境变量已自动刷新（${refreshResult.method}）\n\n`;
                     successMessage += `🎉 迁移完成！配置已生效，您可以立即使用 SII CLI。\n\n`;
                   } else {
                     successMessage += `⚠️ 自动刷新失败：${refreshResult.error}\n\n`;
@@ -1170,7 +1170,7 @@ export const configCommand: SlashCommand = {
             context.ui.addItem(
               {
                 type: MessageType.INFO,
-                text: '✅ 没有检测到需要迁移的传统环境变量\n\n当前系统已经使用 SII_ 前缀的环境变量，无需迁移。',
+                text: '[OK] 没有检测到需要迁移的传统环境变量\n\n当前系统已经使用 SII_ 前缀的环境变量，无需迁移。',
               },
               Date.now(),
             );
@@ -1261,7 +1261,7 @@ export const configCommand: SlashCommand = {
           let resultMessage = '';
 
           if (persistResult.success) {
-            resultMessage = '✅ 配置持久化成功！\n\n';
+            resultMessage = '[OK] 配置持久化成功！\n\n';
             resultMessage += `配置已写入：${persistResult.filePath}\n\n`;
 
             // 尝试自动刷新环境变量
@@ -1271,7 +1271,7 @@ export const configCommand: SlashCommand = {
                   persistResult.filePath!,
                 );
               if (refreshResult.success) {
-                resultMessage += `✅ 环境变量已自动刷新（${refreshResult.method}）\n\n`;
+                resultMessage += `[OK] 环境变量已自动刷新（${refreshResult.method}）\n\n`;
                 resultMessage += `🎉 配置已生效！您可以立即使用 SII CLI。\n\n`;
                 resultMessage +=
                   '现在您的 SII 环境变量将在新的终端会话中自动生效。';

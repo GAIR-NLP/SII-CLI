@@ -10,19 +10,27 @@ import { Colors } from '../colors.js';
 import { Key, useKeypress } from '../hooks/useKeypress.js';
 
 interface DAIRLoginPromptProps {
-  onSubmit: (username: string, password: string, baseUrl: string) => void;
+  onSubmit: (
+    username: string,
+    password: string,
+    baseUrl: string,
+    model: string,
+  ) => void | Promise<void>;
   onCancel: () => void;
+  errorMessage?: string;
 }
 
 export function DAIRLoginPrompt({
   onSubmit,
   onCancel,
+  errorMessage,
 }: DAIRLoginPromptProps): React.JSX.Element {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [baseUrl, setBaseUrl] = useState('http://www.opensii.ai:8001');
+  const [model, setModel] = useState('');
   const [currentField, setCurrentField] = useState<
-    'username' | 'password' | 'baseUrl'
+    'username' | 'password' | 'baseUrl' | 'model'
   >('username');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -116,10 +124,22 @@ export function DAIRLoginPrompt({
           setCurrentField('baseUrl');
           return;
         } else if (currentField === 'baseUrl') {
+          setCurrentField('model');
+          return;
+        } else if (currentField === 'model') {
           if (username.trim() && password.trim()) {
             setIsSubmitting(true);
             try {
-              await onSubmit(username.trim(), password.trim(), baseUrl.trim());
+              const result = onSubmit(
+                username.trim(),
+                password.trim(),
+                baseUrl.trim(),
+                model.trim(),
+              );
+              // 如果返回 Promise，等待完成
+              if (result instanceof Promise) {
+                await result;
+              }
             } catch (error) {
               console.error('DAIR login submission failed:', error);
             } finally {
@@ -144,6 +164,8 @@ export function DAIRLoginPrompt({
           setPassword((prev) => prev.slice(0, -1));
         } else if (currentField === 'baseUrl') {
           setBaseUrl((prev) => prev.slice(0, -1));
+        } else if (currentField === 'model') {
+          setModel((prev) => prev.slice(0, -1));
         }
         return;
       }
@@ -154,6 +176,8 @@ export function DAIRLoginPrompt({
         } else if (currentField === 'password') {
           setCurrentField('baseUrl');
         } else if (currentField === 'baseUrl') {
+          setCurrentField('model');
+        } else if (currentField === 'model') {
           setCurrentField('username');
         }
         return;
@@ -161,11 +185,13 @@ export function DAIRLoginPrompt({
 
       if (key.name === 'up') {
         if (currentField === 'username') {
-          setCurrentField('baseUrl');
+          setCurrentField('model');
         } else if (currentField === 'password') {
           setCurrentField('username');
         } else if (currentField === 'baseUrl') {
           setCurrentField('password');
+        } else if (currentField === 'model') {
+          setCurrentField('baseUrl');
         }
         return;
       }
@@ -181,6 +207,8 @@ export function DAIRLoginPrompt({
             setPassword((prev) => prev + char);
           } else if (currentField === 'baseUrl') {
             setBaseUrl((prev) => prev + char);
+          } else if (currentField === 'model') {
+            setModel((prev) => prev + char);
           }
         } else {
           console.log(
@@ -194,6 +222,7 @@ export function DAIRLoginPrompt({
       username,
       password,
       baseUrl,
+      model,
       onSubmit,
       onCancel,
       isSubmitting,
@@ -268,16 +297,36 @@ export function DAIRLoginPrompt({
           </Text>
         </Box>
       </Box>
+      <Box marginTop={1} flexDirection="row">
+        <Box width={12}>
+          <Text
+            color={currentField === 'model' ? Colors.AccentBlue : Colors.Gray}
+          >
+            Model:
+          </Text>
+        </Box>
+        <Box flexGrow={1}>
+          <Text>
+            {currentField === 'model' ? '> ' : '  '}
+            {model}
+          </Text>
+        </Box>
+      </Box>
+      {errorMessage && (
+        <Box marginTop={1}>
+          <Text color={Colors.AccentRed}>Error: {errorMessage}</Text>
+        </Box>
+      )}
       <Box marginTop={1}>
         <Text color={Colors.Gray}>
           {isSubmitting
-            ? '🔄 Authenticating...'
+            ? '[LOADING] Authenticating...'
             : 'Press Enter to continue, Tab/↑↓ to navigate, Esc to cancel'}
         </Text>
       </Box>
       <Box marginTop={1}>
         <Text color={Colors.Gray}>
-          💡 Paste support: Right-click menu | Shift+Insert | Terminal native
+          [TIP] Paste support: Right-click menu | Shift+Insert | Terminal native
           paste
         </Text>
       </Box>

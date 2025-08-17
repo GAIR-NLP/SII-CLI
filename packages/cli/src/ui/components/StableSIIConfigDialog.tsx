@@ -166,11 +166,11 @@ export const StableSIIConfigDialog: React.FC<SIIConfigDialogProps> = ({
             envVars,
           );
 
-        let resultMessage = '✅ 迁移成功完成！\n\n';
+        let resultMessage = '[OK] 迁移成功完成！\n\n';
         resultMessage += `已迁移 ${migrationResult.migratedCount} 个环境变量。\n\n`;
 
         if (persistResult.success) {
-          resultMessage += `✅ 配置已写入：${persistResult.filePath}\n\n`;
+          resultMessage += `[OK] 配置已写入：${persistResult.filePath}\n\n`;
 
           // 尝试自动刷新环境变量
           try {
@@ -179,7 +179,7 @@ export const StableSIIConfigDialog: React.FC<SIIConfigDialogProps> = ({
                 persistResult.filePath!,
               );
             if (refreshResult.success) {
-              resultMessage += `✅ 环境变量已自动刷新（${refreshResult.method}）\n\n`;
+              resultMessage += `[OK] 环境变量已自动刷新（${refreshResult.method}）\n\n`;
               resultMessage += `🎉 配置已生效！您可以立即使用 SII CLI。\n\n`;
             } else {
               resultMessage += `⚠️ 自动刷新失败：${refreshResult.error}\n\n`;
@@ -263,10 +263,10 @@ export const StableSIIConfigDialog: React.FC<SIIConfigDialogProps> = ({
             envVars,
           );
 
-        let resultMessage = '✅ 配置完成！\n\n';
+        let resultMessage = '[OK] 配置完成！\n\n';
 
         if (persistResult.success) {
-          resultMessage += `✅ 配置已写入：${persistResult.filePath}\n\n`;
+          resultMessage += `[OK] 配置已写入：${persistResult.filePath}\n\n`;
 
           // 尝试自动刷新环境变量
           try {
@@ -275,7 +275,7 @@ export const StableSIIConfigDialog: React.FC<SIIConfigDialogProps> = ({
                 persistResult.filePath!,
               );
             if (refreshResult.success) {
-              resultMessage += `✅ 环境变量已自动刷新（${refreshResult.method}）\n\n`;
+              resultMessage += `[OK] 环境变量已自动刷新（${refreshResult.method}）\n\n`;
               resultMessage += `🎉 配置已生效！您可以立即使用 SII CLI。\n\n`;
             } else {
               resultMessage += `⚠️ 自动刷新失败：${refreshResult.error}\n\n`;
@@ -427,7 +427,7 @@ export const StableSIIConfigDialog: React.FC<SIIConfigDialogProps> = ({
           key.sequence &&
           key.sequence.length === 1
         ) {
-          // ✅ 严格的字符输入验证 - 只接受可打印的ASCII字符
+          // [OK] 严格的字符输入验证 - 只接受可打印的ASCII字符
           const char = key.sequence;
           const charCode = char.charCodeAt(0);
           if (charCode >= 32 && charCode <= 126) {

@@ -206,6 +206,7 @@ export class ConfigPersistenceManager {
 
   /**
    * 更新现有配置文件中的 SII 环境变量
+   * 改进版本：只更新指定的变量，不覆盖其他 SII 变量
    */
   private static async updateExistingConfig(
     filePath: string,
@@ -214,42 +215,96 @@ export class ConfigPersistenceManager {
     const content = fs.readFileSync(filePath, 'utf8');
     const lines = content.split('\n');
 
-    // 找到 SII 配置的开始和结束位置
-    let startIndex = -1;
-    let endIndex = -1;
+    // 找到 SII 配置的开始位置
+    let siiSectionStart = -1;
+    let siiSectionEnd = -1;
 
     for (let i = 0; i < lines.length; i++) {
       if (lines[i].includes('# SII CLI Environment Variables')) {
-        startIndex = i;
-      } else if (
-        startIndex !== -1 &&
-        (lines[i].trim() === '' || lines[i].startsWith('#'))
-      ) {
-        if (
-          !lines[i].includes('SII_') &&
-          !lines[i].includes('$env:SII_') &&
-          !lines[i].includes('export SII_')
-        ) {
-          endIndex = i;
-          break;
+        siiSectionStart = i;
+        // 找到 SII 配置块的结束位置
+        for (let j = i + 1; j < lines.length; j++) {
+          const currentLine = lines[j].trim();
+          const nextLine = lines[j + 1]?.trim();
+
+          // 如果当前行不是 SII 变量，或者下一行不是 SII 变量且不为空，则结束
+          if (
+            !currentLine.startsWith('export SII_') &&
+            !currentLine.startsWith('$env:SII_')
+          ) {
+            if (currentLine === '' || !currentLine.startsWith('#')) {
+              siiSectionEnd = j;
+              break;
+            }
+          } else if (
+            nextLine !== undefined &&
+            !nextLine.startsWith('export SII_') &&
+            !nextLine.startsWith('$env:SII_') &&
+            nextLine !== ''
+          ) {
+            siiSectionEnd = j + 1;
+            break;
+          }
+
+          // 如果到达文件末尾
+          if (j === lines.length - 1) {
+            siiSectionEnd = j + 1;
+            break;
+          }
         }
+        break;
       }
     }
 
-    // 生成新的配置
-    const newConfig = this.generateExportStatements(envVars)
-      .split('\n')
-      .filter((line) => line.trim() !== '');
+    if (siiSectionStart !== -1) {
+      // 解析现有的 SII 变量
+      const existingVars = new Map<string, string>();
+      for (let i = siiSectionStart + 1; i < siiSectionEnd; i++) {
+        const line = lines[i].trim();
+        if (line.startsWith('export SII_')) {
+          const match = line.match(/^export\s+([^=]+)=(.*)$/);
+          if (match) {
+            existingVars.set(match[1], match[2]);
+          }
+        } else if (line.startsWith('$env:SII_')) {
+          const match = line.match(/^\$env:([^=]+)=(.*)$/);
+          if (match) {
+            existingVars.set(match[1], match[2]);
+          }
+        }
+      }
 
-    if (startIndex !== -1) {
-      // 替换现有配置
-      const beforeConfig = lines.slice(0, startIndex);
-      const afterConfig = endIndex !== -1 ? lines.slice(endIndex) : [];
-      const updatedLines = [...beforeConfig, ...newConfig, ...afterConfig];
+      // 合并新变量和现有变量
+      Object.entries(envVars).forEach(([key, value]) => {
+        existingVars.set(key, `"${value}"`);
+      });
+
+      // 生成新的配置块
+      const newConfigLines = ['# SII CLI Environment Variables'];
+      const isWindows = process.platform === 'win32';
+
+      existingVars.forEach((value, key) => {
+        if (isWindows) {
+          newConfigLines.push(`$env:${key}=${value}`);
+        } else {
+          newConfigLines.push(`export ${key}=${value}`);
+        }
+      });
+
+      // 替换配置块
+      const beforeConfig = lines.slice(0, siiSectionStart);
+      const afterConfig = lines.slice(siiSectionEnd);
+      const updatedLines = [
+        ...beforeConfig,
+        ...newConfigLines,
+        '',
+        ...afterConfig,
+      ];
       fs.writeFileSync(filePath, updatedLines.join('\n'));
     } else {
       // 追加新配置
-      fs.appendFileSync(filePath, '\n\n' + newConfig.join('\n') + '\n');
+      const newConfig = this.generateExportStatements(envVars);
+      fs.appendFileSync(filePath, '\n\n' + newConfig);
     }
   }
 
@@ -289,7 +344,9 @@ export class ConfigPersistenceManager {
   }
 
   /**
-   * 自动刷新环境变量配置
+   * 验证配置文件并提供重启提示
+   * 注意：此方法只能验证配置文件的语法正确性，无法在当前进程或新终端会话中生效
+   * 环境变量的实际生效需要用户重启终端或手动执行 source 命令
    */
   static async autoRefreshEnvironment(configFilePath: string): Promise<{
     success: boolean;
@@ -299,13 +356,22 @@ export class ConfigPersistenceManager {
     const isWindows = process.platform === 'win32';
 
     try {
+      // 首先验证文件是否存在
+      if (!fs.existsSync(configFilePath)) {
+        return {
+          success: false,
+          method: 'File validation',
+          error: `Configuration file not found: ${configFilePath}`,
+        };
+      }
+
       if (isWindows) {
-        // Windows PowerShell 自动刷新
+        // Windows PowerShell 语法验证
         const { spawn } = await import('child_process');
         return new Promise((resolve) => {
           const powershell = spawn(
             'powershell',
-            ['-Command', `. "${configFilePath}"`],
+            ['-Command', `Get-Content "${configFilePath}" | Out-Null`],
             {
               stdio: 'pipe',
               shell: true,
@@ -316,13 +382,13 @@ export class ConfigPersistenceManager {
             if (code === 0) {
               resolve({
                 success: true,
-                method: 'PowerShell 自动重新加载',
+                method: 'Configuration saved (restart terminal to apply)',
               });
             } else {
               resolve({
                 success: false,
-                method: 'PowerShell 自动重新加载',
-                error: `PowerShell 退出码: ${code}`,
+                method: 'PowerShell validation',
+                error: `PowerShell exit code: ${code}`,
               });
             }
           });
@@ -330,36 +396,33 @@ export class ConfigPersistenceManager {
           powershell.on('error', (error) => {
             resolve({
               success: false,
-              method: 'PowerShell 自动重新加载',
+              method: 'PowerShell validation',
               error: error.message,
             });
           });
         });
       } else {
-        // Unix-like 系统自动刷新
+        // Unix-like 系统语法验证
         const { spawn } = await import('child_process');
         const shell = process.env.SHELL || '/bin/bash';
 
         return new Promise((resolve) => {
-          const shellProcess = spawn(
-            shell,
-            ['-c', `source "${configFilePath}"`],
-            {
-              stdio: 'pipe',
-            },
-          );
+          // 使用 bash -n 来检查语法，不执行文件
+          const shellProcess = spawn('bash', ['-n', configFilePath], {
+            stdio: 'pipe',
+          });
 
           shellProcess.on('close', (code) => {
             if (code === 0) {
               resolve({
                 success: true,
-                method: `${shell} 自动重新加载`,
+                method: 'Configuration saved (restart terminal to apply)',
               });
             } else {
               resolve({
                 success: false,
-                method: `${shell} 自动重新加载`,
-                error: `Shell 退出码: ${code}`,
+                method: 'Shell syntax validation',
+                error: `Shell exit code: ${code}`,
               });
             }
           });
@@ -367,7 +430,7 @@ export class ConfigPersistenceManager {
           shellProcess.on('error', (error) => {
             resolve({
               success: false,
-              method: `${shell} 自动重新加载`,
+              method: 'Shell syntax validation',
               error: error.message,
             });
           });
@@ -376,7 +439,7 @@ export class ConfigPersistenceManager {
     } catch (error) {
       return {
         success: false,
-        method: '自动刷新',
+        method: 'Configuration validation',
         error: error instanceof Error ? error.message : String(error),
       };
     }

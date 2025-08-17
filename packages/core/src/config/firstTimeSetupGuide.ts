@@ -187,7 +187,7 @@ export class FirstTimeSetupGuide {
       return `❌ 设置失败: ${result.error}`;
     }
 
-    let message = `✅ 首次设置完成！\n\n`;
+    let message = `[OK] 首次设置完成！\n\n`;
     message += `📁 配置文件已创建: \`${result.configPath}\`\n`;
     message += `🔧 配置作用域: ${result.configScope === ConfigScope.GLOBAL ? '全局' : '项目'}\n\n`;
 
@@ -226,9 +226,9 @@ export class FirstTimeSetupGuide {
     // 状态概览
     report += `**当前状态**: ${this.getStatusDisplayName(status.status)}\n`;
     report += `**首次使用**: ${status.isFirstTime ? '是' : '否'}\n`;
-    report += `**全局配置**: ${status.hasGlobalConfig ? '✅ 存在' : '❌ 不存在'}\n`;
-    report += `**项目配置**: ${status.hasProjectConfig ? '✅ 存在' : '❌ 不存在'}\n`;
-    report += `**环境变量**: ${status.hasEnvironmentVars ? '✅ 检测到' : '❌ 未检测到'}\n\n`;
+    report += `**全局配置**: ${status.hasGlobalConfig ? '[OK] 存在' : '❌ 不存在'}\n`;
+    report += `**项目配置**: ${status.hasProjectConfig ? '[OK] 存在' : '❌ 不存在'}\n`;
+    report += `**环境变量**: ${status.hasEnvironmentVars ? '[OK] 检测到' : '❌ 未检测到'}\n\n`;
 
     // 问题列表
     if (status.issues.length > 0) {
@@ -271,7 +271,7 @@ export class FirstTimeSetupGuide {
       case ConfigStatus.NEEDS_ATTENTION:
         return '🔧 需要注意';
       case ConfigStatus.HEALTHY:
-        return '✅ 健康';
+        return '[OK] 健康';
       case ConfigStatus.CONFLICTED:
         return '⚡ 有冲突';
       default:

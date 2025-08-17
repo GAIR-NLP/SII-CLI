@@ -5,14 +5,14 @@
  */
 
 import {
-    Content,
-    EmbedContentParameters,
-    GenerateContentConfig,
-    GenerateContentResponse,
-    Part,
-    PartListUnion,
-    SchemaUnion,
-    Tool,
+  Content,
+  EmbedContentParameters,
+  GenerateContentConfig,
+  GenerateContentResponse,
+  Part,
+  PartListUnion,
+  SchemaUnion,
+  Tool,
 } from '@google/genai';
 import { ProxyAgent, setGlobalDispatcher } from 'undici';
 import { UserTierId } from '../code_assist/types.js';
@@ -31,19 +31,19 @@ import { isFunctionResponse } from '../utils/messageInspectors.js';
 import { checkNextSpeaker } from '../utils/nextSpeakerChecker.js';
 import { retryWithBackoff } from '../utils/retry.js';
 import {
-    AuthType,
-    ContentGenerator,
-    ContentGeneratorConfig,
-    createContentGenerator,
+  AuthType,
+  ContentGenerator,
+  ContentGeneratorConfig,
+  createContentGenerator,
 } from './contentGenerator.js';
 import { GeminiChat } from './geminiChat.js';
 import { getCompressionPrompt, getCoreSystemPrompt } from './prompts.js';
 import { tokenLimit } from './tokenLimits.js';
 import {
-    ChatCompressionInfo,
-    GeminiEventType,
-    ServerGeminiStreamEvent,
-    Turn,
+  ChatCompressionInfo,
+  GeminiEventType,
+  ServerGeminiStreamEvent,
+  Turn,
 } from './turn.js';
 
 function isThinkingSupported(model: string) {

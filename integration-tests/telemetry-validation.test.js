@@ -220,7 +220,7 @@ test('should validate successful tool call', async (t) => {
       'Duration should match',
     );
 
-    console.log('✅ Tool call validation test passed');
+    console.log('[OK] Tool call validation test passed');
   } finally {
     rig.cleanup();
   }
@@ -281,7 +281,7 @@ test('should validate multiple tool calls', async (t) => {
     );
     assert.strictEqual(readFileCalls.length, 1, 'Should have 1 read_file call');
 
-    console.log('✅ Multiple tool calls validation test passed');
+    console.log('[OK] Multiple tool calls validation test passed');
   } finally {
     rig.cleanup();
   }
@@ -326,7 +326,7 @@ test('should handle failed tool calls', async (t) => {
       'Duration should match',
     );
 
-    console.log('✅ Failed tool call validation test passed');
+    console.log('[OK] Failed tool call validation test passed');
   } finally {
     rig.cleanup();
   }
@@ -367,7 +367,7 @@ test('should handle malformed telemetry data gracefully', async (t) => {
     assert.strictEqual(allTools[0].toolRequest.name, 'write_file');
     assert.strictEqual(allTools[1].toolRequest.name, 'read_file');
 
-    console.log('✅ Malformed data handling test passed');
+    console.log('[OK] Malformed data handling test passed');
   } finally {
     rig.cleanup();
   }

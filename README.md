@@ -325,17 +325,35 @@ sii
 
 ### First Time Setup
 
-When you run SII CLI for the first time, you'll be prompted to configure your API settings:
+When you run SII CLI for the first time, you'll see an interactive authentication dialog:
 
 ```bash
 sii
 
-# You'll see a configuration wizard:
-# 1. Choose your API provider (OpenAI, Alibaba Cloud, etc.)
-# 2. Enter your API key
-# 3. Select your preferred model
-# 4. Configure optional settings
+# You'll see an authentication selection screen:
+# ┌─────────────────────────────────────────────────────────────┐
+# │ Get started                                                 │
+# │                                                             │
+# │ How would you like to authenticate for this project?       │
+# │                                                             │
+# │ ● OpenAI                                                    │
+# │   SII Account                                               │
+# │                                                             │
+# │ (Use Enter to Set Auth)                                     │
+# └─────────────────────────────────────────────────────────────┘
 ```
+
+#### Authentication Options
+
+**Option 1: OpenAI-Compatible APIs**
+- Choose "OpenAI" and enter your API key, base URL, and model
+- Supports OpenAI, OpenRouter, Alibaba Cloud, ModelScope, and other compatible APIs
+- Configuration is validated before saving
+
+**Option 2: SII Account**
+- Choose "SII Account" and enter your DAIR credentials
+- Provides access to specialized models optimized for software engineering
+- Includes enhanced search capabilities and automatic token management
 
 ### Session Management
 
@@ -361,17 +379,26 @@ Create or edit `~/.sii/config.json` in your home directory:
 
 ### API Configuration
 
-SII CLI supports multiple AI providers. You can configure your API settings through several methods:
+SII CLI supports multiple AI providers with a streamlined authentication flow that includes credential validation and automatic configuration persistence.
 
 #### Configuration Methods
 
-1. **Interactive Configuration (Recommended)**
+1. **Interactive Authentication (Recommended)**
 
    ```bash
-   # Run SII CLI and follow the setup wizard
+   # Run SII CLI and use the interactive authentication dialog
    sii
-   # The CLI will guide you through API configuration
+   # 1. Select your authentication method (OpenAI or SII Account)
+   # 2. Enter your credentials (validated before saving)
+   # 3. Choose your model (for both OpenAI and SII authentication)
+   # 4. Configuration is automatically saved to environment variables
    ```
+
+   **Key Features:**
+   - ✅ **Pre-validation**: Credentials are tested before saving
+   - ✅ **Model Selection**: Choose your preferred model for both authentication types
+   - ✅ **Auto-persistence**: Configuration is saved to shell profile files
+   - ✅ **Error Handling**: Clear error messages with retry options
 
 2. **Command Line Options**
 
@@ -382,14 +409,22 @@ SII CLI supports multiple AI providers. You can configure your API settings thro
        --model "your_model_choice"
    ```
 
-3. **SII Environment Variables (Recommended)**
+3. **SII Environment Variables (Auto-configured)**
 
    ```bash
-   # SII CLI uses SII_ prefixed environment variables
+   # SII CLI automatically configures these when using interactive authentication
    export SII_OPENAI_API_KEY="your_api_key_here"
    export SII_OPENAI_BASE_URL="your_api_endpoint"
    export SII_OPENAI_MODEL="your_model_choice"
+
+   # For SII Account authentication
+   export SII_DAIR_USERNAME="your_username"
+   export SII_DAIR_PASSWORD="your_password"
+   export SII_DAIR_BASE_URL="http://www.opensii.ai:8001"
+   export SII_OPENAI_MODEL="your_model_choice"  # Shared model setting
    ```
+
+   > ⚠️ **Important**: After interactive configuration, you need to **restart your terminal** or run `source ~/.bashrc` (Linux/macOS) for environment variables to persist in new sessions.
 
 4. **Legacy Environment Variables (Auto-Migration)**
 
@@ -403,14 +438,20 @@ SII CLI supports multiple AI providers. You can configure your API settings thro
    # SII_OPENAI_API_KEY, SII_OPENAI_BASE_URL, SII_OPENAI_MODEL
    ```
 
-5. **SII Account Authentication**
+5. **SII Account Authentication (Enhanced)**
 
    ```bash
-   # Configure DAIR credentials
+   # Configure DAIR credentials with model selection
    export SII_DAIR_USERNAME="your_username"
    export SII_DAIR_PASSWORD="your_password"
    export SII_DAIR_BASE_URL="http://www.opensii.ai:8001"  # Optional, defaults to this URL
+   export SII_OPENAI_MODEL="anthropic/claude-sonnet-4"    # Model choice (configurable during setup)
    ```
+
+   **New Features:**
+   - ✅ **Model Selection**: Choose your preferred model during SII Account setup
+   - ✅ **Credential Validation**: Login credentials are verified before saving
+   - ✅ **Unified Model Setting**: Uses the same `SII_OPENAI_MODEL` variable as OpenAI authentication
 
 6. **Project `.env` File**
    Create a `.env` file in your project root:
@@ -437,10 +478,15 @@ SII CLI supports multiple AI providers. You can configure your API settings thro
 **SII Account (Recommended)** - GAIR-NLP's AI Research Infrastructure
 
 ```bash
-# Configure DAIR credentials
+# Interactive setup (recommended)
+sii
+# Select "SII Account" and follow the prompts
+
+# Manual configuration
 export SII_DAIR_USERNAME="your_username"
 export SII_DAIR_PASSWORD="your_password"
 export SII_DAIR_BASE_URL="http://www.opensii.ai:8001"  # Optional
+export SII_OPENAI_MODEL="anthropic/claude-sonnet-4"    # Configurable during setup
 ```
 
 DAIR provides:
@@ -449,6 +495,12 @@ DAIR provides:
 - ✅ **Enhanced Search**: Integrated web search capabilities optimized for development
 - ✅ **Token Management**: Automatic authentication and token lifecycle management
 - ✅ **Research-grade Performance**: Models optimized by GAIR-NLP research team
+- ✅ **Model Selection**: Choose from available models during interactive setup
+- ✅ **Credential Validation**: Login credentials are verified before saving configuration
+
+**OpenAI-Compatible API Configuration**
+
+> 💡 **Recommended**: Use the interactive authentication dialog (`sii`) which validates credentials before saving and automatically configures environment variables.
 
 > ⚠️ **Regional Notice for Other Providers:**
 >
@@ -461,7 +513,11 @@ DAIR provides:
 **Option 1: Alibaba Cloud Bailian** ([Apply for API Key](https://bailian.console.aliyun.com/))
 
 ```bash
-# Recommended: Use SII_ prefixed variables
+# Interactive setup (recommended) - validates API key before saving
+sii
+# Select "OpenAI" and enter your Alibaba Cloud credentials
+
+# Manual configuration
 export SII_OPENAI_API_KEY="your_api_key_here"
 export SII_OPENAI_BASE_URL="https://dashscope.aliyuncs.com/compatible-mode/v1"
 export SII_OPENAI_MODEL="qwen3-coder-plus"
@@ -478,7 +534,11 @@ export OPENAI_MODEL="qwen3-coder-plus"
 - ⚠️ Connect your Aliyun account to avoid authentication errors
 
 ```bash
-# Recommended: Use SII_ prefixed variables
+# Interactive setup (recommended) - validates API key before saving
+sii
+# Select "OpenAI" and enter your ModelScope credentials
+
+# Manual configuration
 export SII_OPENAI_API_KEY="your_api_key_here"
 export SII_OPENAI_BASE_URL="https://api-inference.modelscope.cn/v1"
 export SII_OPENAI_MODEL="Qwen/Qwen3-Coder-480B-A35B-Instruct"
@@ -497,7 +557,11 @@ export OPENAI_MODEL="Qwen/Qwen3-Coder-480B-A35B-Instruct"
 **Option 1: Alibaba Cloud ModelStudio** ([Apply for API Key](https://modelstudio.console.alibabacloud.com/))
 
 ```bash
-# Recommended: Use SII_ prefixed variables
+# Interactive setup (recommended) - validates API key before saving
+sii
+# Select "OpenAI" and enter your Alibaba Cloud ModelStudio credentials
+
+# Manual configuration
 export SII_OPENAI_API_KEY="your_api_key_here"
 export SII_OPENAI_BASE_URL="https://dashscope-intl.aliyuncs.com/compatible-mode/v1"
 export SII_OPENAI_MODEL="qwen3-coder-plus"
@@ -511,7 +575,11 @@ export OPENAI_MODEL="qwen3-coder-plus"
 **Option 2: OpenRouter (Free Tier Available)** ([Apply for API Key](https://openrouter.ai/))
 
 ```bash
-# Recommended: Use SII_ prefixed variables
+# Interactive setup (recommended) - validates API key before saving
+sii
+# Select "OpenAI" and enter your OpenRouter credentials
+
+# Manual configuration
 export SII_OPENAI_API_KEY="your_api_key_here"
 export SII_OPENAI_BASE_URL="https://openrouter.ai/api/v1"
 export SII_OPENAI_MODEL="qwen/qwen3-coder:free"
@@ -523,6 +591,35 @@ export OPENAI_MODEL="qwen/qwen3-coder:free"
 ```
 
 </details>
+
+### 🔄 Environment Variable Persistence
+
+After using the interactive authentication dialog, your configuration is automatically saved to your shell profile file (`.bashrc`, `.zshrc`, etc.). However, there are important considerations:
+
+**✅ Current Session**: Environment variables are immediately active in the current terminal session.
+
+**⚠️ New Sessions**: To use the configuration in new terminal sessions, you must:
+
+```bash
+# Option 1: Restart your terminal (recommended)
+# Close and reopen your terminal application
+
+# Option 2: Manually reload your shell profile
+source ~/.bashrc    # For bash users
+source ~/.zshrc     # For zsh users
+```
+
+**🔍 Verify Configuration**: Check if your environment variables are properly set:
+
+```bash
+# Check OpenAI configuration
+echo $SII_OPENAI_API_KEY
+echo $SII_OPENAI_MODEL
+
+# Check SII Account configuration
+echo $SII_DAIR_USERNAME
+echo $SII_DAIR_PASSWORD
+```
 
 ## Usage Examples
 
@@ -636,7 +733,195 @@ sii
 - `Ctrl+D` - Exit (on empty line)
 - `Up/Down` - Navigate command history
 
-## Benchmark Results
+## Version Management & Publishing
+
+SII CLI uses a monorepo structure with unified version management across all packages. This ensures consistency and simplifies dependency management.
+
+### 🔄 Version Update Workflow
+
+#### Manual Step-by-Step Process
+
+For more control over the release process:
+
+```bash
+# 1. Update version numbers (all packages sync automatically)
+npm run release:version patch  # or minor/major
+
+# 2. Build all packages
+npm run release:build
+
+# 3. Publish to npm
+npm run release:publish
+
+# 4. Commit and tag the release
+npm run release:git
+```
+
+#### Standard Release Process
+
+```bash
+# 1. Ensure you're in the project root
+cd /path/to/sii-cli
+
+# Recommend build before release to make sure everything is working
+npm run release:build
+
+# 2. Release a patch version (0.0.12 → 0.0.13)
+npm run release:patch
+
+# 3. Release a minor version (0.0.12 → 0.1.0)
+npm run release:minor
+
+# 4. Release a major version (0.0.12 → 1.0.0)
+npm run release:major
+```
+
+### 🎯 Version Types
+
+Choose the appropriate version type based on your changes:
+
+- **Patch (`0.0.12` → `0.0.13`)**: Bug fixes, documentation updates, minor improvements
+- **Minor (`0.0.12` → `0.1.0`)**: New features, API additions, non-breaking changes
+- **Major (`0.0.12` → `1.0.0`)**: Breaking changes, major refactoring, API removals
+
+### 📦 Package Structure
+
+```
+sii-cli/
+├── packages/
+│   ├── core/        # @gair/sii-cli-core
+│   └── cli/         # @gair/sii-cli
+└── package.json     # Root package (monorepo configuration)
+```
+
+### 🔧 What Happens During Release
+
+The release scripts automatically:
+
+1. ✅ **Sync Versions**: Updates all package.json files to the same version
+2. ✅ **Update Docker Tags**: Updates `sandboxImageUri` configuration
+3. ✅ **Build Packages**: Compiles TypeScript and bundles the CLI
+4. ✅ **Run Tests**: Ensures code quality before publishing
+5. ✅ **Publish Packages**: Publishes both core and cli packages to npm
+6. ✅ **Git Operations**: Commits changes and creates git tags
+
+### 🚨 Important Notes
+
+#### Publishing Order
+
+- **Core package** is published first (`@gair/sii-cli-core`)
+- **CLI package** is published second (`@gair/sii-cli`)
+- This order is important due to dependency relationships
+
+#### Version Consistency
+
+- All packages maintain the **same version number**
+- Never manually update individual package versions
+- Always use the provided release scripts
+
+#### Prerequisites
+
+- Ensure you have npm publish permissions for `@gair` scope
+- Run `npm login` if you haven't already
+- Make sure you're on the correct git branch (usually `main`)
+
+### 🛠️ Custom Release Scripts
+
+Available npm scripts for version management:
+
+```bash
+# Version management only
+npm run release:version patch    # Update version numbers
+npm run release:version minor    # Update version numbers
+npm run release:version major    # Update version numbers
+npm run release:version 1.2.3    # Set specific version
+
+# Build and publish
+npm run release:build            # Build all packages
+npm run release:publish          # Publish to npm registry
+npm run release:publish:core     # Publish only core package
+npm run release:publish:cli      # Publish only CLI package
+
+# Git operations
+npm run release:git              # Commit, tag, and push
+
+# Combined workflows
+npm run release:patch            # Version + Build + Publish
+npm run release:minor            # Version + Build + Publish
+npm run release:major            # Version + Build + Publish
+npm run release:full             # Complete release with preflight checks
+```
+
+### 🔍 Troubleshooting Releases
+
+#### Common Issues
+
+**Publishing Permission Errors:**
+
+```bash
+# Login to npm
+npm login
+
+# Verify access to @gair scope
+npm access ls-packages @gair
+```
+
+**Version Conflicts:**
+
+```bash
+# Check current versions
+npm run release:version --dry-run
+
+# Reset to clean state
+git checkout -- package.json packages/*/package.json
+```
+
+**Build Failures:**
+
+```bash
+# Clean and rebuild
+npm run clean
+npm install
+npm run preflight
+```
+
+#### Recovery from Failed Releases
+
+If a release fails partway through:
+
+```bash
+# 1. Check what was published
+npm view @gair/sii-cli-core versions --json
+npm view @gair/sii-cli versions --json
+
+# 2. If core was published but cli wasn't:
+npm run release:publish:cli
+
+# 3. If nothing was published, retry:
+npm run release:build
+npm run release:publish
+
+# 4. Complete git operations:
+npm run release:git
+```
+
+### 📋 Release Checklist
+
+Before releasing:
+
+- [ ] All tests pass (`npm test`)
+- [ ] Code is formatted (`npm run format`)
+- [ ] No linting errors (`npm run lint`)
+- [ ] Documentation is updated
+- [ ] Breaking changes are documented
+- [ ] You're on the correct branch
+
+After releasing:
+
+- [ ] Verify packages are available on npm
+- [ ] Test installation: `npm install -g @gair/sii-cli`
+- [ ] Update GitHub release notes
+- [ ] Announce the release if needed
 
 ## Development & Contributing
 

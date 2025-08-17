@@ -1,6 +1,6 @@
 {
   "name": "@gair/sii-cli",
-  "version": "0.0.11",
+  "version": "0.0.12",
   "engines": {
     "node": ">=20.0.0"
   },
@@ -13,7 +13,7 @@
     "url": "git+https://github.com/GAIR-NLP/sii-cli.git"
   },
   "config": {
-    "sandboxImageUri": "ghcr.io/GAIR-NLP/sii-cli:0.0.11"
+    "sandboxImageUri": "ghcr.io/GAIR-NLP/sii-cli:0.0.12"
   },
   "scripts": {
     "start": "node scripts/start.js",
@@ -45,6 +45,15 @@
     "prepare": "npm run bundle",
     "prepare:package": "node scripts/prepare-package.js",
     "release:version": "node scripts/version.js",
+    "release:publish:core": "cd packages/core && npm publish --access public",
+    "release:publish:cli": "cd packages/cli && npm publish --access public",
+    "release:publish": "npm run release:publish:core && npm run release:publish:cli",
+    "release:build": "npm run build && npm run bundle",
+    "release:patch": "npm run release:version patch && npm run release:build && npm run release:publish",
+    "release:minor": "npm run release:version minor && npm run release:build && npm run release:publish",
+    "release:major": "npm run release:version major && npm run release:build && npm run release:publish",
+    "release:git": "git add . && git commit -m \"chore: release v$(node -p \"require('./package.json').version\")\" && git tag \"v$(node -p \"require('./package.json').version\")\" && git push && git push --tags",
+    "release:full": "npm run preflight && npm run release:patch && npm run release:git",
     "telemetry": "node scripts/telemetry.js",
     "clean": "node scripts/clean.js"
   },

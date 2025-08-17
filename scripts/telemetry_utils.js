@@ -168,7 +168,7 @@ export async function ensureBinary(
 ) {
   const executablePath = path.join(BIN_DIR, executableName);
   if (fileExists(executablePath)) {
-    console.log(`✅ ${executableName} already exists at ${executablePath}`);
+    console.log(`[OK] ${executableName} already exists at ${executablePath}`);
     return executablePath;
   }
 
@@ -280,7 +280,7 @@ export async function ensureBinary(
       fs.chmodSync(executablePath, '755');
     }
 
-    console.log(`✅ ${executableName} installed at ${executablePath}`);
+    console.log(`[OK] ${executableName} installed at ${executablePath}`);
     return executablePath;
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -313,7 +313,7 @@ export function manageTelemetrySettings(
     if (workspaceSettings.sandbox !== false) {
       workspaceSettings.sandbox = false;
       settingsModified = true;
-      console.log('✅ Disabled sandbox mode for telemetry.');
+      console.log('[OK] Disabled sandbox mode for telemetry.');
     }
     if (workspaceSettings.telemetry.otlpEndpoint !== oTelEndpoint) {
       workspaceSettings.telemetry.otlpEndpoint = oTelEndpoint;
@@ -351,18 +351,18 @@ export function manageTelemetrySettings(
     ) {
       workspaceSettings.sandbox = originalSandboxSettingToRestore;
       settingsModified = true;
-      console.log('✅ Restored original sandbox setting.');
+      console.log('[OK] Restored original sandbox setting.');
     }
   }
 
   if (settingsModified) {
     writeJsonFile(WORKSPACE_SETTINGS_FILE, workspaceSettings);
-    console.log('✅ Workspace settings updated.');
+    console.log('[OK] Workspace settings updated.');
   } else {
     console.log(
       enable
-        ? '✅ Workspace settings are already configured for telemetry.'
-        : '✅ Workspace settings already reflect telemetry disabled.',
+        ? '[OK] Workspace settings are already configured for telemetry.'
+        : '[OK] Workspace settings already reflect telemetry disabled.',
     );
   }
   return currentSandboxSetting;
@@ -389,7 +389,7 @@ export function registerCleanup(
         try {
           console.log(`🛑 Stopping ${name} (PID: ${proc.pid})...`);
           process.kill(proc.pid, 'SIGTERM');
-          console.log(`✅ ${name} stopped.`);
+          console.log(`[OK] ${name} stopped.`);
         } catch (e) {
           if (e.code !== 'ESRCH') {
             console.error(`Error stopping ${name}: ${e.message}`);

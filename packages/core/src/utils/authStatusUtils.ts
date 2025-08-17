@@ -4,8 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { AuthStatus, AuthStatusProvider } from '../types/auth.js';
 import { ContentGenerator } from '../core/contentGenerator.js';
+import { AuthStatus, AuthStatusProvider } from '../types/auth.js';
 
 /**
  * Check if a content generator supports authentication status checking
@@ -101,7 +101,7 @@ export function formatAuthStatusDetailed(status: AuthStatus): {
  */
 export function getAuthStatusIcon(status: AuthStatus): string {
   if (status.isAuthenticated && status.connectionStatus === 'connected') {
-    return '✅';
+    return '[OK]';
   }
 
   switch (status.connectionStatus) {

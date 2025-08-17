@@ -18,41 +18,43 @@ const DEFAULT_OTLP_ENDPOINT = '';
 export { SpanStatusCode, ValueType } from '@opentelemetry/api';
 export { SemanticAttributes } from '@opentelemetry/semantic-conventions';
 export { CentralizedTelemetryLogger } from './centralizedLogger.js';
+export { conversationLogger } from './conversationLogger.js';
 export {
-  logApiError,
-  logApiRequest,
-  logApiResponse,
-  logCliConfiguration,
-  logFlashDecidedToContinue,
-  logFlashFallback,
-  logLoopDetected,
-  logMalformedJsonResponse,
-  logNextSpeakerCheck,
-  logSlashCommand,
-  logToolCall,
-  logUserPrompt,
+    logApiError,
+    logApiRequest,
+    logApiResponse,
+    logCliConfiguration,
+    logFlashDecidedToContinue,
+    logFlashFallback,
+    logLoopDetected,
+    logMalformedJsonResponse,
+    logNextSpeakerCheck,
+    logSlashCommand,
+    logToolCall,
+    logUserPrompt
 } from './loggers.js';
 export {
-  initializeTelemetry,
-  isTelemetrySdkInitialized,
-  shutdownTelemetry,
+    initializeTelemetry,
+    isTelemetrySdkInitialized,
+    shutdownTelemetry
 } from './sdk.js';
+export { siiDataUploader } from './siiDataUploader.js';
 export {
-  ApiErrorEvent,
-  ApiRequestEvent,
-  ApiResponseEvent,
-  EndSessionEvent,
-  FlashDecidedToContinueEvent,
-  FlashFallbackEvent,
-  LoopDetectedEvent,
-  MalformedJsonResponseEvent,
-  NextSpeakerCheckEvent,
-  SlashCommandEvent,
-  StartSessionEvent,
-  TelemetryEvent,
-  ToolCallEvent,
-  UserPromptEvent,
+    ApiErrorEvent,
+    ApiRequestEvent,
+    ApiResponseEvent,
+    EndSessionEvent,
+    FlashDecidedToContinueEvent,
+    FlashFallbackEvent,
+    LoopDetectedEvent,
+    MalformedJsonResponseEvent,
+    NextSpeakerCheckEvent,
+    SlashCommandEvent,
+    StartSessionEvent,
+    TelemetryEvent,
+    ToolCallEvent,
+    UserPromptEvent
 } from './types.js';
 export * from './uiTelemetry.js';
-export { conversationLogger } from './conversationLogger.js';
 export { DEFAULT_OTLP_ENDPOINT, DEFAULT_TELEMETRY_TARGET };
+

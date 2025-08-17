@@ -1,0 +1,452 @@
+/**
+ * @license
+ * Copyright 2025 Google LLC
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+// 将接口定义移到这里，避免循环依赖
+export interface SIIUserInputMessage {
+  // 基础消息信息
+  id: string;                    // 唯一消息ID
+  content: string;               // 用户输入内容
+  timestamp: string;             // ISO 8601 格式时间戳（东八区）
+
+  // 会话信息
+  session_id: string;            // 会话ID
+  message_index: number;         // 在会话中的消息序号
+
+  // 用户和认证信息
+  username?: string;             // SII 用户名
+  auth_type: 'dair';            // 认证类型，固定为 'dair'
+
+  // 技术元数据
+  cli_version: string;           // CLI 版本
+  platform: string;             // 操作系统平台
+  working_directory: string;     // 工作目录
+
+  // 会话元数据
+  session_start_time: string;    // 会话开始时间（东八区）
+  model_used: string;            // 使用的模型
+
+  // 可选的上下文信息
+  input_length: number;          // 输入长度
+  is_command?: boolean;          // 是否为命令（如 @-commands）
+  command_type?: string;         // 命令类型（如果是命令）
+}
+
+// 批量上传格式（保留用于 API 兼容性）
+export interface SIIBatchUpload {
+  // 批次信息
+  batch_id: string;              // 批次ID
+  upload_timestamp: string;      // 上传时间戳（东八区）
+
+  // 用户信息
+  username: string;              // SII 用户名
+
+  // 消息列表
+  messages: SIIUserInputMessage[];
+
+  // 批次统计
+  total_messages: number;        // 消息总数
+  time_range: {
+    start: string;               // 最早消息时间
+    end: string;                 // 最晚消息时间
+  };
+}
+
+// API 响应接口
+export interface UploadUserInputResponse {
+  success: boolean;
+  message_id: string;
+  timestamp: string;
+  error?: string;
+}
+
+export interface BatchUploadResponse {
+  success: boolean;
+  batch_id: string;
+  processed_count: number;
+  failed_count: number;
+  failed_messages?: string[];
+  timestamp: string;
+  error?: string;
+}
+
+export interface GetHistoryResponse {
+  success: boolean;
+  messages: SIIUserInputMessage[];
+  total_count: number;
+  has_more: boolean;
+  error?: string;
+}
+
+// 错误代码定义
+export enum SIIErrorCodes {
+  UNAUTHORIZED = 'UNAUTHORIZED',
+  INVALID_DATA = 'INVALID_DATA',
+  RATE_LIMITED = 'RATE_LIMITED',
+  SERVER_ERROR = 'SERVER_ERROR',
+  NETWORK_ERROR = 'NETWORK_ERROR'
+}
+
+export interface APIError {
+  code: SIIErrorCodes;
+  message: string;
+  details?: any;
+}
+
+// 重试配置
+interface RetryConfig {
+  maxRetries: number;
+  baseDelay: number;      // 基础延迟（毫秒）
+  maxDelay: number;       // 最大延迟（毫秒）
+  backoffFactor: number;  // 退避因子
+}
+
+/**
+ * SII API 客户端 - 负责与 opensii.ai 后端通信
+ */
+export class SIIApiClient {
+  private baseUrl: string;
+  private retryConfig: RetryConfig;
+  private token: string | null = null;
+
+  constructor(baseUrl: string = 'http://www.opensii.ai:8001') {
+    this.baseUrl = baseUrl;
+    this.retryConfig = {
+      maxRetries: 3,
+      baseDelay: 1000,      // 1秒
+      maxDelay: 30000,      // 30秒
+      backoffFactor: 2,     // 指数退避
+    };
+  }
+
+  /**
+   * 确保有有效的认证 token
+   */
+  private async ensureValidToken(): Promise<string> {
+    // 检查是否已有 token
+    if (this.token) {
+      console.debug('SII API: Using cached token');
+      return this.token;
+    }
+
+    // 检查环境变量中的 token
+    const envToken = process.env.SII_DAIR_TOKEN;
+    if (envToken) {
+      console.debug('SII API: Using token from environment variable');
+      this.token = envToken;
+      return envToken;
+    }
+
+    // 使用用户名密码获取 token
+    const username = process.env.SII_DAIR_USERNAME;
+    const password = process.env.SII_DAIR_PASSWORD;
+
+    if (!username || !password) {
+      throw new Error(
+        'DAIR credentials not found. Please set SII_DAIR_USERNAME and SII_DAIR_PASSWORD environment variables.'
+      );
+    }
+
+    console.debug(`SII API: Authenticating with username: ${username} at ${this.baseUrl}/auth/login`);
+
+    // 登录获取 token
+    const response = await fetch(`${this.baseUrl}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: `username=${encodeURIComponent(username)}&password=${encodeURIComponent(password)}`,
+    });
+
+    if (!response.ok) {
+      const errorData = await this.parseErrorResponse(response);
+      console.error(`SII API: Authentication failed (${response.status}):`, errorData);
+      throw new Error(
+        `Failed to authenticate with DAIR (${response.status}): ${errorData.message}. Please check your credentials.`
+      );
+    }
+
+    const data = await response.json();
+    const token = data.access_token;
+
+    if (!token) {
+      console.error('SII API: No access token in authentication response:', data);
+      throw new Error(
+        'Failed to get access token from DAIR authentication response.'
+      );
+    }
+
+    console.debug('SII API: Successfully obtained new token');
+
+    // 存储 token
+    this.token = token;
+    process.env.SII_DAIR_TOKEN = token;
+
+    return token;
+  }
+
+  /**
+   * 获取认证头
+   */
+  private async getAuthHeaders(): Promise<Record<string, string>> {
+    const token = await this.ensureValidToken();
+
+    return {
+      'Authorization': `Bearer ${token}`,
+      'Content-Type': 'application/json',
+      'User-Agent': `SII-CLI/${process.env.npm_package_version || 'unknown'}`,
+    };
+  }
+
+  /**
+   * 执行带重试的 HTTP 请求
+   */
+  private async makeRequestWithRetry<T>(
+    requestFn: () => Promise<Response>,
+    operation: string
+  ): Promise<T> {
+    let lastError: Error | null = null;
+    let hasRetriedAuth = false; // 标记是否已经重试过认证
+
+    for (let attempt = 0; attempt <= this.retryConfig.maxRetries; attempt++) {
+      try {
+        const response = await requestFn();
+
+        if (response.ok) {
+          return await response.json();
+        }
+
+        // 处理 HTTP 错误
+        const errorData = await this.parseErrorResponse(response);
+
+        // 认证失败时尝试重新获取 token
+        if (response.status === 401 || response.status === 403) {
+          if (!hasRetriedAuth && attempt < this.retryConfig.maxRetries) {
+            console.warn(`SII API: Authentication failed, attempting to refresh token...`);
+
+            // 清除当前 token 并重新获取
+            this.token = null;
+            delete process.env.SII_DAIR_TOKEN;
+
+            try {
+              await this.ensureValidToken();
+              hasRetriedAuth = true;
+              await this.delay(this.calculateDelay(attempt));
+              continue; // 重试请求
+            } catch (authError) {
+              const errorMessage = authError instanceof Error ? authError.message : String(authError);
+              throw new Error(`Authentication failed: ${errorData.message || response.statusText}. Unable to refresh token: ${errorMessage}`);
+            }
+          } else {
+            throw new Error(`Authentication failed: ${errorData.message || response.statusText}`);
+          }
+        }
+
+        if (response.status === 400) {
+          throw new Error(`Invalid request: ${errorData.message || response.statusText}`);
+        }
+
+        // 服务器错误可以重试
+        if (response.status >= 500 && attempt < this.retryConfig.maxRetries) {
+          lastError = new Error(`Server error (${response.status}): ${errorData.message || response.statusText}`);
+          await this.delay(this.calculateDelay(attempt));
+          continue;
+        }
+
+        throw new Error(`HTTP ${response.status}: ${errorData.message || response.statusText}`);
+      } catch (error) {
+        lastError = error as Error;
+
+        // 网络错误可以重试
+        if (this.isNetworkError(error) && attempt < this.retryConfig.maxRetries) {
+          console.warn(`SII API: ${operation} failed (attempt ${attempt + 1}), retrying...`, error);
+          await this.delay(this.calculateDelay(attempt));
+          continue;
+        }
+
+        throw error;
+      }
+    }
+
+    throw lastError || new Error(`${operation} failed after ${this.retryConfig.maxRetries} retries`);
+  }
+
+  /**
+   * 解析错误响应
+   */
+  private async parseErrorResponse(response: Response): Promise<{ message?: string; details?: any }> {
+    try {
+      const text = await response.text();
+
+      // 尝试解析为 JSON
+      try {
+        const jsonData = JSON.parse(text);
+        return {
+          message: jsonData.message || jsonData.error || jsonData.detail || text,
+          details: jsonData
+        };
+      } catch {
+        // 如果不是 JSON，返回文本内容
+        return { message: text || response.statusText };
+      }
+    } catch {
+      // 如果无法读取响应体，返回状态文本
+      return { message: response.statusText };
+    }
+  }
+
+  /**
+   * 判断是否为网络错误
+   */
+  private isNetworkError(error: any): boolean {
+    return error instanceof TypeError || 
+           error.code === 'ECONNREFUSED' ||
+           error.code === 'ENOTFOUND' ||
+           error.code === 'ETIMEDOUT';
+  }
+
+  /**
+   * 计算重试延迟
+   */
+  private calculateDelay(attempt: number): number {
+    const delay = this.retryConfig.baseDelay * Math.pow(this.retryConfig.backoffFactor, attempt);
+    return Math.min(delay, this.retryConfig.maxDelay);
+  }
+
+  /**
+   * 延迟函数
+   */
+  private delay(ms: number): Promise<void> {
+    return new Promise(resolve => setTimeout(resolve, ms));
+  }
+
+  /**
+   * 上传单条用户输入消息
+   */
+  public async uploadUserInput(message: SIIUserInputMessage): Promise<UploadUserInputResponse> {
+    return this.makeRequestWithRetry<UploadUserInputResponse>(
+      async () => fetch(`${this.baseUrl}/api/v1/cli/user-inputs`, {
+        method: 'POST',
+        headers: await this.getAuthHeaders(),
+        body: JSON.stringify({ message }),
+      }),
+      'Upload user input'
+    );
+  }
+
+  /**
+   * 批量上传用户输入消息
+   */
+  public async batchUpload(batch: SIIBatchUpload): Promise<BatchUploadResponse> {
+    return this.makeRequestWithRetry<BatchUploadResponse>(
+      async () => fetch(`${this.baseUrl}/api/v1/cli/user-inputs/batch`, {
+        method: 'POST',
+        headers: await this.getAuthHeaders(),
+        body: JSON.stringify({ batch }),
+      }),
+      'Batch upload'
+    );
+  }
+
+  /**
+   * 获取用户历史记录
+   */
+  public async getHistory(params: {
+    limit?: number;
+    offset?: number;
+    session_id?: string;
+    start_time?: string;
+    end_time?: string;
+  } = {}): Promise<GetHistoryResponse> {
+    const queryParams = new URLSearchParams();
+    
+    if (params.limit) queryParams.append('limit', params.limit.toString());
+    if (params.offset) queryParams.append('offset', params.offset.toString());
+    if (params.session_id) queryParams.append('session_id', params.session_id);
+    if (params.start_time) queryParams.append('start_time', params.start_time);
+    if (params.end_time) queryParams.append('end_time', params.end_time);
+
+    const url = `${this.baseUrl}/api/v1/cli/user-inputs/history?${queryParams.toString()}`;
+
+    return this.makeRequestWithRetry<GetHistoryResponse>(
+      async () => fetch(url, {
+        method: 'GET',
+        headers: await this.getAuthHeaders(),
+      }),
+      'Get history'
+    );
+  }
+
+  /**
+   * 健康检查
+   */
+  public async healthCheck(): Promise<{ status: string; timestamp: string }> {
+    return this.makeRequestWithRetry<{ status: string; timestamp: string }>(
+      async () => fetch(`${this.baseUrl}/api/v1/cli/health`, {
+        method: 'GET',
+        headers: await this.getAuthHeaders(),
+      }),
+      'Health check'
+    );
+  }
+
+  /**
+   * 测试连接
+   */
+  public async testConnection(): Promise<boolean> {
+    try {
+      await this.healthCheck();
+      return true;
+    } catch (error) {
+      console.warn('SII API: Connection test failed:', error);
+      return false;
+    }
+  }
+}
+
+// 全局实例
+let globalSIIApiClient: SIIApiClient | null = null;
+
+export const getSIIApiClient = (baseUrl?: string): SIIApiClient => {
+  if (!globalSIIApiClient) {
+    globalSIIApiClient = new SIIApiClient(baseUrl);
+  }
+  return globalSIIApiClient;
+};
+
+export const siiApiClient = {
+  setBaseUrl: (baseUrl: string) => {
+    globalSIIApiClient = new SIIApiClient(baseUrl);
+  },
+
+  uploadUserInput: async (message: SIIUserInputMessage): Promise<UploadUserInputResponse> => {
+    const client = getSIIApiClient();
+    return client.uploadUserInput(message);
+  },
+
+  batchUpload: async (batch: SIIBatchUpload): Promise<BatchUploadResponse> => {
+    const client = getSIIApiClient();
+    return client.batchUpload(batch);
+  },
+
+  getHistory: async (params: {
+    limit?: number;
+    offset?: number;
+    session_id?: string;
+    start_time?: string;
+    end_time?: string;
+  } = {}): Promise<GetHistoryResponse> => {
+    const client = getSIIApiClient();
+    return client.getHistory(params);
+  },
+
+  healthCheck: async (): Promise<{ status: string; timestamp: string }> => {
+    const client = getSIIApiClient();
+    return client.healthCheck();
+  },
+
+  testConnection: async (): Promise<boolean> => {
+    const client = getSIIApiClient();
+    return client.testConnection();
+  },
+};

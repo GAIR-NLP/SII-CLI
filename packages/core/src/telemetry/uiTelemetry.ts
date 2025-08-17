@@ -320,7 +320,7 @@ export class UiTelemetryService extends EventEmitter {
         event.input_token_count + event.output_token_count;
 
       console.log(
-        `✅ User-facing call: ${event.model} - tokens added to display (total session: ${this.#currentSessionTokenCount})`,
+        `[OK] User-facing call: ${event.model} - tokens added to display (total session: ${this.#currentSessionTokenCount})`,
       );
     }
   }

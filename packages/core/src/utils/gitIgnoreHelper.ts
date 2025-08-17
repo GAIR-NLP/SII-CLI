@@ -117,7 +117,7 @@ export class GitIgnoreHelper {
 
       fs.writeFileSync(excludeFile, newContent, 'utf-8');
 
-      console.log(`✅ 已自动配置 Git 忽略 ${GEMINI_DIR}/ 文件夹`);
+      console.log(`[OK] 已自动配置 Git 忽略 ${GEMINI_DIR}/ 文件夹`);
       console.log(`📁 配置位置: ${excludeFile}`);
     } catch (error) {
       console.warn('Failed to add exclude rule:', error);
@@ -217,7 +217,7 @@ export class GitIgnoreHelper {
       // 如果有变化，写回文件
       if (filteredLines.length !== lines.length) {
         fs.writeFileSync(excludeFile, filteredLines.join('\n'), 'utf-8');
-        console.log(`✅ 已移除 Git 忽略 ${GEMINI_DIR}/ 的配置`);
+        console.log(`[OK] 已移除 Git 忽略 ${GEMINI_DIR}/ 的配置`);
       }
     } catch (error) {
       console.warn('Failed to remove exclude rule:', error);

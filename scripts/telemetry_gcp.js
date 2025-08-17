@@ -6,17 +6,17 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import path from 'path';
+import { execSync, spawn } from 'child_process';
 import fs from 'fs';
-import { spawn, execSync } from 'child_process';
+import path from 'path';
 import {
-  OTEL_DIR,
   BIN_DIR,
-  fileExists,
-  waitForPort,
   ensureBinary,
+  fileExists,
   manageTelemetrySettings,
+  OTEL_DIR,
   registerCleanup,
+  waitForPort,
 } from './telemetry_utils.js';
 
 const OTEL_CONFIG_FILE = path.join(OTEL_DIR, 'collector-gcp.yaml');
@@ -89,7 +89,7 @@ async function main() {
     console.log('   `export OTLP_GOOGLE_CLOUD_PROJECT=your-project-id`');
     process.exit(1);
   }
-  console.log(`✅ Using OTLP Google Cloud Project ID: ${projectId}`);
+  console.log(`[OK] Using OTLP Google Cloud Project ID: ${projectId}`);
 
   console.log('\n🔑 Please ensure you are authenticated with Google Cloud:');
   console.log(
@@ -117,13 +117,13 @@ async function main() {
   console.log('🧹 Cleaning up old processes and logs...');
   try {
     execSync('pkill -f "otelcol-contrib"');
-    console.log('✅ Stopped existing otelcol-contrib process.');
+    console.log('[OK] Stopped existing otelcol-contrib process.');
   } catch (_e) {
     /* no-op */
   }
   try {
     fs.unlinkSync(OTEL_LOG_FILE);
-    console.log('✅ Deleted old GCP collector log.');
+    console.log('[OK] Deleted old GCP collector log.');
   } catch (e) {
     if (e.code !== 'ENOENT') console.error(e);
   }
@@ -145,7 +145,7 @@ async function main() {
 
   try {
     await waitForPort(4317);
-    console.log(`✅ OTEL collector started successfully on port 4317.`);
+    console.log(`[OK] OTEL collector started successfully on port 4317.`);
   } catch (err) {
     console.error(`🛑 Error: OTEL collector failed to start on port 4317.`);
     console.error(err.message);

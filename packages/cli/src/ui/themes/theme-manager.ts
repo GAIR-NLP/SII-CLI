@@ -21,11 +21,11 @@ import { ShadesOfPurple } from './shades-of-purple.js';
 import { SIIDark } from './sii-dark.js';
 import { SIILight } from './sii-light.js';
 import {
-    CustomTheme,
-    Theme,
-    ThemeType,
-    createCustomTheme,
-    validateCustomTheme,
+  CustomTheme,
+  Theme,
+  ThemeType,
+  createCustomTheme,
+  validateCustomTheme,
 } from './theme.js';
 import { XCode } from './xcode.js';
 

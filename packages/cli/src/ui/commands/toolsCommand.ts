@@ -6,9 +6,9 @@
 
 import { MessageType } from '../types.js';
 import {
-    type CommandContext,
-    type SlashCommand,
-    CommandKind,
+  type CommandContext,
+  type SlashCommand,
+  CommandKind,
 } from './types.js';
 
 export const toolsCommand: SlashCommand = {

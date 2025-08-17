@@ -160,7 +160,7 @@ export class StartupConfigChecker {
         result.ranFirstTimeSetup = true;
 
         if (result.setupResult.success) {
-          result.messages.push('✅ 自动配置完成！');
+          result.messages.push('[OK] 自动配置完成！');
           result.messages.push(
             `📁 配置文件已创建: ${result.setupResult.configPath}`,
           );
@@ -242,7 +242,7 @@ export class StartupConfigChecker {
    */
   private handleHealthy(result: StartupConfigCheckResult): void {
     if (this.options.showDetailedStatus) {
-      result.messages.push('✅ 配置状态良好');
+      result.messages.push('[OK] 配置状态良好');
     }
     // 健康状态下通常不需要输出信息
   }

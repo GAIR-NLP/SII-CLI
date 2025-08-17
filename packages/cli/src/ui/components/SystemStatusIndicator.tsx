@@ -4,12 +4,12 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
 import { Box, Text } from 'ink';
+import React from 'react';
 import { Colors } from '../colors.js';
 import {
-  useSystemStatus,
   SystemStatus,
+  useSystemStatus,
 } from '../contexts/SystemStatusContext.js';
 
 /**
@@ -46,15 +46,27 @@ export const SystemStatusIndicator: React.FC = () => {
   ) => {
     switch (type) {
       case 'streaming':
-        return level === 'success' ? '🚀' : level === 'warning' ? '🔄' : '🚫';
+        return level === 'success'
+          ? '[STREAM]'
+          : level === 'warning'
+            ? '[RETRY]'
+            : '[FAIL]';
       case 'auth':
-        return level === 'success' ? '🔐' : level === 'error' ? '🔒' : '🔑';
+        return level === 'success'
+          ? '[AUTH]'
+          : level === 'error'
+            ? '[LOCKED]'
+            : '[KEY]';
       case 'network':
-        return level === 'success' ? '🌐' : level === 'error' ? '📡' : '⚠️';
+        return level === 'success'
+          ? '[NET]'
+          : level === 'error'
+            ? '[CONN]'
+            : '[WARN]';
       case 'config':
-        return '⚙️';
+        return '[CONFIG]';
       default:
-        return 'ℹ️';
+        return '[INFO]';
     }
   };
 
@@ -115,15 +127,27 @@ export const DetailedSystemStatus: React.FC = () => {
   ) => {
     switch (type) {
       case 'streaming':
-        return level === 'success' ? '🚀' : level === 'warning' ? '🔄' : '🚫';
+        return level === 'success'
+          ? '[STREAM]'
+          : level === 'warning'
+            ? '[RETRY]'
+            : '[FAIL]';
       case 'auth':
-        return level === 'success' ? '🔐' : level === 'error' ? '🔒' : '🔑';
+        return level === 'success'
+          ? '[AUTH]'
+          : level === 'error'
+            ? '[LOCKED]'
+            : '[KEY]';
       case 'network':
-        return level === 'success' ? '🌐' : level === 'error' ? '📡' : '⚠️';
+        return level === 'success'
+          ? '[NET]'
+          : level === 'error'
+            ? '[CONN]'
+            : '[WARN]';
       case 'config':
-        return '⚙️';
+        return '[CONFIG]';
       default:
-        return 'ℹ️';
+        return '[INFO]';
     }
   };
 

@@ -4,21 +4,23 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { AuthType } from '@gair/sii-cli-core';
+import { AuthType, ConfigPersistenceManager } from '@gair/sii-cli-core';
 import { Box, Text, useInput } from 'ink';
 import React, { useState } from 'react';
 import {
-  setDAIRCredentials,
-  setOpenAIApiKey,
-  setOpenAIBaseUrl,
-  setOpenAIModel,
-  validateAuthMethod,
+    setDAIRCredentials,
+    setOpenAIApiKey,
+    setOpenAIBaseUrl,
+    setOpenAIModel,
+    validateAuthMethod,
 } from '../../config/auth.js';
 import { LoadedSettings, SettingScope } from '../../config/settings.js';
 import { Colors } from '../colors.js';
 import { DAIRLoginPrompt } from './DAIRLoginPrompt.js';
+import { OpenAIConfigResult } from './OpenAIConfigResult.js';
 import { OpenAIKeyPrompt } from './OpenAIKeyPrompt.js';
 import { RadioButtonSelect } from './shared/RadioButtonSelect.js';
+import { SIILoginConfigResult } from './SIILoginConfigResult.js';
 
 interface AuthDialogProps {
   onSelect: (authMethod: AuthType | undefined, scope: SettingScope) => void;
@@ -48,6 +50,12 @@ export function AuthDialog({
   );
   const [showOpenAIKeyPrompt, setShowOpenAIKeyPrompt] = useState(false);
   const [showDAIRLoginPrompt, setShowDAIRLoginPrompt] = useState(false);
+  const [dairLoginError, setDAIRLoginError] = useState<string | null>(null);
+  const [openaiLoginError, setOpenAILoginError] = useState<string | null>(null);
+  const [showSIIConfigResult, setShowSIIConfigResult] = useState(false);
+  const [siiConfigResultMessage, setSIIConfigResultMessage] = useState('');
+  const [showOpenAIConfigResult, setShowOpenAIConfigResult] = useState(false);
+  const [openaiConfigResultMessage, setOpenAIConfigResultMessage] = useState('');
   const items = [
     { label: 'OpenAI', value: AuthType.USE_OPENAI },
     { label: 'SII Account', value: AuthType.USE_DAIR },
@@ -80,18 +88,19 @@ export function AuthDialog({
     if (error) {
       if (
         authMethod === AuthType.USE_OPENAI &&
-        !process.env.SII_OPENAI_API_KEY
+        (!process.env.SII_OPENAI_API_KEY || !process.env.SII_OPENAI_MODEL)
       ) {
-        // 对于 OpenAI 认证，直接选择该认证方式并让 SII 配置对话框处理配置
-        // 这确保与 SII CLI 环境变量命名规范及配置系统保持一致
+        // 显示 OpenAI 配置输入界面，在保存前验证 API 密钥
+        setShowOpenAIKeyPrompt(true);
         setErrorMessage(null);
-        onSelect(authMethod, SettingScope.User);
+        setOpenAILoginError(null); // 清除之前的 OpenAI 登录错误
       } else if (
         authMethod === AuthType.USE_DAIR &&
         (!process.env.SII_DAIR_USERNAME || !process.env.SII_DAIR_PASSWORD)
       ) {
         setShowDAIRLoginPrompt(true);
         setErrorMessage(null);
+        setDAIRLoginError(null); // 清除之前的 DAIR 登录错误
       } else {
         setErrorMessage(error);
       }
@@ -102,16 +111,134 @@ export function AuthDialog({
     }
   };
 
-  const handleOpenAIKeySubmit = (
+  const handleOpenAIKeySubmit = async (
     apiKey: string,
     baseUrl: string,
     model: string,
   ) => {
-    setOpenAIApiKey(apiKey);
-    setOpenAIBaseUrl(baseUrl);
-    setOpenAIModel(model);
-    setShowOpenAIKeyPrompt(false);
-    onSelect(AuthType.USE_OPENAI, SettingScope.User);
+    try {
+      // 首先验证 API 密钥
+      console.log('[DEBUG] Validating OpenAI API key before saving...');
+
+      // 创建临时的 OpenAI 客户端进行验证
+      const { default: OpenAI } = await import('openai');
+      const testClient = new OpenAI({
+        apiKey,
+        baseURL: baseUrl || undefined,
+        timeout: 30000, // 30秒超时
+        maxRetries: 1,
+      });
+
+      try {
+        // 尝试调用 models.list() 来验证 API 密钥
+        const response = await testClient.models.list();
+        if (!response || !response.data) {
+          throw new Error('Invalid API response');
+        }
+        console.log('[DEBUG] OpenAI API key validation successful');
+
+        // 清除错误消息
+        setOpenAILoginError(null);
+      } catch (validationError: any) {
+        console.log(
+          '[DEBUG] OpenAI API key validation failed:',
+          validationError,
+        );
+        let errorMessage = 'API key validation failed';
+
+        if (validationError?.status === 401) {
+          errorMessage = 'Invalid API key. Please check your OpenAI API key.';
+        } else if (validationError?.status === 403) {
+          errorMessage =
+            'API access forbidden. Please check your API key permissions.';
+        } else if (validationError?.status === 429) {
+          errorMessage = 'Rate limit exceeded. Please try again later.';
+        } else if (validationError?.message?.includes('timeout')) {
+          errorMessage =
+            'Connection timeout. Please check your internet connection.';
+        } else if (validationError?.message) {
+          errorMessage = `Validation failed: ${validationError.message}`;
+        }
+
+        // 显示错误并保持在输入界面
+        setOpenAILoginError(errorMessage);
+        return;
+      }
+
+      // 验证成功，准备环境变量进行持久化
+      const envVars: Record<string, string> = {
+        SII_OPENAI_API_KEY: apiKey,
+        SII_OPENAI_MODEL: model,
+      };
+
+      if (baseUrl) {
+        envVars.SII_OPENAI_BASE_URL = baseUrl;
+      }
+
+      // 设置当前会话的环境变量（确保立即生效）
+      Object.entries(envVars).forEach(([key, value]) => {
+        process.env[key] = value;
+      });
+
+      // 也调用原有的设置函数以保持兼容性
+      setOpenAIApiKey(apiKey);
+      setOpenAIBaseUrl(baseUrl);
+      setOpenAIModel(model);
+
+      // 持久化配置到配置文件
+      const persistResult =
+        await ConfigPersistenceManager.persistSIIEnvironmentVariables(envVars);
+
+      let resultMessage = '[OK] Configuration completed!\n\n';
+
+      if (persistResult.success) {
+        console.log(`[INFO] OpenAI configuration persisted to: ${persistResult.filePath}`);
+        resultMessage += `[OK] Configuration saved to: ${persistResult.filePath}\n\n`;
+
+        // 验证配置文件并提供重启提示
+        try {
+          const refreshResult =
+            await ConfigPersistenceManager.autoRefreshEnvironment(
+              persistResult.filePath!,
+            );
+          if (refreshResult.success) {
+            console.log(
+              `[INFO] Configuration validated: ${refreshResult.method}`,
+            );
+            resultMessage += `[OK] ${refreshResult.method}\n\n`;
+            resultMessage += `[IMPORTANT] Please restart your terminal or run the following command to apply the configuration:\n`;
+            resultMessage += `${persistResult.manualCommand}\n\n`;
+            resultMessage += `[NOTE] Environment variables are active in current session but need terminal restart for persistence.\n\n`;
+          } else {
+            console.log(
+              `[WARN] Configuration validation failed: ${refreshResult.error}`,
+            );
+            resultMessage += `[WARN] Configuration validation failed: ${refreshResult.error}\n\n`;
+            resultMessage += `Please manually reload configuration: ${persistResult.manualCommand}\n\n`;
+            resultMessage += `Or restart your terminal to apply the configuration.\n\n`;
+          }
+        } catch (error) {
+          console.log(`[WARN] Error during configuration validation: ${error}`);
+          resultMessage += `[WARN] Error during configuration validation: ${error}\n\n`;
+          resultMessage += `Please manually reload configuration: ${persistResult.manualCommand}\n\n`;
+        }
+      } else {
+        console.log(`[WARN] Configuration persistence failed: ${persistResult.error}`);
+        resultMessage += `[WARN] Auto-save failed, please set manually:\n\n`;
+        resultMessage += `${persistResult.manualCommand}\n\n`;
+      }
+
+      // 显示配置结果界面
+      setOpenAIConfigResultMessage(resultMessage);
+      setShowOpenAIKeyPrompt(false);
+      setShowOpenAIConfigResult(true);
+    } catch (error) {
+      console.error('[ERROR] Error during OpenAI configuration save:', error);
+      // 即使持久化失败，也显示错误信息
+      setOpenAIConfigResultMessage(`[ERROR] Configuration save failed: ${error}\n\nPlease set environment variables manually.`);
+      setShowOpenAIKeyPrompt(false);
+      setShowOpenAIConfigResult(true);
+    }
   };
 
   const handleOpenAIKeyCancel = () => {
@@ -123,6 +250,7 @@ export function AuthDialog({
     username: string,
     password: string,
     baseUrl: string,
+    model: string,
   ) => {
     try {
       console.log(`[DEBUG] DAIR login attempt - URL: ${baseUrl}/auth/login`);
@@ -154,36 +282,143 @@ export function AuthDialog({
         // Verify we got a valid access_token
         if (data.access_token) {
           console.log(`[DEBUG] DAIR login successful, saving credentials`);
-          // Save credentials for later token acquisition
+
+          // 清除错误消息
+          setDAIRLoginError(null);
+
+          // 准备环境变量进行持久化
+          const envVars: Record<string, string> = {
+            SII_DAIR_USERNAME: username,
+            SII_DAIR_PASSWORD: password,
+            SII_OPENAI_MODEL: model, // 使用相同的模型环境变量
+          };
+
+          if (baseUrl) {
+            envVars.SII_DAIR_BASE_URL = baseUrl;
+          }
+
+          // 设置当前会话的环境变量（确保立即生效）
+          Object.entries(envVars).forEach(([key, value]) => {
+            process.env[key] = value;
+          });
+
+          // Save credentials for later token acquisition (这个函数也会设置环境变量，但为了确保一致性，我们先手动设置)
           setDAIRCredentials(username, password, baseUrl);
-          setShowDAIRLoginPrompt(false);
-          onSelect(AuthType.USE_DAIR, SettingScope.User);
+
+          // 也设置模型环境变量
+          setOpenAIModel(model);
+
+          // 持久化配置到配置文件
+          try {
+            const persistResult =
+              await ConfigPersistenceManager.persistSIIEnvironmentVariables(
+                envVars,
+              );
+
+            let resultMessage = '[OK] Configuration completed!\n\n';
+
+            if (persistResult.success) {
+              console.log(
+                `[INFO] DAIR configuration persisted to: ${persistResult.filePath}`,
+              );
+              resultMessage += `[OK] Configuration saved to: ${persistResult.filePath}\n\n`;
+
+              // 验证配置文件并提供重启提示
+              try {
+                const refreshResult =
+                  await ConfigPersistenceManager.autoRefreshEnvironment(
+                    persistResult.filePath!,
+                  );
+                if (refreshResult.success) {
+                  console.log(
+                    `[INFO] Configuration validated: ${refreshResult.method}`,
+                  );
+                  resultMessage += `[OK] ${refreshResult.method}\n\n`;
+                  resultMessage += `[IMPORTANT] Please restart your terminal or run the following command to apply the configuration:\n`;
+                  resultMessage += `${persistResult.manualCommand}\n\n`;
+                  resultMessage += `[NOTE] Environment variables are active in current session but need terminal restart for persistence.\n\n`;
+                } else {
+                  console.log(
+                    `[WARN] Configuration validation failed: ${refreshResult.error}`,
+                  );
+                  resultMessage += `[WARN] Configuration validation failed: ${refreshResult.error}\n\n`;
+                  resultMessage += `Please manually reload configuration: ${persistResult.manualCommand}\n\n`;
+                  resultMessage += `Or restart your terminal to apply the configuration.\n\n`;
+                }
+              } catch (error) {
+                console.log(
+                  `[WARN] Error during configuration validation: ${error}`,
+                );
+                resultMessage += `[WARN] Error during configuration validation: ${error}\n\n`;
+                resultMessage += `Please manually reload configuration: ${persistResult.manualCommand}\n\n`;
+              }
+            } else {
+              console.log(
+                `[WARN] Configuration persistence failed: ${persistResult.error}`,
+              );
+              resultMessage += `[WARN] Auto-save failed, please set manually:\n\n`;
+              resultMessage += `${persistResult.manualCommand}\n\n`;
+            }
+
+            // 显示配置结果界面
+            setSIIConfigResultMessage(resultMessage);
+            setShowDAIRLoginPrompt(false);
+            setShowSIIConfigResult(true);
+          } catch (error) {
+            console.error(
+              '[ERROR] Error during DAIR configuration save:',
+              error,
+            );
+            // 即使持久化失败，也显示错误信息
+            setSIIConfigResultMessage(
+              `[ERROR] Configuration save failed: ${error}\n\nPlease set environment variables manually.`,
+            );
+            setShowDAIRLoginPrompt(false);
+            setShowSIIConfigResult(true);
+          }
         } else {
           console.log(`[DEBUG] DAIR login failed: No access_token in response`);
-          setErrorMessage('DAIR login failed: Invalid response format.');
+          setDAIRLoginError(
+            'Invalid response format. Please check your credentials and try again.',
+          );
+          // 保持在登录界面，不关闭提示框
+          return;
         }
       } else {
         const errorText = await response.text();
         console.log(
           `[DEBUG] DAIR login failed with status ${response.status}: ${errorText}`,
         );
-        setErrorMessage(
-          `DAIR login failed (${response.status}): ${errorText || 'Please check your credentials.'}`,
+        setDAIRLoginError(
+          `Login failed (${response.status}): ${errorText || 'Please check your credentials and try again.'}`,
         );
+        // 保持在登录界面，不关闭提示框
+        return;
       }
     } catch (error) {
       console.log(`[DEBUG] DAIR login error:`, error);
-      setErrorMessage(
-        'DAIR login failed. Please check your connection and credentials.',
+      setDAIRLoginError(
+        'Login failed. Please check your connection and credentials.',
       );
+      // 保持在登录界面，不关闭提示框
+      return;
     }
   };
 
   const handleDAIRLoginCancel = () => {
     setShowDAIRLoginPrompt(false);
-    setErrorMessage(
-      'DAIR credentials are required to use DAIR authentication.',
-    );
+    setErrorMessage('SII credentials are required to use SII authentication.');
+  };
+
+  const handleOpenAIConfigResultClose = () => {
+    setShowOpenAIConfigResult(false);
+    // 配置已完成，直接完成认证流程而不触发旧的配置对话框
+    onSelect(AuthType.USE_OPENAI, SettingScope.User);
+  };
+
+  const handleSIIConfigResultClose = () => {
+    setShowSIIConfigResult(false);
+    onSelect(AuthType.USE_DAIR, SettingScope.User);
   };
 
   useInput((_input, key) => {
@@ -213,6 +448,16 @@ export function AuthDialog({
       <OpenAIKeyPrompt
         onSubmit={handleOpenAIKeySubmit}
         onCancel={handleOpenAIKeyCancel}
+        errorMessage={openaiLoginError || undefined}
+      />
+    );
+  }
+
+  if (showOpenAIConfigResult) {
+    return (
+      <OpenAIConfigResult
+        resultMessage={openaiConfigResultMessage}
+        onClose={handleOpenAIConfigResultClose}
       />
     );
   }
@@ -222,6 +467,16 @@ export function AuthDialog({
       <DAIRLoginPrompt
         onSubmit={handleDAIRLoginSubmit}
         onCancel={handleDAIRLoginCancel}
+        errorMessage={dairLoginError || undefined}
+      />
+    );
+  }
+
+  if (showSIIConfigResult) {
+    return (
+      <SIILoginConfigResult
+        resultMessage={siiConfigResultMessage}
+        onClose={handleSIIConfigResultClose}
       />
     );
   }

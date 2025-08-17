@@ -5,34 +5,34 @@
  */
 
 import {
-  ApprovalMode,
-  AuthType,
-  conversationLogger,
-  EditorType,
-  FlashFallbackEvent,
-  getAllGeminiMdFilenames,
-  getErrorMessage,
-  ideContext,
-  isEditorAvailable,
-  isGenericQuotaExceededError,
-  isProQuotaExceededError,
-  logFlashFallback,
-  UserTierId,
-  type Config,
-  type OpenFiles,
+    ApprovalMode,
+    AuthType,
+    conversationLogger,
+    EditorType,
+    FlashFallbackEvent,
+    getAllGeminiMdFilenames,
+    getErrorMessage,
+    ideContext,
+    isEditorAvailable,
+    isGenericQuotaExceededError,
+    isProQuotaExceededError,
+    logFlashFallback,
+    UserTierId,
+    type Config,
+    type OpenFiles,
 } from '@gair/sii-cli-core';
 import ansiEscapes from 'ansi-escapes';
 import * as fs from 'fs';
 import {
-  Box,
-  DOMElement,
-  measureElement,
-  Static,
-  Text,
-  useInput,
-  useStdin,
-  useStdout,
-  type Key as InkKeyType,
+    Box,
+    DOMElement,
+    measureElement,
+    Static,
+    Text,
+    useInput,
+    useStdin,
+    useStdout,
+    type Key as InkKeyType,
 } from 'ink';
 import process from 'node:process';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -66,13 +66,13 @@ import { UpdateNotification } from './components/UpdateNotification.js';
 import { NotificationProvider } from './contexts/NotificationContext.js';
 import { OverflowProvider } from './contexts/OverflowContext.js';
 import {
-  SessionStatsProvider,
-  useSessionStats,
+    SessionStatsProvider,
+    useSessionStats,
 } from './contexts/SessionContext.js';
 import { StreamingContext } from './contexts/StreamingContext.js';
 import {
-  SystemStatusProvider,
-  useSystemStatusHelpers,
+    SystemStatusProvider,
+    useSystemStatusHelpers,
 } from './contexts/SystemStatusContext.js';
 import { useVimMode, VimModeProvider } from './contexts/VimModeContext.js';
 import { useSlashCommandProcessor } from './hooks/slashCommandProcessor.js';
@@ -334,6 +334,17 @@ const AppInner = ({
           ) {
             startConversationLogging();
           }
+
+          // Initialize SII data uploader if using DAIR authentication
+          if (status.isAuthenticated && status.method === 'DAIR') {
+            try {
+              const { siiDataUploader } = await import('@gair/sii-cli-core');
+              siiDataUploader.setConfig(config);
+            } catch (error) {
+              // Silently handle SII uploader initialization errors
+              console.warn('SII: Failed to initialize data uploader:', error);
+            }
+          }
         } else {
           // No content generator available
           setAuthStatus({
@@ -403,28 +414,12 @@ const AppInner = ({
     }, 100);
   }, [openAuthDialog]);
 
-  // SII 配置对话框显示逻辑
-  // 当用户选择 OpenAI 认证方式时，检查是否需要配置
+  // SII 配置对话框显示逻辑 - 已禁用，使用新的认证流程
+  // 新的认证流程在 AuthDialog 中处理配置，不再需要这个旧的配置对话框
   useEffect(() => {
-    if (settings.merged.selectedAuthType === AuthType.USE_OPENAI) {
-      const siiStatus = (global as any).siiConfigStatus;
-
-      // 检查是否需要配置或迁移
-      const needsConfig =
-        !process.env.SII_OPENAI_API_KEY ||
-        (siiStatus &&
-          (!siiStatus.isComplete || siiStatus.shouldShowMigrationPrompt));
-
-      if (needsConfig) {
-        // 延迟一点时间确保认证对话框已关闭，然后显示 SII 配置对话框
-        setTimeout(() => {
-          setIsSIIConfigDialogOpen(true);
-        }, 200);
-      }
-    } else {
-      // 如果选择了非 OpenAI 认证方式，确保 SII 配置对话框关闭
-      setIsSIIConfigDialogOpen(false);
-    }
+    // 确保旧的 SII 配置对话框始终关闭
+    // 新的认证流程已经在 AuthDialog 中处理了所有配置需求
+    setIsSIIConfigDialogOpen(false);
   }, [settings.merged.selectedAuthType]);
 
   // Sync user tier from config when authentication changes
@@ -692,7 +687,7 @@ const AppInner = ({
           SIIEnvironmentManager.shouldShowMigrationPrompt(),
       };
 
-      console.log('✅ SII配置已完成，认证状态已刷新');
+      console.log('[OK] SII配置已完成，认证状态已刷新');
     } catch (error) {
       console.error('刷新认证状态时出错:', error);
       setAuthError(

@@ -129,10 +129,10 @@ export const Footer: React.FC<FooterProps> = ({
             }
           >
             {authStatus.connectionStatus === 'checking'
-              ? `⏳ Auth: 正在检查${authStatus.method ? ` ${authStatus.method}` : ''}...`
+              ? `[CHECKING] Status: 正在检查${authStatus.method ? ` ${authStatus.method}` : ''}...`
               : authStatus.isAuthenticated
-                ? `✅ Auth: ${authStatus.method}${authStatus.username ? ` (${authStatus.username})` : ''}`
-                : `❌ Auth: ${authStatus.method || 'Unknown'}${authStatus.error ? ` - ${authStatus.error}` : ''}`}
+                ? `[OK] Status: ${authStatus.method}${authStatus.username ? ` (${authStatus.username})` : ''}`
+                : `[FAIL] Status: ${authStatus.method || 'Unknown'}${authStatus.error ? ` - ${authStatus.error}` : ''}`}
             <Text color={Colors.Gray}> | </Text>
           </Text>
         )}

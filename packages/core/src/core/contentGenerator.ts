@@ -5,13 +5,13 @@
  */
 
 import {
-    CountTokensParameters,
-    CountTokensResponse,
-    EmbedContentParameters,
-    EmbedContentResponse,
-    GenerateContentParameters,
-    GenerateContentResponse,
-    GoogleGenAI,
+  CountTokensParameters,
+  CountTokensResponse,
+  EmbedContentParameters,
+  EmbedContentResponse,
+  GenerateContentParameters,
+  GenerateContentResponse,
+  GoogleGenAI,
 } from '@google/genai';
 import { createCodeAssistContentGenerator } from '../code_assist/codeAssist.js';
 import { UserTierId } from '../code_assist/types.js';

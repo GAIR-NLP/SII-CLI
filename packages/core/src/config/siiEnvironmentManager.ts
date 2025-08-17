@@ -460,12 +460,12 @@ export class SIIEnvironmentManager {
 
     // SII 配置状态
     report += '**当前 SII 配置：**\n';
-    report += `- API 密钥: ${status.hasValidApiKey ? '✅ 已设置' : '❌ 未设置'}\n`;
-    report += `- 模型: ${status.hasModel ? `✅ ${status.siiConfig.model}` : '❌ 未设置'}\n`;
-    report += `- API 端点: ${status.siiConfig.baseUrl ? `✅ ${status.siiConfig.baseUrl}` : '⚪ 使用默认'}\n\n`;
+    report += `- API 密钥: ${status.hasValidApiKey ? '[OK] 已设置' : '❌ 未设置'}\n`;
+    report += `- 模型: ${status.hasModel ? `[OK] ${status.siiConfig.model}` : '❌ 未设置'}\n`;
+    report += `- API 端点: ${status.siiConfig.baseUrl ? `[OK] ${status.siiConfig.baseUrl}` : '⚪ 使用默认'}\n\n`;
 
     // 配置完整性
-    report += `**配置状态：** ${status.isComplete ? '✅ 完整' : '⚠️ 不完整'}\n\n`;
+    report += `**配置状态：** ${status.isComplete ? '[OK] 完整' : '⚠️ 不完整'}\n\n`;
 
     // 传统环境变量检测
     if (status.legacyDetection.hasLegacyVars) {

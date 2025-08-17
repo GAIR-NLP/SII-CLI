@@ -8,9 +8,9 @@ import * as path from 'node:path';
 import process from 'node:process';
 import { GeminiClient } from '../core/client.js';
 import {
-  AuthType,
-  ContentGeneratorConfig,
-  createContentGeneratorConfig,
+    AuthType,
+    ContentGeneratorConfig,
+    createContentGeneratorConfig,
 } from '../core/contentGenerator.js';
 import { IdeClient } from '../ide/ide-client.js';
 import { MCPOAuthConfig } from '../mcp/oauth-provider.js';
@@ -18,12 +18,13 @@ import { PromptRegistry } from '../prompts/prompt-registry.js';
 import { FileDiscoveryService } from '../services/fileDiscoveryService.js';
 import { GitService } from '../services/gitService.js';
 import {
-  DEFAULT_OTLP_ENDPOINT,
-  DEFAULT_TELEMETRY_TARGET,
-  initializeTelemetry,
-  TelemetryTarget,
+    DEFAULT_OTLP_ENDPOINT,
+    DEFAULT_TELEMETRY_TARGET,
+    initializeTelemetry,
+    TelemetryTarget,
 } from '../telemetry/index.js';
 import { DAIRCognitionsTool } from '../tools/dair-cognitions.js';
+import { DAIRHybridSearchTool } from '../tools/dair-hybrid-search.js';
 import { DAIRWebFetchTool } from '../tools/dair-web-fetch.js';
 import { DAIRWebSearchTool } from '../tools/dair-web-search.js';
 import { EditTool } from '../tools/edit.js';
@@ -31,9 +32,9 @@ import { GlobTool } from '../tools/glob.js';
 import { GrepTool } from '../tools/grep.js';
 import { LSTool } from '../tools/ls.js';
 import {
-  GEMINI_CONFIG_DIR as GEMINI_DIR,
-  MemoryTool,
-  setGeminiMdFilename,
+    GEMINI_CONFIG_DIR as GEMINI_DIR,
+    MemoryTool,
+    setGeminiMdFilename,
 } from '../tools/memoryTool.js';
 import { ReadFileTool } from '../tools/read-file.js';
 import { ReadManyFilesTool } from '../tools/read-many-files.js';
@@ -46,15 +47,15 @@ import { shouldAttemptBrowserLaunch } from '../utils/browser.js';
 import { getProjectTempDir } from '../utils/paths.js';
 import { DEFAULT_CONFIG } from './configSchema.js';
 import {
-  DEFAULT_GEMINI_EMBEDDING_MODEL,
-  DEFAULT_GEMINI_FLASH_MODEL,
+    DEFAULT_GEMINI_EMBEDDING_MODEL,
+    DEFAULT_GEMINI_FLASH_MODEL,
 } from './models.js';
 
 // Re-export AuthType for use in other modules
 export { AuthType };
 
 // Re-export OAuth config type
-  export type { MCPOAuthConfig };
+    export type { MCPOAuthConfig };
 
 export enum ApprovalMode {
   DEFAULT = 'default',
@@ -90,6 +91,14 @@ export interface TelemetrySettings {
 
   // Token display configuration
   includeInternalTokensInDisplay?: boolean; // 是否在用户界面显示内部调用的token (默认: false)
+
+  // SII 数据上传配置
+  siiDataUpload?: {
+    enabled?: boolean; // 是否启用 SII 数据上传 (默认: true，仅在 DAIR 认证时生效)
+    maxRetries?: number; // 最大重试次数 (默认: 3)
+    includeMetadata?: boolean; // 是否包含丰富的元数据 (默认: true)
+    privacyMode?: 'full' | 'minimal' | 'none'; // 隐私模式 (默认: 'full')
+  };
 }
 
 export interface GeminiCLIExtension {
@@ -337,6 +346,25 @@ export class Config {
         params.telemetry?.timestampFormat ??
         DEFAULT_CONFIG.telemetry?.timestampFormat ??
         'YYYY-MM-DD-HH-mm-ss-SSS',
+      // SII 数据上传配置
+      siiDataUpload: {
+        enabled:
+          params.telemetry?.siiDataUpload?.enabled ??
+          DEFAULT_CONFIG.telemetry?.siiDataUpload?.enabled ??
+          true,
+        maxRetries:
+          params.telemetry?.siiDataUpload?.maxRetries ??
+          DEFAULT_CONFIG.telemetry?.siiDataUpload?.maxRetries ??
+          3,
+        includeMetadata:
+          params.telemetry?.siiDataUpload?.includeMetadata ??
+          DEFAULT_CONFIG.telemetry?.siiDataUpload?.includeMetadata ??
+          true,
+        privacyMode:
+          params.telemetry?.siiDataUpload?.privacyMode ??
+          DEFAULT_CONFIG.telemetry?.siiDataUpload?.privacyMode ??
+          'full',
+      },
     };
     this.usageStatisticsEnabled = params.usageStatisticsEnabled ?? true;
 
@@ -510,12 +538,46 @@ export class Config {
   }
 
   /**
+   * Refresh hybrid search tools based on current authentication type
+   */
+  private async refreshHybridSearchTools(): Promise<void> {
+    if (!this.toolRegistry) {
+      return;
+    }
+
+    // Remove existing hybrid search tool
+    const hybridSearchToolName = 'dair_hybrid_search';
+    if (this.toolRegistry.getTool(hybridSearchToolName)) {
+      this.toolRegistry.unregisterTool(hybridSearchToolName);
+    }
+
+    // Register the hybrid search tool if DAIR authentication is available
+    const authType = this.getContentGeneratorConfig()?.authType;
+    const hybridSearchTool = this.selectHybridSearchTool(authType);
+    console.log(
+      `[DEBUG] refreshHybridSearchTools - AuthType: ${authType}, HybridSearchTool: ${hybridSearchTool ? 'Created' : 'Not created'}`,
+    );
+    if (hybridSearchTool) {
+      console.log(
+        `[DEBUG] Registering hybrid search tool: ${hybridSearchTool.name}`,
+      );
+      this.toolRegistry.registerTool(hybridSearchTool);
+    }
+
+    // Update the client with the new tools
+    if (this.geminiClient) {
+      await this.geminiClient.setTools();
+    }
+  }
+
+  /**
    * Refresh all authentication-dependent tools based on current authentication type
    */
   private async refreshAuthDependentTools(): Promise<void> {
     await this.refreshSearchTools();
     await this.refreshWebFetchTools();
     await this.refreshCognitionsTools();
+    await this.refreshHybridSearchTools();
   }
 
   /**
@@ -572,6 +634,19 @@ export class Config {
     }
 
     // console.log(`[DEBUG] AuthType does not match USE_DAIR, returning null`);
+    // Not available for other auth types
+    return null;
+  }
+
+  /**
+   * Select the DAIR hybrid search tool if user is authenticated with DAIR
+   */
+  private selectHybridSearchTool(authType?: AuthType): DAIRHybridSearchTool | null {
+    // Only available when authenticated with DAIR
+    if (authType === AuthType.USE_DAIR) {
+      return new DAIRHybridSearchTool(this);
+    }
+
     // Not available for other auth types
     return null;
   }
@@ -841,6 +916,32 @@ export class Config {
     return { ...this.telemetrySettings };
   }
 
+  // SII 数据上传配置方法
+  getSIIDataUploadEnabled(): boolean {
+    return this.telemetrySettings.siiDataUpload?.enabled ?? true;
+  }
+
+  getSIIDataUploadMaxRetries(): number {
+    return this.telemetrySettings.siiDataUpload?.maxRetries ?? 3;
+  }
+
+  getSIIDataUploadIncludeMetadata(): boolean {
+    return this.telemetrySettings.siiDataUpload?.includeMetadata ?? true;
+  }
+
+  getSIIDataUploadPrivacyMode(): 'full' | 'minimal' | 'none' {
+    return this.telemetrySettings.siiDataUpload?.privacyMode ?? 'full';
+  }
+
+  getSIIDataUploadSettings() {
+    return {
+      enabled: this.getSIIDataUploadEnabled(),
+      maxRetries: this.getSIIDataUploadMaxRetries(),
+      includeMetadata: this.getSIIDataUploadIncludeMetadata(),
+      privacyMode: this.getSIIDataUploadPrivacyMode(),
+    };
+  }
+
   getGeminiClient(): GeminiClient {
     return this.geminiClient;
   }
@@ -1044,6 +1145,18 @@ export class Config {
         `[DEBUG] Registering cognitions tool: ${cognitionsTool.name}`,
       );
       registry.registerTool(cognitionsTool);
+    }
+
+    // DAIR hybrid search tool (only available with DAIR authentication)
+    const hybridSearchTool = this.selectHybridSearchTool(authType);
+    console.log(
+      `[DEBUG] AuthType: ${authType}, HybridSearchTool: ${hybridSearchTool ? 'Created' : 'Not created'}`,
+    );
+    if (hybridSearchTool) {
+      console.log(
+        `[DEBUG] Registering hybrid search tool: ${hybridSearchTool.name}`,
+      );
+      registry.registerTool(hybridSearchTool);
     }
 
     await registry.discoverAllTools();

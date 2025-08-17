@@ -38,14 +38,14 @@ const NotificationItem: React.FC<NotificationItemProps> = ({
   const getTypeIcon = (type: Notification['type']) => {
     switch (type) {
       case 'success':
-        return '✅';
+        return '[OK]';
       case 'warning':
-        return '⚠️';
+        return '[WARN]';
       case 'error':
-        return '❌';
+        return '[ERROR]';
       case 'info':
       default:
-        return 'ℹ️';
+        return '[INFO]';
     }
   };
 
@@ -142,14 +142,14 @@ export const FooterNotificationIndicator: React.FC = () => {
   const getTypeIcon = (type: Notification['type']) => {
     switch (type) {
       case 'success':
-        return '✅';
+        return '[OK]';
       case 'warning':
-        return '⚠️';
+        return '[WARN]';
       case 'error':
-        return '❌';
+        return '[ERROR]';
       case 'info':
       default:
-        return 'ℹ️';
+        return '[INFO]';
     }
   };
 

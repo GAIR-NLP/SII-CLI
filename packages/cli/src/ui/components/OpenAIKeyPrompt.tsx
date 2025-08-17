@@ -10,13 +10,19 @@ import { Colors } from '../colors.js';
 import { Key, useKeypress } from '../hooks/useKeypress.js';
 
 interface OpenAIKeyPromptProps {
-  onSubmit: (apiKey: string, baseUrl: string, model: string) => void;
+  onSubmit: (
+    apiKey: string,
+    baseUrl: string,
+    model: string,
+  ) => void | Promise<void>;
   onCancel: () => void;
+  errorMessage?: string;
 }
 
 export function OpenAIKeyPrompt({
   onSubmit,
   onCancel,
+  errorMessage,
 }: OpenAIKeyPromptProps): React.JSX.Element {
   const [apiKey, setApiKey] = useState('');
   const [baseUrl, setBaseUrl] = useState('');
@@ -105,7 +111,7 @@ export function OpenAIKeyPrompt({
         return;
       }
 
-      // 📋 处理粘贴快捷键检测 (Ctrl+V 或 Cmd+V) - 提供用户指导
+      // [PASTE] 处理粘贴快捷键检测 (Ctrl+V 或 Cmd+V) - 提供用户指导
       if (
         (key.ctrl && key.sequence === 'v') ||
         (key.meta && key.sequence === 'v')
@@ -116,7 +122,7 @@ export function OpenAIKeyPrompt({
         return;
       }
 
-      // ⌨️ 处理特殊键
+      // [KEY] 处理特殊键
       if (key.name === 'return') {
         if (currentField === 'apiKey') {
           setCurrentField('baseUrl');
@@ -126,7 +132,17 @@ export function OpenAIKeyPrompt({
           return;
         } else if (currentField === 'model') {
           if (apiKey.trim()) {
-            onSubmit(apiKey.trim(), baseUrl.trim(), model.trim());
+            const result = onSubmit(
+              apiKey.trim(),
+              baseUrl.trim(),
+              model.trim(),
+            );
+            // 如果返回 Promise，等待完成
+            if (result instanceof Promise) {
+              result.catch((error) => {
+                console.error('OpenAI key submission failed:', error);
+              });
+            }
           } else {
             setCurrentField('apiKey');
           }
@@ -172,7 +188,7 @@ export function OpenAIKeyPrompt({
         return;
       }
 
-      // ✅ 严格的字符输入验证 - 只接受可打印的ASCII字符
+      // [VALID] 严格的字符输入验证 - 只接受可打印的ASCII字符
       if (!key.ctrl && !key.meta && key.sequence && key.sequence.length === 1) {
         const char = key.sequence;
         const charCode = char.charCodeAt(0);
@@ -210,10 +226,7 @@ export function OpenAIKeyPrompt({
       </Text>
       <Box marginTop={1}>
         <Text>
-          Please enter your OpenAI configuration. You can get an API key from{' '}
-          <Text color={Colors.AccentBlue}>
-            https://platform.openai.com/api-keys
-          </Text>
+          Please enter your OpenAI-Compatible configuration. 
         </Text>
       </Box>
       <Box marginTop={1} flexDirection="row">
@@ -261,6 +274,11 @@ export function OpenAIKeyPrompt({
           </Text>
         </Box>
       </Box>
+      {errorMessage && (
+        <Box marginTop={1}>
+          <Text color={Colors.AccentRed}>Error: {errorMessage}</Text>
+        </Box>
+      )}
       <Box marginTop={1}>
         <Text color={Colors.Gray}>
           Press Enter to continue, Tab/↑↓ to navigate, Esc to cancel
@@ -268,7 +286,7 @@ export function OpenAIKeyPrompt({
       </Box>
       <Box marginTop={1}>
         <Text color={Colors.Gray}>
-          💡 Paste support: Right-click menu | Shift+Insert | Terminal native
+          [TIP] Paste support: Right-click menu | Shift+Insert | Terminal native
           paste
         </Text>
       </Box>

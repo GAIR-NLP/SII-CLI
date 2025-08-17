@@ -35,7 +35,7 @@ export const createConsoleNotificationHandler = (): NotificationHandler => ({
     console.error(`❌ ${title}${message ? `: ${message}` : ''}`);
   },
   showSuccess: (title: string, message?: string) => {
-    console.log(`✅ ${title}${message ? `: ${message}` : ''}`);
+    console.log(`[OK] ${title}${message ? `: ${message}` : ''}`);
   },
   showStreamingFallback: (errorMessage: string) => {
     console.warn(`🔄 DAIR流式请求失败，回退到非流式模式: ${errorMessage}`);

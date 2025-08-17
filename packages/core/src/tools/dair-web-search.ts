@@ -130,7 +130,7 @@ export class DAIRWebSearchTool extends BaseTool<
       );
     }
 
-    console.log('✅ DAIR authentication successful');
+    console.log('[OK] DAIR authentication successful');
 
     // Store the token
     this.dairToken = token;

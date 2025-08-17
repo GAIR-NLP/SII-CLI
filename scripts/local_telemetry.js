@@ -104,21 +104,21 @@ async function main() {
   console.log('🧹 Cleaning up old processes and logs...');
   try {
     execSync('pkill -f "otelcol-contrib"');
-    console.log('✅ Stopped existing otelcol-contrib process.');
+    console.log('[OK] Stopped existing otelcol-contrib process.');
   } catch (_e) {} // eslint-disable-line no-empty
   try {
     execSync('pkill -f "jaeger"');
-    console.log('✅ Stopped existing jaeger process.');
+    console.log('[OK] Stopped existing jaeger process.');
   } catch (_e) {} // eslint-disable-line no-empty
   try {
     if (fileExists(OTEL_LOG_FILE)) fs.unlinkSync(OTEL_LOG_FILE);
-    console.log('✅ Deleted old collector log.');
+    console.log('[OK] Deleted old collector log.');
   } catch (e) {
     if (e.code !== 'ENOENT') console.error(e);
   }
   try {
     if (fileExists(JAEGER_LOG_FILE)) fs.unlinkSync(JAEGER_LOG_FILE);
-    console.log('✅ Deleted old jaeger log.');
+    console.log('[OK] Deleted old jaeger log.');
   } catch (e) {
     if (e.code !== 'ENOENT') console.error(e);
   }
@@ -154,7 +154,7 @@ async function main() {
 
   try {
     await waitForPort(JAEGER_PORT);
-    console.log(`✅ Jaeger started successfully.`);
+    console.log(`[OK] Jaeger started successfully.`);
   } catch (_) {
     console.error(`🛑 Error: Jaeger failed to start on port ${JAEGER_PORT}.`);
     if (jaegerProcess && jaegerProcess.pid) {
@@ -179,7 +179,7 @@ async function main() {
 
   try {
     await waitForPort(4317);
-    console.log(`✅ OTEL collector started successfully.`);
+    console.log(`[OK] OTEL collector started successfully.`);
   } catch (_) {
     console.error(`🛑 Error: OTEL collector failed to start on port 4317.`);
     if (collectorProcess && collectorProcess.pid) {

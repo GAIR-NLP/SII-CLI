@@ -191,7 +191,7 @@ class TerminalMessageManager {
    * 配置更新消息
    */
   configUpdate(setting: string, value: string) {
-    this.system(`⚙️ 配置已更新: ${setting} = ${value}`, 'info', true);
+    this.system(`[CONFIG] 配置已更新: ${setting} = ${value}`, 'info', true);
   }
 }
 
@@ -224,21 +224,33 @@ export const getMessageIcon = (
 ) => {
   switch (type) {
     case 'streaming':
-      return level === 'success' ? '🚀' : level === 'warning' ? '🔄' : '🚫';
+      return level === 'success'
+        ? '[STREAM]'
+        : level === 'warning'
+          ? '[RETRY]'
+          : '[FAIL]';
     case 'auth':
-      return level === 'success' ? '🔐' : level === 'error' ? '🔒' : '🔑';
+      return level === 'success'
+        ? '[AUTH]'
+        : level === 'error'
+          ? '[LOCKED]'
+          : '[KEY]';
     case 'network':
-      return level === 'success' ? '🌐' : level === 'error' ? '📡' : '⚠️';
+      return level === 'success'
+        ? '[NET]'
+        : level === 'error'
+          ? '[CONN]'
+          : '[WARN]';
     case 'error':
-      return '❌';
+      return '[ERROR]';
     case 'system':
     default:
       return level === 'success'
-        ? '✅'
+        ? '[OK]'
         : level === 'warning'
-          ? '⚠️'
+          ? '[WARN]'
           : level === 'error'
-            ? '❌'
-            : 'ℹ️';
+            ? '[ERROR]'
+            : '[INFO]';
   }
 };

@@ -9,11 +9,11 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, Mock, vi } from 'vitest';
 import {
-    DEFAULT_CONTEXT_FILENAME,
-    getAllGeminiMdFilenames,
-    getCurrentGeminiMdFilename,
-    MemoryTool,
-    setGeminiMdFilename,
+  DEFAULT_CONTEXT_FILENAME,
+  getAllGeminiMdFilenames,
+  getCurrentGeminiMdFilename,
+  MemoryTool,
+  setGeminiMdFilename,
 } from './memoryTool.js';
 
 // Mock dependencies

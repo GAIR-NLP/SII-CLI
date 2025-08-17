@@ -41,7 +41,7 @@ export class SimpleGitIgnore {
       fs.writeFileSync(this.gitignoreFile, gitignoreContent, 'utf-8');
 
       console.log(
-        `✅ 已配置 ${GEMINI_DIR}/.gitignore 文件，对话记录将被自动从git中忽略`,
+        `[OK] 已配置 ${GEMINI_DIR}/.gitignore 文件，对话记录将被自动从git中忽略`,
       );
     } catch (error) {
       // 静默处理错误，不影响主程序运行
@@ -87,7 +87,7 @@ export class SimpleGitIgnore {
     try {
       if (fs.existsSync(this.gitignoreFile)) {
         fs.unlinkSync(this.gitignoreFile);
-        console.log(`✅ 已移除 ${GEMINI_DIR}/.gitignore 文件`);
+        console.log(`[OK] 已移除 ${GEMINI_DIR}/.gitignore 文件`);
       }
     } catch (error) {
       console.warn('Warning: Failed to remove .sii/.gitignore file:', error);

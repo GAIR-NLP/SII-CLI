@@ -5,20 +5,20 @@
  */
 
 import {
-    CallableTool,
-    Content,
-    CountTokensParameters,
-    CountTokensResponse,
-    EmbedContentParameters,
-    EmbedContentResponse,
-    FinishReason,
-    FunctionCall,
-    FunctionResponse,
-    GenerateContentParameters,
-    GenerateContentResponse,
-    Part,
-    Tool,
-    ToolListUnion,
+  CallableTool,
+  Content,
+  CountTokensParameters,
+  CountTokensResponse,
+  EmbedContentParameters,
+  EmbedContentResponse,
+  FinishReason,
+  FunctionCall,
+  FunctionResponse,
+  GenerateContentParameters,
+  GenerateContentResponse,
+  Part,
+  Tool,
+  ToolListUnion,
 } from '@google/genai';
 import OpenAI from 'openai';
 import { Config } from '../config/config.js';

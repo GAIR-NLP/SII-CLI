@@ -90,7 +90,7 @@ class GlobalNotificationManager {
         duration,
       });
     } else {
-      console.warn(`⚠️ ${title}${message ? `: ${message}` : ''}`);
+      console.warn(`[WARN] ${title}${message ? `: ${message}` : ''}`);
       return null;
     }
   }
@@ -107,7 +107,7 @@ class GlobalNotificationManager {
         duration,
       });
     } else {
-      console.error(`❌ ${title}${message ? `: ${message}` : ''}`);
+      console.error(`[ERROR] ${title}${message ? `: ${message}` : ''}`);
       return null;
     }
   }
@@ -124,7 +124,7 @@ class GlobalNotificationManager {
         duration,
       });
     } else {
-      console.log(`✅ ${title}${message ? `: ${message}` : ''}`);
+      console.log(`[OK] ${title}${message ? `: ${message}` : ''}`);
       return null;
     }
   }

@@ -13,8 +13,8 @@ import path from 'node:path';
 import { quote } from 'shell-quote';
 import { promisify } from 'util';
 import {
-    SETTINGS_DIRECTORY_NAME,
-    USER_SETTINGS_DIR,
+  SETTINGS_DIRECTORY_NAME,
+  USER_SETTINGS_DIR,
 } from '../config/settings.js';
 
 const execAsync = promisify(exec);

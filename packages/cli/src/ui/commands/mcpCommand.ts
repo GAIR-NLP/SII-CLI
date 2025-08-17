@@ -392,7 +392,7 @@ const authCommand: SlashCommand = {
       context.ui.addItem(
         {
           type: 'info',
-          text: `✅ Successfully authenticated with MCP server '${serverName}'!`,
+          text: `[OK] Successfully authenticated with MCP server '${serverName}'!`,
         },
         Date.now(),
       );

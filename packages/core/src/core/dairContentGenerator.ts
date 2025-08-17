@@ -529,7 +529,7 @@ export class DAIRContentGenerator
       )) as AsyncIterable<any>;
 
       console.log(
-        '✅ DAIR Stream: Streaming connection established successfully',
+        '[OK] DAIR Stream: Streaming connection established successfully',
       );
 
       // Mark streaming as supported and reset retry count
@@ -997,7 +997,7 @@ export class DAIRContentGenerator
                     : JSON.stringify(funcResponse.response),
               });
               console.log(
-                `✅ DAIR: Added tool response for ${funcResponse.id}`,
+                `[OK] DAIR: Added tool response for ${funcResponse.id}`,
               );
             }
           }
@@ -1018,7 +1018,7 @@ export class DAIRContentGenerator
               tool_calls: toolCalls,
             });
             console.log(
-              `✅ DAIR: Added assistant message with ${toolCalls.length} tool calls`,
+              `[OK] DAIR: Added assistant message with ${toolCalls.length} tool calls`,
             );
           }
           // Handle regular text messages
@@ -1031,7 +1031,7 @@ export class DAIRContentGenerator
             if (text) {
               messages.push({ role, content: text });
               console.log(
-                `✅ DAIR: Added ${role} message (${text.length} chars)`,
+                `[OK] DAIR: Added ${role} message (${text.length} chars)`,
               );
             } else {
               console.log(`⚠️ DAIR: Skipped empty text content`);
@@ -1450,7 +1450,7 @@ export class DAIRContentGenerator
           });
 
           console.log(
-            `✅ DAIR Stream: Successfully processed tool call: ${accumulatedCall.name} (${toolId})`,
+            `[OK] DAIR Stream: Successfully processed tool call: ${accumulatedCall.name} (${toolId})`,
           );
         } else {
           console.error(
