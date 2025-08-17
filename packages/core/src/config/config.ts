@@ -54,7 +54,7 @@ import {
 export { AuthType };
 
 // Re-export OAuth config type
-export type { MCPOAuthConfig };
+  export type { MCPOAuthConfig };
 
 export enum ApprovalMode {
   DEFAULT = 'default',
@@ -477,11 +477,45 @@ export class Config {
   }
 
   /**
+   * Refresh cognitions tools based on current authentication type
+   */
+  private async refreshCognitionsTools(): Promise<void> {
+    if (!this.toolRegistry) {
+      return;
+    }
+
+    // Remove existing cognitions tool
+    const cognitionsToolName = 'dair_cognitions';
+    if (this.toolRegistry.getTool(cognitionsToolName)) {
+      this.toolRegistry.unregisterTool(cognitionsToolName);
+    }
+
+    // Register the cognitions tool if DAIR authentication is available
+    const authType = this.getContentGeneratorConfig()?.authType;
+    const cognitionsTool = this.selectCognitionsTool(authType);
+    console.log(
+      `[DEBUG] refreshCognitionsTools - AuthType: ${authType}, CognitionsTool: ${cognitionsTool ? 'Created' : 'Not created'}`,
+    );
+    if (cognitionsTool) {
+      console.log(
+        `[DEBUG] Registering cognitions tool: ${cognitionsTool.name}`,
+      );
+      this.toolRegistry.registerTool(cognitionsTool);
+    }
+
+    // Update the client with the new tools
+    if (this.geminiClient) {
+      await this.geminiClient.setTools();
+    }
+  }
+
+  /**
    * Refresh all authentication-dependent tools based on current authentication type
    */
   private async refreshAuthDependentTools(): Promise<void> {
     await this.refreshSearchTools();
     await this.refreshWebFetchTools();
+    await this.refreshCognitionsTools();
   }
 
   /**
@@ -526,11 +560,18 @@ export class Config {
    * Select the DAIR cognitions tool if user is authenticated with DAIR
    */
   private selectCognitionsTool(authType?: AuthType): DAIRCognitionsTool | null {
+    // console.log(
+    //   `[DEBUG] selectCognitionsTool called with authType: ${authType}`,
+    // );
+    // console.log(`[DEBUG] AuthType.USE_DAIR: ${AuthType.USE_DAIR}`);
+
     // Only available when authenticated with DAIR
     if (authType === AuthType.USE_DAIR) {
+      // console.log(`[DEBUG] Creating DAIRCognitionsTool instance`);
       return new DAIRCognitionsTool(this);
     }
 
+    // console.log(`[DEBUG] AuthType does not match USE_DAIR, returning null`);
     // Not available for other auth types
     return null;
   }
@@ -989,10 +1030,19 @@ export class Config {
     // Smart web fetch tool selection
     const webFetchTool = this.selectBestWebFetchTool(authType);
     registry.registerTool(webFetchTool);
+    // console.log(
+    //   `[DEBUG] AuthType: ${authType}, WebFetchTool: ${webFetchTool.name}`,
+    // );
 
     // DAIR cognitions tool (only available with DAIR authentication)
     const cognitionsTool = this.selectCognitionsTool(authType);
+    // console.log(
+    //   `[DEBUG] AuthType: ${authType}, CognitionsTool: ${cognitionsTool ? 'Created' : 'Not created'}`,
+    // );
     if (cognitionsTool) {
+      console.log(
+        `[DEBUG] Registering cognitions tool: ${cognitionsTool.name}`,
+      );
       registry.registerTool(cognitionsTool);
     }
 

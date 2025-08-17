@@ -25,7 +25,12 @@ export interface DAIRCognitionsToolParams {
   search?: string;
 
   /**
-   * Number of results to return (only for 'list' action, default: 10, max: 50).
+   * Number of records to skip for pagination (only for 'list' action, default: 0).
+   */
+  skip?: number;
+
+  /**
+   * Number of results to return (only for 'list' action, default: 20, max: 100).
    */
   limit?: number;
 
@@ -43,6 +48,11 @@ export interface DAIRCognitionsToolParams {
    * Topics to filter by (only for 'list' action).
    */
   topics?: string[];
+
+  /**
+   * Source filter (only for 'list' action, default: 'all').
+   */
+  source_filter?: string;
 
   /**
    * Author filter (only for 'list' action).
@@ -120,10 +130,15 @@ export class DAIRCognitionsTool extends BaseTool<
             description:
               'Search keyword for filtering cognitions (only for "list" action).',
           },
+          skip: {
+            type: Type.NUMBER,
+            description:
+              'Number of records to skip for pagination (only for "list" action, default: 0).',
+          },
           limit: {
             type: Type.NUMBER,
             description:
-              'Number of results to return (only for "list" action, default: 10, max: 50).',
+              'Number of results to return (only for "list" action, default: 20, max: 100).',
           },
           time_filter: {
             type: Type.STRING,
@@ -142,6 +157,10 @@ export class DAIRCognitionsTool extends BaseTool<
             description: 'Topics to filter by (only for "list" action).',
             items: { type: Type.STRING },
           },
+          source_filter: {
+            type: Type.STRING,
+            description: 'Source filter (only for "list" action, default: "all").',
+          },
           author_filter: {
             type: Type.STRING,
             description: 'Author filter (only for "list" action).',
@@ -157,7 +176,7 @@ export class DAIRCognitionsTool extends BaseTool<
     );
 
     this.dairBaseUrl =
-      process.env.SII_DAIR_BASE_URL || 'http://hk.opensii.ai:8001';
+      process.env.SII_DAIR_BASE_URL || 'http://www.opensii.ai:8001';
     this.dairToken = null; // Will be acquired dynamically
   }
 
@@ -196,6 +215,8 @@ export class DAIRCognitionsTool extends BaseTool<
     }
 
     console.log('🔐 Authenticating with DAIR service...');
+    console.log(`[DEBUG] DAIR base URL: ${this.dairBaseUrl}`);
+    console.log(`[DEBUG] DAIR username: ${username}`);
 
     // Login to get new token
     const response = await fetch(`${this.dairBaseUrl}/auth/login`, {
@@ -204,8 +225,11 @@ export class DAIRCognitionsTool extends BaseTool<
       body: `username=${encodeURIComponent(username)}&password=${encodeURIComponent(password)}`,
     });
 
+    console.log(`[DEBUG] DAIR auth response status: ${response.status}`);
+
     if (!response.ok) {
       const errorText = await response.text().catch(() => 'No response body');
+      console.error(`[DEBUG] DAIR auth error response:`, errorText);
       throw new Error(
         `Failed to authenticate with DAIR (${response.status}): ${errorText}. Please check your credentials.`,
       );
@@ -276,7 +300,7 @@ export class DAIRCognitionsTool extends BaseTool<
    * @param params The parameters to validate
    * @returns An error message string if validation fails, null if valid
    */
-  validateParams(params: DAIRCognitionsToolParams): string | null {
+  validateToolParams(params: DAIRCognitionsToolParams): string | null {
     const errors = SchemaValidator.validate(this.schema.parameters, params);
     if (errors) {
       return errors;
@@ -290,8 +314,12 @@ export class DAIRCognitionsTool extends BaseTool<
       return "The 'cognition_id' parameter is required when action is 'detail'.";
     }
 
-    if (params.limit && (params.limit < 1 || params.limit > 50)) {
-      return "The 'limit' parameter must be between 1 and 50.";
+    if (params.skip && params.skip < 0) {
+      return "The 'skip' parameter must be non-negative.";
+    }
+
+    if (params.limit && (params.limit < 1 || params.limit > 100)) {
+      return "The 'limit' parameter must be between 1 and 100.";
     }
 
     // Check if we have credentials to acquire token
@@ -359,9 +387,11 @@ export class DAIRCognitionsTool extends BaseTool<
     const cognitionsUrl = `${this.dairBaseUrl}/engineer/cognitions`;
 
     const queryParams: Record<string, any> = {
-      limit: params.limit || 10,
+      skip: params.skip || 0,
+      limit: params.limit || 20,
       time_filter: params.time_filter || 'day',
       sort: params.sort || 'latest',
+      source_filter: params.source_filter || 'all',
     };
 
     if (params.search) {
@@ -387,22 +417,28 @@ export class DAIRCognitionsTool extends BaseTool<
     });
 
     const fullUrl = `${cognitionsUrl}?${searchParams.toString()}`;
+    console.log(`[DEBUG] DAIR Cognitions request URL: ${fullUrl}`);
+    console.log(`[DEBUG] DAIR Cognitions query params:`, queryParams);
 
     const response = await this.makeRequestWithRetry(async () => {
       const token = await this.ensureValidToken();
+      console.log(`[DEBUG] DAIR Cognitions using token: ${token ? token.substring(0, 20) + '...' : 'null'}`);
       return fetch(fullUrl, {
         method: 'GET',
         headers: {
           Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
         },
         signal,
       });
     });
 
+    console.log(`[DEBUG] DAIR Cognitions response status: ${response.status}`);
+
     if (!response.ok) {
+      const errorText = await response.text().catch(() => 'No response body');
+      console.error(`[DEBUG] DAIR Cognitions error response:`, errorText);
       throw new Error(
-        `DAIR cognitions API returned status ${response.status}: ${response.statusText}`,
+        `DAIR cognitions API returned status ${response.status}: ${response.statusText}. Response: ${errorText}`,
       );
     }
 
@@ -463,7 +499,6 @@ export class DAIRCognitionsTool extends BaseTool<
         method: 'GET',
         headers: {
           Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
         },
         signal,
       });

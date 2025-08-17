@@ -186,7 +186,7 @@ export class DAIRWebSearchTool extends BaseTool<
    * @param params The parameters to validate
    * @returns An error message string if validation fails, null if valid
    */
-  validateParams(params: DAIRWebSearchToolParams): string | null {
+  validateToolParams(params: DAIRWebSearchToolParams): string | null {
     const errors = SchemaValidator.validate(this.schema.parameters, params);
     if (errors) {
       return errors;
