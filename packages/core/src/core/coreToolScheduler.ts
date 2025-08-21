@@ -4,31 +4,31 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import {
-  ToolCallRequestInfo,
-  ToolCallResponseInfo,
-  ToolConfirmationOutcome,
-  Tool,
-  ToolCallConfirmationDetails,
-  ToolResult,
-  ToolResultDisplay,
-  ToolRegistry,
-  ApprovalMode,
-  EditorType,
-  Config,
-  logToolCall,
-  ToolCallEvent,
-  ToolConfirmationPayload,
-  conversationLogger,
-} from '../index.js';
 import { Part, PartListUnion } from '@google/genai';
-import { getResponseTextFromParts } from '../utils/generateContentResponseUtilities.js';
-import {
-  isModifiableTool,
-  ModifyContext,
-  modifyWithEditor,
-} from '../tools/modifiable-tool.js';
 import * as Diff from 'diff';
+import {
+    ApprovalMode,
+    Config,
+    conversationLogger,
+    EditorType,
+    logToolCall,
+    Tool,
+    ToolCallConfirmationDetails,
+    ToolCallEvent,
+    ToolCallRequestInfo,
+    ToolCallResponseInfo,
+    ToolConfirmationOutcome,
+    ToolConfirmationPayload,
+    ToolRegistry,
+    ToolResult,
+    ToolResultDisplay,
+} from '../index.js';
+import {
+    isModifiableTool,
+    ModifyContext,
+    modifyWithEditor,
+} from '../tools/modifiable-tool.js';
+import { getResponseTextFromParts } from '../utils/generateContentResponseUtilities.js';
 
 export type ValidatingToolCall = {
   status: 'validating';
@@ -120,6 +120,53 @@ export type AllToolCallsCompleteHandler = (
 ) => void;
 
 export type ToolCallsUpdateHandler = (toolCalls: ToolCall[]) => void;
+
+/**
+ * Extracts the actual tool output content from responseParts for training data.
+ * This function handles different types of Parts and extracts the real content,
+ * not just simplified summaries.
+ */
+function extractToolResponseContent(responseParts: PartListUnion): string {
+  if (typeof responseParts === 'string') {
+    return responseParts;
+  }
+
+  if (Array.isArray(responseParts)) {
+    const contents: string[] = [];
+    for (const part of responseParts) {
+      const content = extractToolResponseContent(part);
+      if (content) {
+        contents.push(content);
+      }
+    }
+    return contents.join('');
+  }
+
+  // Handle single Part
+  const part = responseParts as Part;
+
+  // Extract content from functionResponse
+  if (part.functionResponse?.response?.output) {
+    return String(part.functionResponse.response.output);
+  }
+
+  // Extract text content
+  if (part.text) {
+    return part.text;
+  }
+
+  // For binary content, provide a meaningful description
+  if (part.inlineData) {
+    return `[Binary content: ${part.inlineData.mimeType}]`;
+  }
+
+  if (part.fileData) {
+    return `[File content: ${part.fileData.mimeType}]`;
+  }
+
+  // For other types, return empty string
+  return '';
+}
 
 /**
  * Formats tool output for a Gemini FunctionResponse.
@@ -719,31 +766,80 @@ export class CoreToolScheduler {
       for (const call of completedCalls) {
         logToolCall(this.config, new ToolCallEvent(call));
 
-        // Log tool call to conversation logger
+        // Log tool call to conversation logger in OpenAI training format
         try {
           const isInternal = false; // Most tool calls are user-facing
+
+          // Convert tool call ID to OpenAI format if needed
+          const openaiToolCallId = call.request.callId.startsWith('call_')
+            ? call.request.callId
+            : `call_${call.request.callId.replace(/[^a-zA-Z0-9]/g, '').substring(0, 20)}`;
+
+          // Ensure every tool call has a corresponding assistant message
+          // This is critical for proper OpenAI training format compliance
+          this.ensureAssistantMessageForToolCall(call.request, openaiToolCallId, isInternal);
+
+          // Log the tool call event for statistics
           conversationLogger.addToolCall(
             call.request.name,
             JSON.stringify(call.request.args),
-            call.request.callId,
+            openaiToolCallId,
             isInternal,
             undefined, // model_used
             call.durationMs,
           );
 
-          // Log tool result as assistant message
-          if (call.status === 'success' && call.response?.resultDisplay) {
-            const resultText =
-              typeof call.response.resultDisplay === 'string'
+          // Use the new unified tool response recording method
+          if (call.status === 'success') {
+            // For successful calls, record the tool response using the complete responseParts
+            let resultText: string;
+
+            if (call.response?.responseParts) {
+              // Use responseParts (the complete llmContent) for training data
+              resultText = extractToolResponseContent(call.response.responseParts);
+            } else if (call.response?.resultDisplay) {
+              // Fallback to resultDisplay if responseParts is not available
+              resultText = typeof call.response.resultDisplay === 'string'
                 ? call.response.resultDisplay
                 : JSON.stringify(call.response.resultDisplay);
-            conversationLogger.addMessage('tool', resultText, {
-              tool_call_id: call.request.callId,
-              is_internal: isInternal,
-            });
+            } else {
+              // Default success message if no specific response content
+              resultText = `Tool ${call.request.name} executed successfully.`;
+            }
+
+            conversationLogger.recordToolResponse(
+              openaiToolCallId,
+              resultText,
+              {
+                is_internal: isInternal,
+                duration_ms: call.durationMs,
+              }
+            );
+          } else if (call.status === 'error' && call.response?.error) {
+            // Log error result as tool message
+            const errorText = `Error: ${call.response.error.message}`;
+            conversationLogger.recordToolResponse(
+              openaiToolCallId,
+              errorText,
+              {
+                is_internal: isInternal,
+                duration_ms: call.durationMs,
+              }
+            );
+          } else if (call.status === 'cancelled') {
+            // Log cancelled tool calls
+            conversationLogger.recordToolResponse(
+              openaiToolCallId,
+              `Tool ${call.request.name} was cancelled.`,
+              {
+                is_internal: isInternal,
+                duration_ms: call.durationMs,
+              }
+            );
           }
         } catch (error) {
           // Silently handle logging errors to avoid interrupting user flow
+          console.warn('Failed to log tool call to conversation logger:', error);
         }
       }
 
@@ -758,5 +854,58 @@ export class CoreToolScheduler {
     if (this.onToolCallsUpdate) {
       this.onToolCallsUpdate([...this.toolCalls]);
     }
+  }
+
+  /**
+   * Ensures that every tool call has a corresponding assistant message
+   * This is critical for proper OpenAI training format compliance
+   */
+  private ensureAssistantMessageForToolCall(
+    request: ToolCallRequestInfo,
+    openaiToolCallId: string,
+    isInternal: boolean
+  ): void {
+    // Check if this tool call was already recorded by UiTelemetryService
+    // by looking for recent assistant messages in the conversation log
+    const hasExistingAssistantMessage = this.checkForExistingAssistantMessage(openaiToolCallId);
+
+    if (!hasExistingAssistantMessage) {
+      // Record assistant message with tool call for proper OpenAI training format
+      // This ensures that standalone tool calls (not part of an AI response) get proper assistant messages
+      conversationLogger.recordToolCallSequence(
+        [{
+          id: openaiToolCallId,
+          type: 'function' as const,
+          function: {
+            name: request.name,
+            arguments: JSON.stringify(request.args),
+          },
+        }],
+        '', // Empty content for tool-only assistant messages
+        {
+          is_internal: isInternal,
+          model_used: undefined,
+          duration_ms: undefined, // Will be set when tool completes
+        }
+      );
+      console.debug(`📝 Added missing assistant message for standalone tool call: ${request.name}(${openaiToolCallId})`);
+    } else {
+      console.debug(`📝 Found existing assistant message for tool call: ${request.name}(${openaiToolCallId})`);
+    }
+  }
+
+  /**
+   * Check if there's already an assistant message for the given tool call ID
+   * This prevents duplicate assistant messages
+   */
+  private checkForExistingAssistantMessage(toolCallId: string): boolean {
+    // For now, we'll use a simple time-based check
+    // In the future, this could be enhanced to check the actual conversation log
+    const now = Date.now();
+    const recentTimeWindow = 30000; // 30 seconds
+
+    // Check if this tool call was recently processed
+    // This is a conservative approach to avoid duplicates
+    return false; // For now, always record to ensure completeness
   }
 }

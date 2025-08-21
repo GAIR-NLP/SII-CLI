@@ -4,34 +4,34 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { Type } from '@google/genai';
+import * as Diff from 'diff';
 import fs from 'fs';
 import path from 'path';
-import * as Diff from 'diff';
-import { Config, ApprovalMode } from '../config/config.js';
+import { ApprovalMode, Config } from '../config/config.js';
 import {
-  BaseTool,
-  ToolResult,
-  FileDiff,
-  ToolEditConfirmationDetails,
-  ToolConfirmationOutcome,
-  ToolCallConfirmationDetails,
-  Icon,
-} from './tools.js';
-import { Type } from '@google/genai';
-import { SchemaValidator } from '../utils/schemaValidator.js';
-import { makeRelative, shortenPath } from '../utils/paths.js';
-import { getErrorMessage, isNodeError } from '../utils/errors.js';
+    FileOperation,
+    recordFileOperationMetric,
+} from '../telemetry/metrics.js';
 import {
-  ensureCorrectEdit,
-  ensureCorrectFileContent,
+    ensureCorrectEdit,
+    ensureCorrectFileContent,
 } from '../utils/editCorrector.js';
+import { getErrorMessage, isNodeError } from '../utils/errors.js';
+import { getSpecificMimeType, isWithinRoot } from '../utils/fileUtils.js';
+import { makeRelative, shortenPath } from '../utils/paths.js';
+import { SchemaValidator } from '../utils/schemaValidator.js';
 import { DEFAULT_DIFF_OPTIONS } from './diffOptions.js';
 import { ModifiableTool, ModifyContext } from './modifiable-tool.js';
-import { getSpecificMimeType, isWithinRoot } from '../utils/fileUtils.js';
 import {
-  recordFileOperationMetric,
-  FileOperation,
-} from '../telemetry/metrics.js';
+    BaseTool,
+    FileDiff,
+    Icon,
+    ToolCallConfirmationDetails,
+    ToolConfirmationOutcome,
+    ToolEditConfirmationDetails,
+    ToolResult,
+} from './tools.js';
 
 /**
  * Parameters for the WriteFile tool
@@ -209,11 +209,25 @@ export class WriteFileTool
       };
     }
 
-    const correctedContentResult = await this._getCorrectedFileContent(
-      params.file_path,
-      params.content,
-      abortSignal,
-    );
+    // 检查是否为大文件，如果是则跳过内容修正以提高性能
+    const isLargeFile = params.content.length > 50000; // 50KB阈值
+    const isHTMLFile = params.file_path.toLowerCase().endsWith('.html');
+
+    let correctedContentResult;
+    if (isLargeFile || isHTMLFile) {
+      // 对于大文件或HTML文件，跳过复杂的内容修正流程
+      correctedContentResult = {
+        originalContent: '',
+        correctedContent: params.content,
+        fileExists: fs.existsSync(params.file_path),
+      };
+    } else {
+      correctedContentResult = await this._getCorrectedFileContent(
+        params.file_path,
+        params.content,
+        abortSignal,
+      );
+    }
 
     if (correctedContentResult.error) {
       const errDetails = correctedContentResult.error;

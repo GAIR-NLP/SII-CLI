@@ -5,16 +5,16 @@
  */
 
 import {
-  ApprovalMode,
-  AuthType,
-  Config,
-  EditTool,
-  getOauthClient,
-  initializeTelemetry,
-  logUserPrompt,
-  sessionId,
-  ShellTool,
-  WriteFileTool,
+    ApprovalMode,
+    AuthType,
+    Config,
+    EditTool,
+    getOauthClient,
+    initializeTelemetry,
+    logUserPrompt,
+    sessionId,
+    ShellTool,
+    WriteFileTool,
 } from '@gair/sii-cli-core';
 import { render } from 'ink';
 import { spawn } from 'node:child_process';
@@ -27,9 +27,9 @@ import { validateAuthMethod } from './config/auth.js';
 import { CliArgs, loadCliConfig, parseArguments } from './config/config.js';
 import { Extension, loadExtensions } from './config/extension.js';
 import {
-  LoadedSettings,
-  loadSettings,
-  SettingScope,
+    LoadedSettings,
+    loadSettings,
+    SettingScope,
 } from './config/settings.js';
 import { runNonInteractive } from './nonInteractiveCli.js';
 import { AppWrapper } from './ui/App.js';
@@ -190,7 +190,7 @@ export async function main() {
   }
 
   // 初始化遥测系统
-  initializeTelemetry(config);
+  await initializeTelemetry(config);
 
   if (argv.promptInteractive && !process.stdin.isTTY) {
     console.error(

@@ -8,12 +8,13 @@ import { Type } from '@google/genai';
 import { ApprovalMode, Config } from '../config/config.js';
 import { getErrorMessage } from '../utils/errors.js';
 import { SchemaValidator } from '../utils/schemaValidator.js';
+import { DAIRClient } from './dair-client.js';
 import {
-  BaseTool,
-  Icon,
-  ToolCallConfirmationDetails,
-  ToolConfirmationOutcome,
-  ToolResult,
+    BaseTool,
+    Icon,
+    ToolCallConfirmationDetails,
+    ToolConfirmationOutcome,
+    ToolResult,
 } from './tools.js';
 
 // Helper function to extract URLs from a string
@@ -42,6 +43,9 @@ export class DAIRWebFetchTool extends BaseTool<
   static readonly Name: string = 'dair_web_fetch';
   private dairBaseUrl: string;
   private dairToken: string | null = null;
+  private dairClient: DAIRClient;
+  private ensureValidToken: (forceRefresh?: boolean) => Promise<string>;
+  private makeRequestWithRetry: (requestFn: () => Promise<Response>) => Promise<Response>;
 
   constructor(private readonly config: Config) {
     super(
@@ -62,113 +66,17 @@ export class DAIRWebFetchTool extends BaseTool<
       },
     );
 
-    this.dairBaseUrl =
-      process.env.SII_DAIR_BASE_URL || 'http://www.opensii.ai:8001';
-    this.dairToken = null; // Will be acquired dynamically
+  this.dairBaseUrl = process.env.SII_DAIR_BASE_URL || 'https://hk.opensii.ai/backend';
+  this.dairToken = null; // Will be acquired dynamically
+  this.dairClient = new DAIRClient(this.config, this.dairBaseUrl);
+  this.ensureValidToken = this.dairClient.ensureValidToken.bind(this.dairClient);
+  this.makeRequestWithRetry = this.dairClient.makeRequestWithRetry.bind(this.dairClient);
   }
 
   /**
    * Ensure we have a valid DAIR authentication token
    */
-  private async ensureValidToken(
-    forceRefresh: boolean = false,
-  ): Promise<string> {
-    // If force refresh is requested, clear existing token
-    if (forceRefresh) {
-      this.dairToken = null;
-      delete process.env.SII_DAIR_TOKEN;
-    }
-
-    // Check if we already have a token (and not forcing refresh)
-    if (this.dairToken && !forceRefresh) {
-      return this.dairToken;
-    }
-
-    // Check environment for existing token (and not forcing refresh)
-    const envToken = process.env.SII_DAIR_TOKEN;
-    if (envToken && !forceRefresh) {
-      this.dairToken = envToken;
-      return envToken;
-    }
-
-    // Try to acquire token using stored credentials
-    const username = process.env.SII_DAIR_USERNAME;
-    const password = process.env.SII_DAIR_PASSWORD;
-
-    if (!username || !password) {
-      throw new Error(
-        'DAIR credentials not found. Please set SII_DAIR_USERNAME and SII_DAIR_PASSWORD environment variables.',
-      );
-    }
-
-    console.log('🔐 Authenticating with DAIR service...');
-
-    // Login to get new token
-    const response = await fetch(`${this.dairBaseUrl}/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: `username=${encodeURIComponent(username)}&password=${encodeURIComponent(password)}`,
-    });
-
-    if (!response.ok) {
-      const errorText = await response.text().catch(() => 'No response body');
-      throw new Error(
-        `Failed to authenticate with DAIR (${response.status}): ${errorText}. Please check your credentials.`,
-      );
-    }
-
-    const data = await response.json();
-    const token = data.access_token;
-
-    if (!token) {
-      throw new Error(
-        'Failed to get access token from DAIR authentication response.',
-      );
-    }
-
-    console.log('[OK] DAIR authentication successful');
-
-    // Store the token
-    this.dairToken = token;
-    process.env.SII_DAIR_TOKEN = token;
-
-    return token;
-  }
-
-  /**
-   * Make a request with automatic retry on 401 (token expiry)
-   */
-  private async makeRequestWithRetry(
-    requestFn: () => Promise<Response>,
-  ): Promise<Response> {
-    let response = await requestFn();
-
-    // If we get a 401, try refreshing the token and retry once
-    if (response.status === 401) {
-      console.log('🔄 DAIR token expired, refreshing...');
-
-      try {
-        // Force refresh the token
-        await this.ensureValidToken(true);
-
-        // Retry the request with new token
-        response = await requestFn();
-
-        if (response.status === 401) {
-          throw new Error(
-            'DAIR authentication failed even after token refresh. Please check your credentials.',
-          );
-        }
-      } catch (retryError: any) {
-        console.error('DAIR token refresh failed:', retryError);
-        throw new Error(
-          `DAIR authentication failed after token refresh: ${getErrorMessage(retryError)}`,
-        );
-      }
-    }
-
-    return response;
-  }
+  // 使用 DAIRClient 管理 token 与请求重试逻辑
 
   validateParams(params: DAIRWebFetchToolParams): string | null {
     const errors = SchemaValidator.validate(this.schema.parameters, params);
@@ -247,15 +155,15 @@ export class DAIRWebFetchTool extends BaseTool<
     url: string,
     signal: AbortSignal,
   ): Promise<string | null> {
-    const browseUrl = `${this.dairBaseUrl}/engineer/browse`;
+  const browseUrl = `${this.dairClient.getBaseUrl()}/engineer/browse`;
 
     const requestBody = {
       url,
     };
 
     try {
-      const response = await this.makeRequestWithRetry(async () => {
-        const token = await this.ensureValidToken();
+      const response = await this.dairClient.makeRequestWithRetry(async () => {
+        const token = await this.dairClient.ensureValidToken();
         return fetch(browseUrl, {
           method: 'POST',
           headers: {

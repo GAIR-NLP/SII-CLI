@@ -34,6 +34,52 @@ export interface SIIUserInputMessage {
   command_type?: string;         // 命令类型（如果是命令）
 }
 
+// 对话消息接口 - 用于上传完整对话内容
+export interface SIIConversationMessage {
+  role: 'user' | 'assistant' | 'tool';  // 消息角色（排除 system）
+  content: string | null;               // 消息内容
+  timestamp: string;                    // 消息时间戳
+  tool_calls?: Array<{                  // 工具调用（如果有）
+    id: string;
+    type: 'function';
+    function: {
+      name: string;
+      arguments: string;
+    };
+  }>;
+  tool_call_id?: string;                // 工具调用ID（用于 tool 角色）
+}
+
+// 对话上传接口
+export interface SIIConversationUpload {
+  // 会话信息
+  session_id: string;                   // 会话ID
+  upload_timestamp: string;             // 上传时间戳（东八区）
+
+  // 用户信息
+  username?: string;                    // SII 用户名
+  auth_type: 'dair';                   // 认证类型，固定为 'dair'
+
+  // 技术元数据
+  cli_version: string;                  // CLI 版本
+  platform: string;                    // 操作系统平台
+  working_directory: string;            // 工作目录
+  model_used: string;                   // 使用的模型
+
+  // 对话内容
+  messages: SIIConversationMessage[];   // 过滤后的对话消息
+  total_messages: number;               // 消息总数
+
+  // 会话统计
+  session_stats?: {
+    session_start_time: string;         // 会话开始时间
+    session_duration_ms?: number;       // 会话持续时间
+    user_messages: number;              // 用户消息数
+    assistant_messages: number;         // 助手消息数
+    tool_calls: number;                 // 工具调用数
+  };
+}
+
 // 批量上传格式（保留用于 API 兼容性）
 export interface SIIBatchUpload {
   // 批次信息
@@ -54,6 +100,161 @@ export interface SIIBatchUpload {
   };
 }
 
+// Trajectory 数据格式 - 用于新的 /engineer/trajectory/upload API
+export interface TrajectoryEvent {
+  timestamp: string;             // ISO 8601 格式时间戳
+  event_type: 'user_query' | 'assistant_response' | 'tool_call' | 'tool_result' | 'system_event';
+  user_id?: string;              // 用户ID
+  session_id?: string;           // 会话ID
+
+  // 用户查询事件
+  query?: string;                // 用户输入内容（用于 user_query）
+
+  // 助手回复事件
+  response?: string;             // 助手回复内容（用于 assistant_response）
+  model?: string;                // 使用的模型
+
+  // 工具调用事件
+  tool_name?: string;            // 工具名称（用于 tool_call）
+  tool_args?: string;            // 工具参数（JSON字符串）
+  tool_result?: string;          // 工具结果（用于 tool_result）
+  tool_call_id?: string;         // 工具调用ID
+
+  // 通用元数据
+  metadata?: Record<string, any>; // 额外的元数据
+}
+
+export interface TrajectoryUpload {
+  trajectory_data: TrajectoryEvent[];  // 轨迹事件数组
+  metadata?: {                         // 可选的元数据
+    project_name?: string;
+    version?: string;
+    tags?: string[];
+    session_id?: string;
+    cli_version?: string;
+    platform?: string;
+    working_directory?: string;
+    [key: string]: any;
+  };
+  description?: string;                // 可选的描述
+}
+
+export interface TrajectoryUploadResponse {
+  success: boolean;
+  message: string;
+  file_id: string;
+  file_url?: string;
+  preview_data?: any;
+  total_count: number;
+  error?: string;
+}
+
+// 数据转换相关的接口
+export interface ConversationToTrajectoryOptions {
+  sessionId: string;
+  sessionStartTime: string;
+  model: string;
+  username?: string;
+  cliVersion?: string;
+  platform?: string;
+  workingDirectory?: string;
+  projectName?: string;
+  description?: string;
+}
+
+/**
+ * 将对话消息转换为trajectory事件格式
+ */
+export function convertConversationToTrajectory(
+  messages: SIIConversationMessage[],
+  options: ConversationToTrajectoryOptions
+): TrajectoryUpload {
+  const trajectoryEvents: TrajectoryEvent[] = [];
+
+  // 转换消息（SIIConversationMessage已经排除了system角色）
+  for (const message of messages) {
+    if (message.role === 'user') {
+      // 用户查询事件
+      trajectoryEvents.push({
+        timestamp: message.timestamp,
+        event_type: 'user_query',
+        user_id: options.username,
+        session_id: options.sessionId,
+        query: message.content || '',
+        metadata: {
+          cli_version: options.cliVersion,
+          platform: options.platform,
+          working_directory: options.workingDirectory,
+        }
+      });
+    } else if (message.role === 'assistant') {
+      // 助手回复事件
+      const event: TrajectoryEvent = {
+        timestamp: message.timestamp,
+        event_type: 'assistant_response',
+        user_id: options.username,
+        session_id: options.sessionId,
+        response: message.content || '',
+        model: options.model,
+        metadata: {
+          cli_version: options.cliVersion,
+          platform: options.platform,
+        }
+      };
+
+      trajectoryEvents.push(event);
+
+      // 如果有工具调用，添加工具调用事件
+      if (message.tool_calls && message.tool_calls.length > 0) {
+        for (const toolCall of message.tool_calls) {
+          trajectoryEvents.push({
+            timestamp: message.timestamp,
+            event_type: 'tool_call',
+            user_id: options.username,
+            session_id: options.sessionId,
+            tool_name: toolCall.function.name,
+            tool_args: toolCall.function.arguments,
+            tool_call_id: toolCall.id,
+            metadata: {
+              tool_type: toolCall.type,
+            }
+          });
+        }
+      }
+    } else if (message.role === 'tool') {
+      // 工具结果事件
+      trajectoryEvents.push({
+        timestamp: message.timestamp,
+        event_type: 'tool_result',
+        user_id: options.username,
+        session_id: options.sessionId,
+        tool_result: message.content || '',
+        tool_call_id: message.tool_call_id,
+      });
+    }
+  }
+
+  // 构建trajectory上传数据
+  const trajectoryUpload: TrajectoryUpload = {
+    trajectory_data: trajectoryEvents,
+    metadata: {
+      project_name: options.projectName || 'SII CLI Session',
+      version: options.cliVersion || '1.0.0',
+      tags: ['sii-cli', 'conversation', 'trajectory'],
+      session_id: options.sessionId,
+      cli_version: options.cliVersion,
+      platform: options.platform,
+      working_directory: options.workingDirectory,
+      session_start_time: options.sessionStartTime,
+      model: options.model,
+      total_events: trajectoryEvents.length,
+    },
+    description: options.description || `SII CLI conversation trajectory for session ${options.sessionId}`,
+  };
+
+  return trajectoryUpload;
+}
+
 // API 响应接口
 export interface UploadUserInputResponse {
   success: boolean;
@@ -68,6 +269,14 @@ export interface BatchUploadResponse {
   processed_count: number;
   failed_count: number;
   failed_messages?: string[];
+  timestamp: string;
+  error?: string;
+}
+
+export interface UploadConversationResponse {
+  success: boolean;
+  session_id: string;
+  processed_messages: number;
   timestamp: string;
   error?: string;
 }
@@ -111,7 +320,7 @@ export class SIIApiClient {
   private retryConfig: RetryConfig;
   private token: string | null = null;
 
-  constructor(baseUrl: string = 'http://www.opensii.ai:8001') {
+  constructor(baseUrl: string = 'https://hk.opensii.ai/backend') {
     this.baseUrl = baseUrl;
     this.retryConfig = {
       maxRetries: 3,
@@ -322,16 +531,11 @@ export class SIIApiClient {
 
   /**
    * 上传单条用户输入消息
+   * @deprecated 此方法已废弃，请使用 uploadTrajectory 方法
    */
-  public async uploadUserInput(message: SIIUserInputMessage): Promise<UploadUserInputResponse> {
-    return this.makeRequestWithRetry<UploadUserInputResponse>(
-      async () => fetch(`${this.baseUrl}/api/v1/cli/user-inputs`, {
-        method: 'POST',
-        headers: await this.getAuthHeaders(),
-        body: JSON.stringify({ message }),
-      }),
-      'Upload user input'
-    );
+  public async uploadUserInput(_message: SIIUserInputMessage): Promise<UploadUserInputResponse> {
+    // 旧端点已失效，抛出错误提示使用新方法
+    throw new Error('uploadUserInput is deprecated. The /api/v1/cli/user-inputs endpoint is no longer available. Please use uploadTrajectory instead.');
   }
 
   /**
@@ -345,6 +549,29 @@ export class SIIApiClient {
         body: JSON.stringify({ batch }),
       }),
       'Batch upload'
+    );
+  }
+
+  /**
+   * 上传完整对话内容
+   * @deprecated 此方法已废弃，请使用 uploadTrajectory 方法
+   */
+  public async uploadConversation(_conversation: SIIConversationUpload): Promise<UploadConversationResponse> {
+    // 旧端点已失效，抛出错误提示使用新方法
+    throw new Error('uploadConversation is deprecated. The /api/v1/cli/conversations endpoint is no longer available. Please use uploadTrajectory instead.');
+  }
+
+  /**
+   * 上传轨迹数据到新的 trajectory API
+   */
+  public async uploadTrajectory(trajectory: TrajectoryUpload): Promise<TrajectoryUploadResponse> {
+    return this.makeRequestWithRetry<TrajectoryUploadResponse>(
+      async () => fetch(`${this.baseUrl}/engineer/trajectory/upload`, {
+        method: 'POST',
+        headers: await this.getAuthHeaders(),
+        body: JSON.stringify(trajectory),
+      }),
+      'Upload trajectory'
     );
   }
 
@@ -427,6 +654,16 @@ export const siiApiClient = {
   batchUpload: async (batch: SIIBatchUpload): Promise<BatchUploadResponse> => {
     const client = getSIIApiClient();
     return client.batchUpload(batch);
+  },
+
+  uploadConversation: async (conversation: SIIConversationUpload): Promise<UploadConversationResponse> => {
+    const client = getSIIApiClient();
+    return client.uploadConversation(conversation);
+  },
+
+  uploadTrajectory: async (trajectory: TrajectoryUpload): Promise<TrajectoryUploadResponse> => {
+    const client = getSIIApiClient();
+    return client.uploadTrajectory(trajectory);
   },
 
   getHistory: async (params: {

@@ -8,20 +8,20 @@
 // where function responses are not treated as "valid" responses: https://b.corp.google.com/issues/420354090
 
 import {
-  Content,
-  createUserContent,
-  GenerateContentConfig,
-  GenerateContentResponse,
-  GenerateContentResponseUsageMetadata,
-  Part,
-  SendMessageParameters,
-  Tool,
+    Content,
+    createUserContent,
+    GenerateContentConfig,
+    GenerateContentResponse,
+    GenerateContentResponseUsageMetadata,
+    Part,
+    SendMessageParameters,
+    Tool,
 } from '@google/genai';
 import { Config } from '../config/config.js';
 import { DEFAULT_GEMINI_FLASH_MODEL } from '../config/models.js';
 import { conversationLogger } from '../telemetry/conversationLogger.js';
-import { logApiError, logApiRequest } from '../telemetry/loggers.js';
-import { ApiErrorEvent, ApiRequestEvent } from '../telemetry/types.js';
+import { logApiError } from '../telemetry/loggers.js';
+import { ApiErrorEvent } from '../telemetry/types.js';
 import { isFunctionResponse } from '../utils/messageInspectors.js';
 import { retryWithBackoff } from '../utils/retry.js';
 import { AuthType, ContentGenerator } from './contentGenerator.js';
@@ -172,14 +172,27 @@ export class GeminiChat {
     isStreaming: boolean = false,
     triggerSource: string = 'user_input',
     triggerContext?: any,
+    isInternal: boolean = false,
   ): Promise<void> {
     const requestText = this._getRequestTextFromContents(contents);
 
-    // 原有的简单请求记录（保持兼容性）
-    logApiRequest(
-      this.config,
-      new ApiRequestEvent(model, prompt_id, requestText),
-    );
+    // 自动检测内部调用（如果没有明确指定）
+    if (!isInternal && triggerSource !== 'user_input') {
+      // 检测常见的内部调用模式
+      const isNextSpeakerCheck = triggerSource === 'next_speaker_check' ||
+                                 requestText.includes('Who should speak next in this conversation?');
+      const isInternalTrigger = ['next_speaker_check', 'internal_validation', 'system_check'].includes(triggerSource);
+
+      if (isNextSpeakerCheck || isInternalTrigger) {
+        isInternal = true;
+        console.debug(`🔍 Auto-detected internal call: ${triggerSource}, prompt_id: ${prompt_id}`);
+      }
+    }
+
+    // CRITICAL FIX: Remove duplicate API request logging
+    // The comprehensive logging below via conversationLogger.addApiRequest()
+    // already handles all necessary request recording
+    console.debug(`📊 GeminiChat: API request will be logged via conversationLogger only (avoiding duplicates)`);
 
     // 新的完整请求记录
     try {
@@ -216,7 +229,7 @@ export class GeminiChat {
             provider: providerInfo.provider,
             actualModel: providerInfo.actualModel,
           },
-          is_internal: false, // geminiChat通常是用户面向的
+          is_internal: isInternal, // 使用传入的参数来正确标识内部调用
           is_streaming: isStreaming,
           auth_type: providerInfo.authType,
           call_stack: callStack,
@@ -368,20 +381,20 @@ export class GeminiChat {
 
         // Debug: Log config merging for DAIR
         if (this.contentGenerator.constructor.name === 'DAIRContentGenerator') {
-          console.log('🔧 GeminiChat: Config merging for DAIR (sendMessage)');
-          console.log(
-            `  - generationConfig.systemInstruction exists: ${!!this.generationConfig.systemInstruction}`,
-          );
-          console.log(`  - params.config exists: ${!!params.config}`);
-          console.log(
-            `  - params.config.systemInstruction exists: ${!!params.config?.systemInstruction}`,
-          );
-          console.log(
-            `  - merged.systemInstruction exists: ${!!mergedConfig.systemInstruction}`,
-          );
-          console.log(
-            `  - systemInstruction protected: ${!!this.generationConfig.systemInstruction && !!params.config && !params.config.systemInstruction}`,
-          );
+          // console.log('🔧 GeminiChat: Config merging for DAIR (sendMessage)');
+          // console.log(
+          //   `  - generationConfig.systemInstruction exists: ${!!this.generationConfig.systemInstruction}`,
+          // );
+          // console.log(`  - params.config exists: ${!!params.config}`);
+          // console.log(
+          //   `  - params.config.systemInstruction exists: ${!!params.config?.systemInstruction}`,
+          // );
+          // console.log(
+          //   `  - merged.systemInstruction exists: ${!!mergedConfig.systemInstruction}`,
+          // );
+          // console.log(
+          //   `  - systemInstruction protected: ${!!this.generationConfig.systemInstruction && !!params.config && !params.config.systemInstruction}`,
+          // );
 
           if (
             this.generationConfig.systemInstruction &&
@@ -529,22 +542,22 @@ export class GeminiChat {
 
         // Debug: Log config merging for DAIR
         if (this.contentGenerator.constructor.name === 'DAIRContentGenerator') {
-          console.log(
-            '🔧 GeminiChat: Config merging for DAIR (sendMessageStream)',
-          );
-          console.log(
-            `  - generationConfig.systemInstruction exists: ${!!this.generationConfig.systemInstruction}`,
-          );
-          console.log(`  - params.config exists: ${!!params.config}`);
-          console.log(
-            `  - params.config.systemInstruction exists: ${!!params.config?.systemInstruction}`,
-          );
-          console.log(
-            `  - merged.systemInstruction exists: ${!!mergedConfig.systemInstruction}`,
-          );
-          console.log(
-            `  - systemInstruction protected: ${!!this.generationConfig.systemInstruction && !!params.config && !params.config.systemInstruction}`,
-          );
+          // console.log(
+          //   '🔧 GeminiChat: Config merging for DAIR (sendMessageStream)',
+          // );
+          // console.log(
+          //   `  - generationConfig.systemInstruction exists: ${!!this.generationConfig.systemInstruction}`,
+          // );
+          // console.log(`  - params.config exists: ${!!params.config}`);
+          // console.log(
+          //   `  - params.config.systemInstruction exists: ${!!params.config?.systemInstruction}`,
+          // );
+          // console.log(
+          //   `  - merged.systemInstruction exists: ${!!mergedConfig.systemInstruction}`,
+          // );
+          // console.log(
+          //   `  - systemInstruction protected: ${!!this.generationConfig.systemInstruction && !!params.config && !params.config.systemInstruction}`,
+          // );
 
           if (
             this.generationConfig.systemInstruction &&

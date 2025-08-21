@@ -4,15 +4,18 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { AuthType } from '../core/contentGenerator.js';
 import { Config } from '../config/config.js';
+import { AuthType } from '../core/contentGenerator.js';
+import { DAIRCognitionsTool } from './dair-cognitions.js';
+import { DAIRDeepResearchTool } from './dair-deep-research.js';
+import { DAIRHybridSearchTool } from './dair-hybrid-search.js';
+import { DAIRWebFetchTool } from './dair-web-fetch.js';
+import { DAIRWebSearchTool } from './dair-web-search.js';
 import { ToolRegistry } from './tool-registry.js';
 import { Tool } from './tools.js';
-import { DAIRWebSearchTool } from './dair-web-search.js';
-import { DAIRWebFetchTool } from './dair-web-fetch.js';
-import { DAIRCognitionsTool } from './dair-cognitions.js';
-import { WebSearchTool } from './web-search.js';
 import { WebFetchTool } from './web-fetch.js';
+import { WebSearchTool } from './web-search.js';
+import { YoutubeAnalyseTool } from './youtube-analyse.js';
 
 /**
  * Interface for defining authentication-dependent tool configurations
@@ -120,12 +123,55 @@ export class AuthToolManager {
       toolNames: ['dair_cognitions'],
       createTool: (authType: AuthType | undefined, config: Config) => {
         if (authType === AuthType.USE_DAIR) {
-          console.log(`[DEBUG] Creating DAIRCognitionsTool instance`);
+          // console.log(`[DEBUG] Creating DAIRCognitionsTool instance`);
           return new DAIRCognitionsTool(config);
         }
         // console.log(`[DEBUG] AuthType does not match USE_DAIR, returning null`);
         return null;
       },
+    });
+
+    // Deep Research tool definition (DAIR-only)
+    this.registerToolDefinition({
+      id: 'deep_research',
+      toolNames: ['dair_deep_research'],
+      createTool: (authType: AuthType | undefined, config: Config) => {
+        if (authType === AuthType.USE_DAIR) {
+          // console.log(`[DEBUG] Creating DAIRDeepResearchTool instance`);
+          return new DAIRDeepResearchTool(config);
+        }
+        return null;
+      },
+    });
+
+    // Hybrid Search tool definition (DAIR-only)
+    this.registerToolDefinition({
+      id: 'hybrid_search',
+      toolNames: ['dair_hybrid_search'],
+      createTool: (authType: AuthType | undefined, config: Config) => {
+        if (authType === AuthType.USE_DAIR) {
+          // console.log(`[DEBUG] Creating DAIRHybridSearchTool instance`);
+          return new DAIRHybridSearchTool(config);
+        }
+        return null;
+      },
+    });
+
+    // YouTube Analyse tool definition (DAIR-only)
+    this.registerToolDefinition({
+      id: 'youtube_analyse',
+      toolNames: ['youtube_analyse'],
+      createTool: (authType: AuthType | undefined, config: Config) => {
+        if (authType === AuthType.USE_DAIR) {
+          // console.log(`[DEBUG] Creating YoutubeAnalyseTool instance`);
+          return new YoutubeAnalyseTool(config);
+        }
+        return null;
+      },
+      getToolInfo: () => ({
+        name: 'YouTubeAnalyzeTool',
+        description: 'Analyze YouTube videos to extract transcripts and generate cognitions using DAIR backend service.',
+      }),
     });
   }
 
@@ -150,19 +196,19 @@ export class AuthToolManager {
     registry: ToolRegistry,
     authType: AuthType | undefined,
   ): void {
-    console.log(
-      `[DEBUG] AuthToolManager: Registering tools for authType: ${authType}`,
-    );
+    // console.log(
+    //   `[DEBUG] AuthToolManager: Registering tools for authType: ${authType}`,
+    // );
 
     for (const [id, definition] of this.toolDefinitions) {
       const tool = definition.createTool(authType, this.config);
       if (tool) {
-        console.log(`[DEBUG] Registering ${id} tool: ${tool.name}`);
+        // console.log(`[DEBUG] Registering ${id} tool: ${tool.name}`);
         registry.registerTool(tool);
       } else {
-        console.log(
-          `[DEBUG] No tool created for ${id} with authType: ${authType}`,
-        );
+        // console.log(
+        //   `[DEBUG] No tool created for ${id} with authType: ${authType}`,
+        // );
       }
     }
   }
@@ -172,15 +218,15 @@ export class AuthToolManager {
    */
   async refreshAllTools(registry: ToolRegistry): Promise<void> {
     const authType = this.config.getContentGeneratorConfig()?.authType;
-    console.log(
-      `[DEBUG] AuthToolManager: Refreshing tools for authType: ${authType}`,
-    );
+    // console.log(
+    //   `[DEBUG] AuthToolManager: Refreshing tools for authType: ${authType}`,
+    // );
 
     // Remove all existing auth-dependent tools
     for (const definition of this.toolDefinitions.values()) {
       for (const toolName of definition.toolNames) {
         if (registry.getTool(toolName)) {
-          console.log(`[DEBUG] Unregistering tool: ${toolName}`);
+          // console.log(`[DEBUG] Unregistering tool: ${toolName}`);
           registry.unregisterTool(toolName);
         }
       }

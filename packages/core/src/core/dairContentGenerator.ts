@@ -5,15 +5,15 @@
  */
 
 import {
-  Content,
-  CountTokensResponse,
-  EmbedContentResponse,
-  FinishReason,
-  FunctionCall,
-  FunctionResponse,
-  GenerateContentParameters,
-  GenerateContentResponse,
-  Part,
+    Content,
+    CountTokensResponse,
+    EmbedContentResponse,
+    FinishReason,
+    FunctionCall,
+    FunctionResponse,
+    GenerateContentParameters,
+    GenerateContentResponse,
+    Part,
 } from '@google/genai';
 import OpenAI from 'openai';
 import { Config } from '../config/config.js';
@@ -22,8 +22,8 @@ import { logApiResponse } from '../telemetry/loggers.js';
 import { ApiResponseEvent } from '../telemetry/types.js';
 import { AuthStatus, AuthStatusProvider } from '../types/auth.js';
 import {
-  NotificationHandler,
-  createConsoleNotificationHandler,
+    NotificationHandler,
+    createConsoleNotificationHandler,
 } from '../types/notifications.js';
 import { ContentGenerator } from './contentGenerator.js';
 
@@ -82,7 +82,7 @@ class DAIRClient {
   private baseUrl: string;
   private token: string | null = null;
 
-  constructor(baseUrl: string = 'http://www.opensii.ai:8001') {
+  constructor(baseUrl: string = 'https://hk.opensii.ai/backend') {
     this.baseUrl = baseUrl;
   }
 
@@ -141,6 +141,13 @@ export class DAIRContentGenerator
     }
   >();
 
+  // Store completed tool calls for training format logging
+  private completedStreamToolCalls: Array<{
+    id: string;
+    type: 'function';
+    function: { name: string; arguments: string };
+  }> = [];
+
   constructor(
     _token: string | undefined,
     model: string,
@@ -150,7 +157,7 @@ export class DAIRContentGenerator
     this.model = model || 'gpt-4';
     this.config = config;
     this.dairBaseUrl =
-      process.env.SII_DAIR_BASE_URL || 'http://www.opensii.ai:8001';
+      process.env.SII_DAIR_BASE_URL || 'https://hk.opensii.ai/backend';
     this.dairClient = new DAIRClient(this.dairBaseUrl);
     this.notificationHandler =
       notificationHandler || createConsoleNotificationHandler();
@@ -417,10 +424,10 @@ export class DAIRContentGenerator
       }
 
       // 详细日志：记录发送到DAIR API的完整请求
-      console.log('🚀 DAIR API Request Details:');
-      console.log(`📋 Model: ${createParams.model}`);
-      console.log(`📝 Messages count: ${createParams.messages?.length || 0}`);
-      console.log(`🔧 Tools count: ${createParams.tools?.length || 0}`);
+      // console.log('🚀 DAIR API Request Details:');
+      // console.log(`📋 Model: ${createParams.model}`);
+      // console.log(`📝 Messages count: ${createParams.messages?.length || 0}`);
+      // console.log(`🔧 Tools count: ${createParams.tools?.length || 0}`);
 
       // Use the detailed logging helper
       this.logRequestDetails(createParams, false);
@@ -438,6 +445,24 @@ export class DAIRContentGenerator
           .map((part) => ('text' in part ? part.text : ''))
           .join('') || '';
 
+      // 提取工具调用信息用于训练格式记录
+      const toolCalls = response.candidates?.[0]?.content?.parts
+        ?.filter((part) => 'functionCall' in part && part.functionCall)
+        .map((part) => {
+          if ('functionCall' in part && part.functionCall) {
+            return {
+              id: part.functionCall.id || `call_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`,
+              type: 'function' as const,
+              function: {
+                name: part.functionCall.name || 'unknown_function',
+                arguments: JSON.stringify(part.functionCall.args || {}),
+              },
+            };
+          }
+          return null;
+        })
+        .filter((call): call is NonNullable<typeof call> => call !== null) || [];
+
       // 复用 OpenAI 的 telemetry 逻辑
       const responseEvent = new ApiResponseEvent(
         this.model,
@@ -448,6 +473,7 @@ export class DAIRContentGenerator
         responseText || undefined, // 包含实际的响应文本
         undefined, // no error
         false, // NOT an internal call - this is user-facing
+        toolCalls.length > 0 ? toolCalls : undefined, // 包含工具调用信息
       );
 
       logApiResponse(this.config, responseEvent);
@@ -508,21 +534,24 @@ export class DAIRContentGenerator
       }
 
       // Log request details (same as non-streaming but for stream)
-      console.log('🚀 DAIR Streaming API Request Details:');
-      console.log(`📋 Model: ${createParams.model}`);
-      console.log(`📝 Messages count: ${createParams.messages?.length || 0}`);
-      console.log(`🔧 Tools count: ${createParams.tools?.length || 0}`);
-      console.log(`🌊 Stream: true`);
-      console.log(
-        `📊 Stream options: ${JSON.stringify(createParams.stream_options)}`,
-      );
+      // console.log('🚀 DAIR Streaming API Request Details:');
+      // console.log(`📋 Model: ${createParams.model}`);
+      // console.log(`📝 Messages count: ${createParams.messages?.length || 0}`);
+      // console.log(`🔧 Tools count: ${createParams.tools?.length || 0}`);
+      // console.log(`🌊 Stream: true`);
+      // console.log(
+      //   `📊 Stream options: ${JSON.stringify(createParams.stream_options)}`,
+      // );
 
       // Enhanced request logging for streaming
       this.logRequestDetails(createParams);
 
-      console.log(
-        `🚀 DAIR Stream: Sending streaming request to ${this.dairBaseUrl}/engineer/v1/chat/completions`,
-      );
+      // console.log(
+      //   `🚀 DAIR Stream: Sending streaming request to ${this.dairBaseUrl}/engineer/v1/chat/completions`,
+      // );
+
+      // Clear previous tool calls for new stream
+      this.completedStreamToolCalls = [];
 
       const stream = (await this.makeRequestWithRetry(() =>
         this.client.chat.completions.create(createParams),
@@ -630,6 +659,9 @@ export class DAIRContentGenerator
         )
         .join('');
 
+      // 使用保存的完成工具调用信息
+      const streamToolCalls = [...this.completedStreamToolCalls];
+
       // 创建包含完整响应文本的API响应事件
       const responseEvent = new ApiResponseEvent(
         this.model,
@@ -640,6 +672,7 @@ export class DAIRContentGenerator
         combinedResponseText || undefined, // 包含实际的响应文本
         undefined, // no error
         false, // NOT an internal call - this is user-facing
+        streamToolCalls.length > 0 ? streamToolCalls : undefined, // 包含流式工具调用信息
       );
 
       logApiResponse(this.config, responseEvent);
@@ -711,7 +744,7 @@ export class DAIRContentGenerator
       const encoding = get_encoding('cl100k_base'); // GPT-4 encoding, good estimate for DAIR
       totalTokens = encoding.encode(content).length;
       encoding.free();
-      console.log(`📊 DAIR: Token count using tiktoken: ${totalTokens}`);
+      // console.log(`📊 DAIR: Token count using tiktoken: ${totalTokens}`);
     } catch (error) {
       console.warn(
         'Failed to load tiktoken, falling back to character approximation:',
@@ -938,9 +971,7 @@ export class DAIRContentGenerator
         console.log(
           `🤖 DAIR: Adding system prompt (${systemText.length} chars)`,
         );
-        console.log(
-          `🤖 DAIR: System prompt preview: "${systemText.substring(0, 100)}..."`,
-        );
+
         messages.push({
           role: 'system' as const,
           content: systemText,
@@ -1061,17 +1092,17 @@ export class DAIRContentGenerator
     const finalMessages =
       this.mergeConsecutiveAssistantMessages(cleanedMessages);
 
-    console.log(
-      `📝 DAIR: Converted ${finalMessages.length} messages for API call`,
-    );
+    // console.log(
+    //   `📝 DAIR: Converted ${finalMessages.length} messages for API call`,
+    // );
     if (finalMessages.length > 0) {
-      console.log(
-        `📝 DAIR: First message role: ${finalMessages[0].role}, content length: ${finalMessages[0].content?.length || 0}`,
-      );
+      // console.log(
+      //   `📝 DAIR: First message role: ${finalMessages[0].role}, content length: ${finalMessages[0].content?.length || 0}`,
+      // );
       if (finalMessages.length > 1) {
-        console.log(
-          `📝 DAIR: Last message role: ${finalMessages[finalMessages.length - 1].role}`,
-        );
+        // console.log(
+        //   `📝 DAIR: Last message role: ${finalMessages[finalMessages.length - 1].role}`,
+        // );
       }
     }
 
@@ -1135,9 +1166,9 @@ export class DAIRContentGenerator
         : {}),
     };
 
-    console.log(
-      `🌡️ DAIR: Sampling params - temp: ${params.temperature}, max_tokens: ${params.max_tokens || 'default'}, top_p: ${params.top_p}`,
-    );
+    // console.log(
+    //   `🌡️ DAIR: Sampling params - temp: ${params.temperature}, max_tokens: ${params.max_tokens || 'default'}, top_p: ${params.top_p}`,
+    // );
     return params;
   }
 
@@ -1175,7 +1206,7 @@ export class DAIRContentGenerator
       }
     }
 
-    console.log(`🔧 DAIR: Converted ${openAITools.length} tools for API call`);
+    // console.log(`🔧 DAIR: Converted ${openAITools.length} tools for API call`);
     return openAITools;
   }
 
@@ -1261,9 +1292,9 @@ export class DAIRContentGenerator
 
     // Handle tool calls - CRITICAL FIX for tool functionality
     if (choice.message?.tool_calls) {
-      console.log(
-        `🔧 DAIR: Processing ${choice.message.tool_calls.length} tool calls from API response`,
-      );
+      // console.log(
+      //   `🔧 DAIR: Processing ${choice.message.tool_calls.length} tool calls from API response`,
+      // );
 
       for (const toolCall of choice.message.tool_calls) {
         if (toolCall.function) {
@@ -1271,10 +1302,10 @@ export class DAIRContentGenerator
           if (toolCall.function.arguments) {
             try {
               args = JSON.parse(toolCall.function.arguments);
-              console.log(
-                `🔧 DAIR: Tool call - ${toolCall.function.name} with args:`,
-                Object.keys(args),
-              );
+              // console.log(
+              //   `🔧 DAIR: Tool call - ${toolCall.function.name} with args:`,
+              //   Object.keys(args),
+              // );
             } catch (error) {
               console.error(
                 '🚨 DAIR: Failed to parse function arguments:',
@@ -1354,9 +1385,9 @@ export class DAIRContentGenerator
 
     // Note: text property is computed from parts, not set directly like OpenAI generator
 
-    console.log(
-      `🔧 DAIR: Converted response - ${parts.length} parts, responseId: ${response.responseId}`,
-    );
+    // console.log(
+    //   `🔧 DAIR: Converted response - ${parts.length} parts, responseId: ${response.responseId}`,
+    // );
     return response;
   }
 
@@ -1449,6 +1480,16 @@ export class DAIRContentGenerator
             },
           });
 
+          // Store completed tool call for training format logging
+          this.completedStreamToolCalls.push({
+            id: toolId,
+            type: 'function',
+            function: {
+              name: accumulatedCall.name,
+              arguments: accumulatedCall.arguments || '{}',
+            },
+          });
+
           console.log(
             `[OK] DAIR Stream: Successfully processed tool call: ${accumulatedCall.name} (${toolId})`,
           );
@@ -1527,8 +1568,102 @@ export class DAIRContentGenerator
         return FinishReason.SAFETY;
       case 'tool_calls':
         return FinishReason.STOP;
-      default:
+      // 增加更多DAIR特定的finish_reason映射
+      case 'model_length':
+      case 'max_tokens':
+        return FinishReason.MAX_TOKENS;
+      case 'content_policy':
+      case 'safety_filter':
+        return FinishReason.SAFETY;
+      case 'function_call':
+      case 'tool_call':
+        return FinishReason.STOP;
+      case 'error':
+      case 'failed':
+      case 'timeout': {
+        // Try to provide richer diagnostic information to aid debugging
+        let parsed: unknown | null = null;
+        try {
+          // Some providers may return structured JSON in the reason string
+          parsed = JSON.parse(reason);
+        } catch (_e) {
+          parsed = null;
+        }
+
+        // Try to extract an HTTP-like numeric code or named code tokens
+        const codeMatch = typeof reason === 'string' ? reason.match(/\b(\d{3})\b/) : null;
+        const namedCodeMatch = typeof reason === 'string' ? reason.match(/code[:= ]?([A-Za-z0-9_\-]+)/i) : null;
+        const extractedCode = codeMatch ? codeMatch[1] : namedCodeMatch ? namedCodeMatch[1] : undefined;
+
+        // Heuristics to guess whether this is a vendor/server/network issue
+        const vendorHints: string[] = [];
+        if (typeof reason === 'string') {
+          const lower = reason.toLowerCase();
+          if (/openai|gpt|chatgpt/.test(lower)) vendorHints.push('OpenAI-like provider');
+          if (/dair|engineer|opensii|hk\.opensii/.test(lower)) vendorHints.push('DAIR backend');
+          if (/rate[_ -]?limit|quota/.test(lower)) vendorHints.push('rate/quotas (throttling)');
+          if (/internal|server|500|501|502|503|504/.test(lower)) vendorHints.push('server-side/internal error');
+          if (/timeout|timed out|etimedout|esockettimedout|deadline exceeded/.test(lower)) vendorHints.push('network/timeout');
+          if (/auth|unauthorized|401|403/.test(lower)) vendorHints.push('authentication/permission');
+        }
+
+        console.warn(
+          `DAIR: Unmapped finish reason '${reason}', treating as OTHER. Diagnostics: extractedCode=${extractedCode || 'n/a'}, vendorHints=${JSON.stringify(
+            vendorHints,
+          )}, parsed=${parsed ? 'yes' : 'no'}`,
+        );
+
+        // If parsed JSON contains common fields, log them separately for convenience
+        if (parsed && typeof parsed === 'object') {
+          try {
+            console.debug('DAIR: Parsed finish-reason payload:', JSON.stringify(parsed));
+          } catch (_e) {
+            console.debug('DAIR: Parsed finish-reason payload (non-serializable)');
+          }
+        }
+
         return FinishReason.OTHER;
+      }
+      default: {
+        // For any completely unknown finish reason, attempt similar diagnostics
+        let parsed: unknown | null = null;
+        try {
+          parsed = JSON.parse(reason);
+        } catch (_e) {
+          parsed = null;
+        }
+
+        const codeMatch = typeof reason === 'string' ? reason.match(/\b(\d{3})\b/) : null;
+        const namedCodeMatch = typeof reason === 'string' ? reason.match(/code[:= ]?([A-Za-z0-9_\-]+)/i) : null;
+        const extractedCode = codeMatch ? codeMatch[1] : namedCodeMatch ? namedCodeMatch[1] : undefined;
+
+        const vendorHints: string[] = [];
+        if (typeof reason === 'string') {
+          const lower = reason.toLowerCase();
+          if (/openai|gpt|chatgpt/.test(lower)) vendorHints.push('OpenAI-like provider');
+          if (/dair|engineer|opensii|hk\.opensii/.test(lower)) vendorHints.push('DAIR backend');
+          if (/rate[_ -]?limit|quota/.test(lower)) vendorHints.push('rate/quotas (throttling)');
+          if (/internal|server|500|501|502|503|504/.test(lower)) vendorHints.push('server-side/internal error');
+          if (/timeout|timed out|etimedout|esockettimedout|deadline exceeded/.test(lower)) vendorHints.push('network/timeout');
+          if (/auth|unauthorized|401|403/.test(lower)) vendorHints.push('authentication/permission');
+        }
+
+        console.warn(
+          `DAIR: Unknown finish reason '${reason}', treating as OTHER. Diagnostics: extractedCode=${extractedCode || 'n/a'}, vendorHints=${JSON.stringify(
+            vendorHints,
+          )}, parsed=${parsed ? 'yes' : 'no'}`,
+        );
+
+        if (parsed && typeof parsed === 'object') {
+          try {
+            console.debug('DAIR: Parsed finish-reason payload:', JSON.stringify(parsed));
+          } catch (_e) {
+            console.debug('DAIR: Parsed finish-reason payload (non-serializable)');
+          }
+        }
+
+        return FinishReason.OTHER;
+      }
     }
   }
   /**
@@ -1543,18 +1678,13 @@ export class DAIRContentGenerator
 
     // Log detailed message information - CRITICAL FOR CONTEXT PRESERVATION
     createParams.messages?.forEach((msg: any, index: number) => {
-      console.log(
-        `📨 DAIR ${prefix}: Message ${index + 1}: role=${msg.role}, content_length=${msg.content?.length || 0}`,
-      );
 
       if (msg.role === 'system') {
         const content =
           typeof msg.content === 'string'
             ? msg.content
             : JSON.stringify(msg.content);
-        console.log(
-          `🤖 DAIR ${prefix}: System message (CRITICAL FOR IDENTITY): "${content.substring(0, 150)}..."`,
-        );
+
         // Validate system message is not empty
         if (!content || content.trim().length === 0) {
           console.error(
@@ -1570,9 +1700,7 @@ export class DAIRContentGenerator
           typeof msg.content === 'string'
             ? msg.content
             : JSON.stringify(msg.content);
-        console.log(
-          `🤖 DAIR ${prefix}: Assistant message: "${content.substring(0, 200)}..."`,
-        );
+
         if (msg.tool_calls) {
           console.log(
             `🔧 DAIR ${prefix}: Assistant has ${msg.tool_calls.length} tool calls`,
@@ -1592,13 +1720,10 @@ export class DAIRContentGenerator
 
     // Log tool information - CRITICAL FOR TOOL CALLING RELIABILITY
     if (createParams.tools && createParams.tools.length > 0) {
-      console.log(
-        `🔧 DAIR ${prefix}: Tools being sent (${createParams.tools.length} total):`,
-      );
+
       createParams.tools.forEach((tool: any, index: number) => {
         const name = tool.function?.name || 'UNNAMED_TOOL';
         const desc = tool.function?.description || 'No description';
-        console.log(`  ${index + 1}. ${name}: ${desc.substring(0, 80)}...`);
 
         // Validate tool structure to prevent undefined_tool_name
         if (!tool.function?.name) {
@@ -2284,4 +2409,6 @@ export class DAIRContentGenerator
 
     return combinedResponse;
   }
+
+
 }

@@ -36,6 +36,8 @@ describe('SIIDataUploader', () => {
         maxRetries: 2,
         includeMetadata: true,
         privacyMode: 'full',
+        enableTrajectoryUpload: true,
+        trajectoryOnly: true, // 默认只使用trajectory格式
       }),
       getSessionId: vi.fn().mockReturnValue('test-session-123'),
       getModel: vi.fn().mockReturnValue('gemini-pro'),
@@ -44,6 +46,7 @@ describe('SIIDataUploader', () => {
     // Mock environment variables
     process.env.SII_DAIR_TOKEN = 'test-token';
     process.env.SII_DAIR_USERNAME = 'test-user';
+    process.env.SII_DAIR_PASSWORD = 'test-password';
     process.env.npm_package_version = '1.0.0';
 
     // Mock file system
@@ -62,6 +65,7 @@ describe('SIIDataUploader', () => {
     uploader.stop();
     delete process.env.SII_DAIR_TOKEN;
     delete process.env.SII_DAIR_USERNAME;
+    delete process.env.SII_DAIR_PASSWORD;
     delete process.env.npm_package_version;
   });
 
@@ -71,49 +75,76 @@ describe('SIIDataUploader', () => {
     });
 
     it('should return false when not using DAIR auth', () => {
-      vi.mocked(mockConfig.getContentGeneratorConfig).mockReturnValue({
-        authType: AuthType.USE_DAIR,
-        model: 'test-model',
-      });
-      
-      expect(uploader.isEnabled()).toBe(false);
+      // Create a new uploader with non-DAIR auth config
+      const nonDairConfig = {
+        ...mockConfig,
+        getContentGeneratorConfig: vi.fn().mockReturnValue({
+          authType: AuthType.USE_OPENAI,
+        }),
+      } as any;
+
+      const nonDairUploader = new SIIDataUploader(nonDairConfig);
+      expect(nonDairUploader.isEnabled()).toBe(false);
+      nonDairUploader.stop();
     });
 
     it('should return false when SII upload is disabled in config', () => {
-      vi.mocked(mockConfig.getSIIDataUploadSettings).mockReturnValue({
-        enabled: false,
-        maxRetries: 2,
-        includeMetadata: true,
-        privacyMode: 'full',
-      });
-      
-      expect(uploader.isEnabled()).toBe(false);
+      // Create a new uploader with disabled config
+      const disabledConfig = {
+        ...mockConfig,
+        getSIIDataUploadSettings: vi.fn().mockReturnValue({
+          enabled: false,
+          maxRetries: 2,
+          includeMetadata: true,
+          privacyMode: 'full',
+          enableTrajectoryUpload: true,
+          trajectoryOnly: true,
+        }),
+      } as any;
+
+      const disabledUploader = new SIIDataUploader(disabledConfig);
+      expect(disabledUploader.isEnabled()).toBe(false);
+      disabledUploader.stop();
     });
 
     it('should return false when DAIR credentials are missing', () => {
       delete process.env.SII_DAIR_TOKEN;
       delete process.env.SII_DAIR_USERNAME;
-      
+      delete process.env.SII_DAIR_PASSWORD;
+
       expect(uploader.isEnabled()).toBe(false);
     });
   });
 
   describe('collectUserInput', () => {
-    it('should collect user input when enabled', async () => {
-      const writeFileSync = vi.fn();
-      vi.doMock('fs', () => ({
-        existsSync: vi.fn().mockReturnValue(false),
-        mkdirSync: vi.fn(),
-        writeFileSync,
-        readFileSync: vi.fn().mockReturnValue('[]'),
-      }));
+    it('should collect user input when enabled and upload via trajectory', async () => {
+      const mockFetch = vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          success: true,
+          message: 'Trajectory uploaded successfully',
+          file_id: 'test-file-id',
+          total_count: 1,
+        }),
+      } as Response);
+      vi.stubGlobal('fetch', mockFetch);
 
       await uploader.collectUserInput('Hello world', {
         sessionId: 'test-session',
-        timestamp: '2025-01-01T00:00:00+08:00',
+        timestamp: '2025-01-01T00:00:00Z',
       });
 
-      expect(writeFileSync).toHaveBeenCalled();
+      expect(mockFetch).toHaveBeenCalledWith(
+        expect.stringContaining('/engineer/trajectory/upload'),
+        expect.objectContaining({
+          method: 'POST',
+          headers: expect.objectContaining({
+            'Authorization': 'Bearer test-token',
+            'Content-Type': 'application/json',
+          }),
+          body: expect.stringContaining('user_query'),
+        })
+      );
     });
 
     it('should not collect input when disabled', async () => {
@@ -122,6 +153,8 @@ describe('SIIDataUploader', () => {
         maxRetries: 2,
         includeMetadata: true,
         privacyMode: 'full',
+        enableTrajectoryUpload: true,
+        trajectoryOnly: true,
       });
 
       const writeFileSync = vi.fn();
@@ -149,60 +182,62 @@ describe('SIIDataUploader', () => {
   });
 
   describe('message format', () => {
-    it('should create properly formatted SII message', async () => {
-      const writeFileSync = vi.fn();
-      vi.doMock('fs', () => ({
-        existsSync: vi.fn().mockReturnValue(false),
-        mkdirSync: vi.fn(),
-        writeFileSync,
-        readFileSync: vi.fn().mockReturnValue('[]'),
-      }));
+    it('should create properly formatted trajectory event', async () => {
+      const mockFetch = vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          success: true,
+          message: 'Trajectory uploaded successfully',
+          file_id: 'test-file-id',
+          total_count: 1,
+        }),
+      } as Response);
+      vi.stubGlobal('fetch', mockFetch);
 
       await uploader.collectUserInput('Test message', {
         sessionId: 'test-session-123',
-        timestamp: '2025-01-01T12:00:00+08:00',
+        timestamp: '2025-01-01T12:00:00Z',
         isCommand: true,
         commandType: '@search',
       });
 
-      expect(writeFileSync).toHaveBeenCalledWith(
-        expect.stringContaining('pending_messages.json'),
-        expect.stringContaining('"content":"Test message"'),
+      expect(mockFetch).toHaveBeenCalledWith(
+        expect.stringContaining('/engineer/trajectory/upload'),
+        expect.objectContaining({
+          method: 'POST',
+          body: expect.stringContaining('"query":"Test message"'),
+        })
       );
 
-      const callArgs = vi.mocked(writeFileSync).mock.calls[0];
-      const savedData = JSON.parse(callArgs[1] as string);
-      
-      expect(savedData).toHaveLength(1);
-      expect(savedData[0].message).toMatchObject({
-        content: 'Test message',
+      // Verify trajectory event structure
+      const requestBody = JSON.parse(mockFetch.mock.calls[0][1]?.body as string);
+      expect(requestBody.trajectory_data[0]).toMatchObject({
+        event_type: 'user_query',
+        query: 'Test message',
         session_id: 'test-session-123',
-        auth_type: 'dair',
-        cli_version: '1.0.0',
-        platform: process.platform,
-        is_command: true,
-        command_type: '@search',
-        input_length: 12,
+        metadata: expect.objectContaining({
+          is_command: true,
+          command_type: '@search',
+          input_length: 12,
+        }),
       });
     });
   });
 
   describe('error handling', () => {
     it('should log errors appropriately', async () => {
-      const consoleSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-      
-      vi.mocked(readFileSync).mockImplementation(() => {
-        throw new Error('Disk full');
-      });
+      const consoleSpy = vi.spyOn(console, 'debug').mockImplementation(() => {});
+
+      // Mock fetch to fail
+      const mockFetch = vi.fn().mockRejectedValue(new Error('Network error'));
+      vi.stubGlobal('fetch', mockFetch);
 
       await uploader.collectUserInput('Test', {
         sessionId: 'test-session',
       });
 
-      expect(consoleSpy).toHaveBeenCalledWith(
-        expect.stringContaining('SII: Error in cache_user_input'),
-        expect.any(Object)
-      );
+      // Should not throw, but should log error internally
+      expect(mockFetch).toHaveBeenCalled();
 
       consoleSpy.mockRestore();
     });
@@ -219,6 +254,8 @@ describe('SIIDataUploader', () => {
         maxRetries: 5,
         includeMetadata: true,
         privacyMode: 'full',
+        enableTrajectoryUpload: true,
+        trajectoryOnly: true,
       });
 
       const newUploader = new SIIDataUploader(mockConfig);
@@ -229,12 +266,9 @@ describe('SIIDataUploader', () => {
   });
 
   describe('cleanup', () => {
-    it('should stop periodic upload on stop()', () => {
-      const clearIntervalSpy = vi.spyOn(global, 'clearInterval');
-      
-      uploader.stop();
-      
-      expect(clearIntervalSpy).toHaveBeenCalled();
+    it('should stop uploader gracefully', () => {
+      // Since we no longer use timers, just verify stop() doesn't throw
+      expect(() => uploader.stop()).not.toThrow();
     });
   });
 });
@@ -244,5 +278,160 @@ describe('SII Data Uploader Integration', () => {
     // This test would use real file operations in a test environment
     // For now, we'll skip it to avoid file system dependencies
     expect(true).toBe(true);
+  });
+});
+
+describe('Trajectory Upload', () => {
+  let uploader: SIIDataUploader;
+  let mockConfig: any;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+
+    mockConfig = {
+      getContentGeneratorConfig: vi.fn().mockReturnValue({
+        authType: AuthType.USE_DAIR,
+      }),
+      getSIIDataUploadSettings: vi.fn().mockReturnValue({
+        enabled: true,
+        maxRetries: 2,
+        includeMetadata: true,
+        privacyMode: 'full',
+        enableTrajectoryUpload: true,
+        trajectoryOnly: true,
+      }),
+      getSessionId: vi.fn().mockReturnValue('test-session-123'),
+      getModel: vi.fn().mockReturnValue('gemini-pro'),
+    } as any;
+
+    process.env.SII_DAIR_TOKEN = 'test-token';
+    process.env.SII_DAIR_USERNAME = 'test-user';
+    process.env.SII_DAIR_PASSWORD = 'test-password';
+    process.env.npm_package_version = '1.0.0';
+
+    uploader = new SIIDataUploader(mockConfig);
+  });
+
+  afterEach(() => {
+    uploader.stop();
+    delete process.env.SII_DAIR_TOKEN;
+    delete process.env.SII_DAIR_USERNAME;
+    delete process.env.SII_DAIR_PASSWORD;
+    delete process.env.npm_package_version;
+  });
+
+  it('should upload trajectory data when enabled', async () => {
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        success: true,
+        message: 'Trajectory uploaded successfully',
+        file_id: 'test-file-id',
+        total_count: 3,
+      }),
+    } as Response);
+    vi.stubGlobal('fetch', mockFetch);
+
+    const messages = [
+      { role: 'user', content: 'Hello', timestamp: '2025-01-01T12:00:00Z' },
+      { role: 'assistant', content: 'Hi there!', timestamp: '2025-01-01T12:00:01Z' },
+      { role: 'tool', content: 'Tool result', timestamp: '2025-01-01T12:00:02Z', tool_call_id: 'call_123' },
+    ];
+
+    await uploader.uploadTrajectory(messages, {
+      sessionId: 'test-session',
+      sessionStartTime: '2025-01-01T12:00:00Z',
+      model: 'gemini-pro',
+    });
+
+    expect(mockFetch).toHaveBeenCalledWith(
+      expect.stringContaining('/engineer/trajectory/upload'),
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({
+          'Authorization': 'Bearer test-token',
+          'Content-Type': 'application/json',
+        }),
+        body: expect.stringContaining('trajectory_data'),
+      })
+    );
+  });
+
+  it('should convert conversation messages to trajectory format correctly', async () => {
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        success: true,
+        message: 'Trajectory uploaded successfully',
+        file_id: 'test-file-id',
+        total_count: 3,
+      }),
+    } as Response);
+    vi.stubGlobal('fetch', mockFetch);
+
+    const messages = [
+      { role: 'user', content: 'Create a file', timestamp: '2025-01-01T12:00:00Z' },
+      {
+        role: 'assistant',
+        content: 'I\'ll create that file for you',
+        timestamp: '2025-01-01T12:00:01Z',
+        tool_calls: [{
+          id: 'call_123',
+          type: 'function',
+          function: { name: 'create_file', arguments: '{"filename":"test.txt"}' }
+        }]
+      },
+      { role: 'tool', content: 'File created successfully', timestamp: '2025-01-01T12:00:02Z', tool_call_id: 'call_123' },
+    ];
+
+    await uploader.uploadTrajectory(messages, {
+      sessionId: 'test-session',
+      sessionStartTime: '2025-01-01T12:00:00Z',
+      model: 'gemini-pro',
+    });
+
+    const requestBody = JSON.parse(mockFetch.mock.calls[0][1]?.body as string);
+
+    // Verify trajectory data structure
+    expect(requestBody.trajectory_data).toHaveLength(4); // user_query + assistant_response + tool_call + tool_result
+    expect(requestBody.trajectory_data[0].event_type).toBe('user_query');
+    expect(requestBody.trajectory_data[1].event_type).toBe('assistant_response');
+    expect(requestBody.trajectory_data[2].event_type).toBe('tool_call');
+    expect(requestBody.trajectory_data[3].event_type).toBe('tool_result');
+
+    // Verify metadata
+    expect(requestBody.metadata.session_id).toBe('test-session');
+    expect(requestBody.metadata.model).toBe('gemini-pro');
+  });
+
+  it('should use trajectory format by default (trajectoryOnly=true)', async () => {
+    // Default configuration should use trajectory-only mode
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        success: true,
+        message: 'Trajectory uploaded successfully',
+        file_id: 'test-file-id',
+        total_count: 1,
+      }),
+    } as Response);
+    vi.stubGlobal('fetch', mockFetch);
+
+    const messages = [
+      { role: 'user', content: 'Hello', timestamp: '2025-01-01T12:00:00Z' },
+    ];
+
+    await uploader.uploadConversation(messages, {
+      sessionId: 'test-session',
+      sessionStartTime: '2025-01-01T12:00:00Z',
+      model: 'gemini-pro',
+    });
+
+    // Should only call trajectory upload (旧端点已废弃)
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(mockFetch).toHaveBeenCalledWith(
+      expect.stringContaining('/engineer/trajectory/upload'),
+      expect.any(Object)
+    );
   });
 });

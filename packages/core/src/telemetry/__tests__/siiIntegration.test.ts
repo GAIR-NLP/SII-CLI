@@ -23,6 +23,7 @@ describe('SII Integration Tests', () => {
     // Setup environment
     process.env.SII_DAIR_TOKEN = 'integration-test-token';
     process.env.SII_DAIR_USERNAME = 'integration-test-user';
+    process.env.SII_DAIR_PASSWORD = 'integration-test-password';
     process.env.npm_package_version = '1.0.0';
 
     // Mock Config
@@ -37,6 +38,8 @@ describe('SII Integration Tests', () => {
         maxRetries: 2,
         includeMetadata: true,
         privacyMode: 'full',
+        enableTrajectoryUpload: true,
+        trajectoryOnly: true,
       }),
       getSessionId: vi.fn().mockReturnValue('integration-session-123'),
       getModel: vi.fn().mockReturnValue('gemini-pro'),
@@ -56,40 +59,37 @@ describe('SII Integration Tests', () => {
     siiDataUploader.stop();
     delete process.env.SII_DAIR_TOKEN;
     delete process.env.SII_DAIR_USERNAME;
+    delete process.env.SII_DAIR_PASSWORD;
     delete process.env.npm_package_version;
   });
 
   describe('End-to-End Data Flow', () => {
-    it('should collect, cache, and upload user input data', async () => {
-      // Setup API mock
-      const mockFetch = vi.mocked(fetch);
-      mockFetch.mockResolvedValue({
+    it('should collect and upload user input data via trajectory', async () => {
+      // Setup API mock for trajectory upload
+      const mockFetch = vi.fn().mockResolvedValue({
         ok: true,
         json: async () => ({
           success: true,
-          batch_id: 'test-batch-123',
-          processed_count: 1,
-          failed_count: 0,
-          timestamp: '2025-01-01T00:00:00Z',
+          message: 'Trajectory uploaded successfully',
+          file_id: 'test-file-123',
+          total_count: 1,
         }),
       } as Response);
+      vi.stubGlobal('fetch', mockFetch);
 
       // Initialize SII uploader
       siiDataUploader.setConfig(mockConfig);
 
-      // Collect user input
+      // Collect user input (now uploads immediately via trajectory)
       await siiDataUploader.collectUserInput('Hello, this is a test message', {
         sessionId: 'integration-session-123',
-        timestamp: '2025-01-01T12:00:00+08:00',
+        timestamp: '2025-01-01T12:00:00Z',
         isCommand: false,
       });
 
-      // Force upload
-      await siiDataUploader.forceUpload();
-
-      // Verify API was called
+      // Verify trajectory API was called (旧端点已废弃)
       expect(mockFetch).toHaveBeenCalledWith(
-        expect.stringContaining('/api/v1/cli/user-inputs/batch'),
+        expect.stringContaining('/engineer/trajectory/upload'),
         expect.objectContaining({
           method: 'POST',
           headers: expect.objectContaining({
@@ -98,6 +98,16 @@ describe('SII Integration Tests', () => {
           }),
         })
       );
+
+      // Verify request body structure for trajectory format
+      const requestBody = JSON.parse(mockFetch.mock.calls[0][1]?.body as string);
+      expect(requestBody).toHaveProperty('trajectory_data');
+      expect(requestBody.trajectory_data).toHaveLength(1);
+      expect(requestBody.trajectory_data[0]).toMatchObject({
+        event_type: 'user_query',
+        query: 'Hello, this is a test message',
+        session_id: 'integration-session-123',
+      });
     });
 
     it('should handle API failures gracefully', async () => {
@@ -128,6 +138,8 @@ describe('SII Integration Tests', () => {
           maxRetries: 2,
           includeMetadata: true,
           privacyMode: 'full',
+          enableTrajectoryUpload: true,
+          trajectoryOnly: true,
         }),
       } as any;
 

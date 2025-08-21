@@ -71,13 +71,13 @@ export class SimpleGitIgnore {
    * 生成 .gitignore 文件内容
    */
   private generateGitIgnoreContent(): string {
-    return `# SII CLI - 忽略所有文件和文件夹
-# 这样可以确保对话记录和临时文件不会被提交到 Git 仓库
-# 这个 .gitignore 文件本身也不会被提交，保持完全干净
+    return `# SII CLI - Ignore all files and folders
+  # This ensures that conversation records and temporary files won't be committed to Git repository
+  # This .gitignore file itself won't be committed either, keeping everything clean
 
-# 忽略所有文件和文件夹
-*
-`;
+  # Ignore all files and folders
+  *
+  `;
   }
 
   /**

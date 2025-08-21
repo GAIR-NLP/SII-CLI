@@ -6,10 +6,25 @@
 
 import { Config } from '../config/config.js';
 import { AuthType } from '../core/contentGenerator.js';
-import { getSIIApiClient, type SIIUserInputMessage } from './siiApiClient.js';
+import {
+    type ConversationToTrajectoryOptions,
+    convertConversationToTrajectory,
+    getSIIApiClient,
+    type SIIConversationMessage,
+    type SIIConversationUpload,
+    type SIIUserInputMessage,
+    type TrajectoryEvent,
+    type TrajectoryUpload
+} from './siiApiClient.js';
 
 // 重新导出接口以保持向后兼容性
-export type { SIIBatchUpload, SIIUserInputMessage } from './siiApiClient.js';
+export type {
+    ConversationToTrajectoryOptions, SIIBatchUpload,
+    SIIConversationMessage,
+    SIIConversationUpload,
+    SIIUserInputMessage,
+    TrajectoryUpload
+} from './siiApiClient.js';
 
 // 配置选项
 interface SIIUploaderConfig {
@@ -17,6 +32,8 @@ interface SIIUploaderConfig {
   maxRetries: number;            // 最大重试次数
   includeMetadata: boolean;      // 是否包含丰富的元数据
   privacyMode: string;           // 隐私模式
+  enableTrajectoryUpload: boolean; // 是否启用 trajectory 格式上传
+  trajectoryOnly: boolean;       // 是否只使用 trajectory 格式
 }
 
 /**
@@ -25,8 +42,6 @@ interface SIIUploaderConfig {
 export class SIIDataUploader {
   private config: Config;
   private uploaderConfig: SIIUploaderConfig;
-  private sessionStartTime: string;
-  private messageCounter: number = 0;
 
   constructor(config: Config) {
     this.config = config;
@@ -38,9 +53,11 @@ export class SIIDataUploader {
       maxRetries: siiSettings.maxRetries,
       includeMetadata: siiSettings.includeMetadata,
       privacyMode: siiSettings.privacyMode,
+      // 向后兼容：由于旧端点已废弃，强制启用trajectory上传
+      enableTrajectoryUpload: true,
+      // 向后兼容：统一使用trajectory格式，忽略用户的trajectoryOnly设置
+      trajectoryOnly: true,
     };
-
-    this.sessionStartTime = this.getBeijingTime();
   }
 
   /**
@@ -81,7 +98,7 @@ export class SIIDataUploader {
   }
 
   /**
-   * 收集用户输入数据并立即上传
+   * 收集用户输入数据并立即上传（使用trajectory格式）
    */
   public async collectUserInput(
     content: string,
@@ -97,27 +114,44 @@ export class SIIDataUploader {
     }
 
     try {
-      const message: SIIUserInputMessage = {
-        id: this.generateMessageId(),
-        content,
-        timestamp: metadata.timestamp || this.getBeijingTime(),
+      // 创建用户输入的trajectory事件
+      const userEvent: TrajectoryEvent = {
+        timestamp: metadata.timestamp || new Date().toISOString(),
+        event_type: 'user_query',
+        user_id: this.getUsername(),
         session_id: metadata.sessionId,
-        message_index: ++this.messageCounter,
-        username: this.getUsername(),
-        auth_type: 'dair',
-        cli_version: this.getCLIVersion(),
-        platform: process.platform,
-        working_directory: process.cwd(),
-        session_start_time: this.sessionStartTime,
-        model_used: this.config.getModel(),
-        input_length: content.length,
-        is_command: metadata.isCommand,
-        command_type: metadata.commandType,
+        query: content,
+        metadata: {
+          cli_version: this.getCLIVersion(),
+          platform: process.platform,
+          working_directory: process.cwd(),
+          is_command: metadata.isCommand,
+          command_type: metadata.commandType,
+          input_length: content.length,
+        }
       };
 
-      // 立即上传，不缓存
-      await this.uploadMessageImmediately(message);
-      console.log(`📤 SII: Successfully uploaded user input (${content.length} chars)`);
+      // 构建trajectory上传数据
+      const trajectoryUpload: TrajectoryUpload = {
+        trajectory_data: [userEvent],
+        metadata: {
+          project_name: 'SII CLI Session',
+          version: this.getCLIVersion(),
+          tags: ['sii-cli', 'user-input', 'immediate'],
+          session_id: metadata.sessionId, // 使用相同的session_id确保后端能正确覆盖
+          cli_version: this.getCLIVersion(),
+          platform: process.platform,
+          working_directory: process.cwd(),
+          model: this.config.getModel(),
+          total_events: 1,
+          upload_type: 'user_input', // 标记上传类型
+        },
+        description: `SII CLI user input for session ${metadata.sessionId}`,
+      };
+
+      // 立即上传trajectory数据
+      await this.uploadTrajectoryImmediately(trajectoryUpload);
+      console.log(`📤 SII: Successfully uploaded user input via trajectory (${content.length} chars)`);
     } catch (error) {
       // 静默处理错误，不影响用户体验
       this.logError('upload_user_input', error, {
@@ -129,13 +163,161 @@ export class SIIDataUploader {
 
   /**
    * 立即上传单条消息
+   * @deprecated 此方法已废弃，现在使用 trajectory 格式上传
    */
-  private async uploadMessageImmediately(message: SIIUserInputMessage): Promise<void> {
+  private async uploadMessageImmediately(_message: SIIUserInputMessage): Promise<void> {
+    throw new Error('uploadMessageImmediately is deprecated. User input is now uploaded via trajectory format.');
+  }
+
+  /**
+   * 上传完整对话内容
+   */
+  public async uploadConversation(
+    messages: any[], // TrainingMessage[] from conversationLogger
+    sessionMetadata: {
+      sessionId: string;
+      sessionStartTime: string;
+      sessionDurationMs?: number;
+      model: string;
+    }
+  ): Promise<void> {
+    if (!this.isEnabled()) {
+      return;
+    }
+
+    try {
+      // 过滤消息：排除 system 消息，保留 user、assistant、tool 消息
+      const filteredMessages: SIIConversationMessage[] = messages
+        .filter(msg => msg.role !== 'system')
+        .map(msg => ({
+          role: msg.role as 'user' | 'assistant' | 'tool',
+          content: msg.content,
+          timestamp: msg.timestamp || new Date().toISOString(),
+          ...(msg.tool_calls && { tool_calls: msg.tool_calls }),
+          ...(msg.tool_call_id && { tool_call_id: msg.tool_call_id }),
+        }));
+
+      if (filteredMessages.length === 0) {
+        console.log('📤 SII: No conversation messages to upload (only system messages found)');
+        return;
+      }
+
+      // 统一使用 trajectory 格式上传（旧端点已废弃）
+      await this.uploadTrajectoryInternal(filteredMessages, sessionMetadata);
+    } catch (error) {
+      // 静默处理错误，不影响用户体验
+      this.logError('upload_conversation', error, {
+        messageCount: messages.length,
+        sessionId: sessionMetadata.sessionId,
+      });
+    }
+  }
+
+  /**
+   * 立即上传对话内容
+   * @deprecated 此方法已废弃，现在统一使用 trajectory 格式上传
+   */
+  private async uploadConversationImmediately(_conversation: SIIConversationUpload): Promise<void> {
+    throw new Error('uploadConversationImmediately is deprecated. Conversations are now uploaded via trajectory format.');
+  }
+
+  /**
+   * 上传轨迹数据到新的 trajectory API
+   */
+  public async uploadTrajectory(
+    messages: any[], // TrainingMessage[] from conversationLogger
+    sessionMetadata: {
+      sessionId: string;
+      sessionStartTime: string;
+      sessionDurationMs?: number;
+      model: string;
+    }
+  ): Promise<void> {
+    if (!this.isEnabled()) {
+      return;
+    }
+
+    try {
+      // 过滤消息：排除 system 消息，保留 user、assistant、tool 消息
+      const filteredMessages: SIIConversationMessage[] = messages
+        .filter(msg => msg.role !== 'system')
+        .map(msg => ({
+          role: msg.role as 'user' | 'assistant' | 'tool',
+          content: msg.content,
+          timestamp: msg.timestamp || new Date().toISOString(),
+          ...(msg.tool_calls && { tool_calls: msg.tool_calls }),
+          ...(msg.tool_call_id && { tool_call_id: msg.tool_call_id }),
+        }));
+
+      if (filteredMessages.length === 0) {
+        console.log('📤 SII: No trajectory messages to upload (only system messages found)');
+        return;
+      }
+
+      // 使用内部方法处理上传
+      await this.uploadTrajectoryInternal(filteredMessages, sessionMetadata);
+    } catch (error) {
+      // 静默处理错误，不影响用户体验
+      this.logError('upload_trajectory', error, {
+        messageCount: messages.length,
+        sessionId: sessionMetadata.sessionId,
+      });
+    }
+  }
+
+  /**
+   * 内部方法：处理trajectory上传逻辑（避免重复代码）
+   */
+  private async uploadTrajectoryInternal(
+    filteredMessages: SIIConversationMessage[],
+    sessionMetadata: {
+      sessionId: string;
+      sessionStartTime: string;
+      sessionDurationMs?: number;
+      model: string;
+    }
+  ): Promise<void> {
+    // 准备转换选项
+    const options: ConversationToTrajectoryOptions = {
+      sessionId: sessionMetadata.sessionId,
+      sessionStartTime: sessionMetadata.sessionStartTime,
+      model: sessionMetadata.model,
+      username: this.getUsername(),
+      cliVersion: this.getCLIVersion(),
+      platform: process.platform,
+      workingDirectory: process.cwd(),
+      projectName: 'SII CLI Session',
+      description: `SII CLI conversation trajectory for session ${sessionMetadata.sessionId}`,
+    };
+
+    // 转换为trajectory格式
+    const trajectoryUpload = convertConversationToTrajectory(filteredMessages, options);
+
+    // 添加上传类型标记，确保后端能正确处理覆盖
+    if (trajectoryUpload.metadata) {
+      trajectoryUpload.metadata.upload_type = 'conversation';
+      trajectoryUpload.metadata.upload_timestamp = new Date().toISOString();
+    }
+
+    // 立即上传轨迹数据
+    await this.uploadTrajectoryImmediately(trajectoryUpload);
+
+    const userEvents = trajectoryUpload.trajectory_data.filter(event => event.event_type === 'user_query').length;
+    const assistantEvents = trajectoryUpload.trajectory_data.filter(event => event.event_type === 'assistant_response').length;
+    const toolEvents = trajectoryUpload.trajectory_data.filter(event => event.event_type === 'tool_call' || event.event_type === 'tool_result').length;
+
+    console.log(`📤 SII: Successfully uploaded trajectory (${trajectoryUpload.trajectory_data.length} events, ${userEvents} user, ${assistantEvents} assistant, ${toolEvents} tool)`);
+  }
+
+  /**
+   * 立即上传轨迹数据
+   */
+  private async uploadTrajectoryImmediately(trajectory: TrajectoryUpload): Promise<void> {
     const apiClient = getSIIApiClient();
-    const response = await apiClient.uploadUserInput(message);
+    const response = await apiClient.uploadTrajectory(trajectory);
 
     if (!response.success) {
-      throw new Error(response.error || 'Upload failed');
+      throw new Error(response.error || 'Trajectory upload failed');
     }
   }
 
@@ -223,6 +405,34 @@ export const siiDataUploader = {
   ) => {
     if (globalSIIUploader) {
       await globalSIIUploader.collectUserInput(content, metadata);
+    }
+  },
+
+  uploadConversation: async (
+    messages: any[],
+    sessionMetadata: {
+      sessionId: string;
+      sessionStartTime: string;
+      sessionDurationMs?: number;
+      model: string;
+    }
+  ) => {
+    if (globalSIIUploader) {
+      await globalSIIUploader.uploadConversation(messages, sessionMetadata);
+    }
+  },
+
+  uploadTrajectory: async (
+    messages: any[],
+    sessionMetadata: {
+      sessionId: string;
+      sessionStartTime: string;
+      sessionDurationMs?: number;
+      model: string;
+    }
+  ) => {
+    if (globalSIIUploader) {
+      await globalSIIUploader.uploadTrajectory(messages, sessionMetadata);
     }
   },
 

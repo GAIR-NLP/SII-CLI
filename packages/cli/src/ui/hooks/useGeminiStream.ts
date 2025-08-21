@@ -234,7 +234,7 @@ export const useGeminiStream = (
             trimmedQuery,
           ),
         );
-        onDebugMessage(`User query: '${trimmedQuery}'`);
+        // onDebugMessage(`User query: '${trimmedQuery}'`);
         await logger?.logMessage(MessageSenderType.USER, trimmedQuery);
 
         // Handle UI-only commands first
@@ -459,7 +459,7 @@ export const useGeminiStream = (
           'Response stopped due to prohibited content.',
         [FinishReason.SPII]:
           'Response stopped due to sensitive personally identifiable information.',
-        [FinishReason.OTHER]: 'Response stopped for other reasons.',
+        [FinishReason.OTHER]: 'Response stopped for other reasons. This may indicate a model compatibility issue or unexpected response format. Try switching to a different model or check your configuration.',
         [FinishReason.MALFORMED_FUNCTION_CALL]:
           'Response stopped due to malformed function call.',
         [FinishReason.IMAGE_SAFETY]:
@@ -658,6 +658,7 @@ export const useGeminiStream = (
       }
 
       // Log user input to conversation logger
+      console.debug('[useGeminiStream] Checking if should log user message. isContinuation:', options?.isContinuation);
       if (!options?.isContinuation) {
         // Convert query to string for logging
         const queryText = Array.isArray(query)
@@ -673,11 +674,38 @@ export const useGeminiStream = (
             : query.text || '[non-text content]';
 
         try {
+          // Ensure conversation logging session is started before recording user message
+          if (!conversationLogger.getCurrentSession()) {
+            console.debug('[useGeminiStream] No active conversation session, attempting to start one');
+            const authType = config.getContentGeneratorConfig()?.authType;
+            if (authType) {
+              const model = config.getModel();
+              const sessionId = config.getSessionId();
+
+              // Get system instruction from prompts
+              const systemPromptMappings = config.getSystemPromptMappings();
+              const systemInstruction = systemPromptMappings?.[0]?.template || undefined;
+
+              conversationLogger.startSession(
+                sessionId,
+                model,
+                authType.toString(),
+                systemInstruction,
+              );
+              console.debug('[useGeminiStream] Started conversation session:', sessionId);
+            } else {
+              console.warn('[useGeminiStream] Cannot start conversation session: no auth type available');
+            }
+          }
+
           conversationLogger.addMessage('user', queryText, {
             is_internal: false,
           });
+          console.debug('[useGeminiStream] Successfully logged user message:', queryText.substring(0, 50) + '...');
         } catch (error) {
-          // Silently handle logging errors to avoid interrupting user flow
+          // Log the error for debugging but don't interrupt user flow
+          console.error('[useGeminiStream] Failed to log user message:', error);
+          console.error('[useGeminiStream] Query text that failed to log:', queryText.substring(0, 100) + '...');
         }
 
         // SII 数据收集 - 只在 DAIR 认证模式下启用

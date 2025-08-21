@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { execSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import { GEMINI_DIR } from './paths.js';
@@ -170,7 +171,6 @@ export class GitIgnoreHelper {
 
     try {
       // 使用 git check-ignore 命令检查（如果可用）
-      const { execSync } = require('child_process');
       const siiPath = path.join(this.projectRoot, GEMINI_DIR);
 
       try {

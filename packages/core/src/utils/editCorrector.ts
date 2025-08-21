@@ -5,24 +5,24 @@
  */
 
 import {
-  Content,
-  GenerateContentConfig,
-  SchemaUnion,
-  Type,
+    Content,
+    GenerateContentConfig,
+    SchemaUnion,
+    Type,
 } from '@google/genai';
+import * as fs from 'fs';
+import { DEFAULT_GEMINI_FLASH_MODEL } from '../config/models.js';
 import { GeminiClient } from '../core/client.js';
-import { EditToolParams, EditTool } from '../tools/edit.js';
-import { WriteFileTool } from '../tools/write-file.js';
+import { EditTool, EditToolParams } from '../tools/edit.js';
+import { GrepTool } from '../tools/grep.js';
 import { ReadFileTool } from '../tools/read-file.js';
 import { ReadManyFilesTool } from '../tools/read-many-files.js';
-import { GrepTool } from '../tools/grep.js';
-import { LruCache } from './LruCache.js';
-import { DEFAULT_GEMINI_FLASH_MODEL } from '../config/models.js';
+import { WriteFileTool } from '../tools/write-file.js';
 import {
-  isFunctionResponse,
-  isFunctionCall,
+    isFunctionCall,
+    isFunctionResponse,
 } from '../utils/messageInspectors.js';
-import * as fs from 'fs';
+import { LruCache } from './LruCache.js';
 
 const EditModel = DEFAULT_GEMINI_FLASH_MODEL;
 const EditConfig: GenerateContentConfig = {
@@ -347,6 +347,12 @@ export async function ensureCorrectFileContent(
     return cachedResult;
   }
 
+  // 对于大内容，跳过复杂的修正流程以提高性能
+  if (content.length > 50000) {
+    fileContentCorrectionCache.set(content, content);
+    return content;
+  }
+
   const contentPotentiallyEscaped =
     unescapeStringForGeminiBug(content) !== content;
   if (!contentPotentiallyEscaped) {
@@ -354,13 +360,24 @@ export async function ensureCorrectFileContent(
     return content;
   }
 
-  const correctedContent = await correctStringEscaping(
-    content,
-    client,
-    abortSignal,
-  );
-  fileContentCorrectionCache.set(content, correctedContent);
-  return correctedContent;
+  // 添加超时保护
+  const timeoutPromise = new Promise<string>((_, reject) => {
+    setTimeout(() => reject(new Error('Content correction timeout')), 20000); // 20秒超时
+  });
+
+  try {
+    const correctedContent = await Promise.race([
+      correctStringEscaping(content, client, abortSignal),
+      timeoutPromise,
+    ]);
+    fileContentCorrectionCache.set(content, correctedContent);
+    return correctedContent;
+  } catch (error) {
+    // 如果修正失败，返回原始内容
+    console.warn('Content correction failed, using original content:', error);
+    fileContentCorrectionCache.set(content, content);
+    return content;
+  }
 }
 
 // Define the expected JSON schema for the LLM response for old_string correction

@@ -6,18 +6,18 @@
 
 import { EventEmitter } from 'events';
 import {
-  EVENT_API_ERROR,
-  EVENT_API_RESPONSE,
-  EVENT_TOOL_CALL,
+    EVENT_API_ERROR,
+    EVENT_API_RESPONSE,
+    EVENT_TOOL_CALL,
 } from './constants.js';
 
 import { Config } from '../config/config.js';
 import { conversationLogger } from './conversationLogger.js';
 import {
-  ApiErrorEvent,
-  ApiResponseEvent,
-  ToolCallDecision,
-  ToolCallEvent,
+    ApiErrorEvent,
+    ApiResponseEvent,
+    ToolCallDecision,
+    ToolCallEvent,
 } from './types.js';
 
 export type UiEvent =
@@ -106,7 +106,7 @@ export class UiTelemetryService extends EventEmitter {
   #lastPromptTokenCount = 0;
   #currentSessionTokenCount = 0; // 新增：跟踪当前会话的总 token 数量
   #config: Config | null = null;
-  #recentApiCalls = new Map<string, number>(); // 防重复记录：prompt_id -> timestamp
+  #processedTokenEvents = new Set<string>(); // 跟踪已处理的 token 事件，避免重复计数
 
   addEvent(event: UiEvent) {
     switch (event['event.name']) {
@@ -160,6 +160,7 @@ export class UiTelemetryService extends EventEmitter {
     this.#metrics = createInitialMetrics();
     this.#lastPromptTokenCount = 0;
     this.#currentSessionTokenCount = 0;
+    this.#processedTokenEvents.clear(); // 清理重复检测缓存
     this.emit('update', {
       metrics: this.#metrics,
       lastPromptTokenCount: this.#lastPromptTokenCount,
@@ -175,23 +176,27 @@ export class UiTelemetryService extends EventEmitter {
   }
 
   private processApiResponse(event: ApiResponseEvent) {
-    // 防重复记录：检查是否在短时间内有相同的 prompt_id
-    const now = Date.now();
-    const recentCallTime = this.#recentApiCalls.get(event.prompt_id);
-    if (recentCallTime && now - recentCallTime < 5000) {
-      // 5秒内的重复调用
-      console.log(
-        `🔄 Skipping duplicate API response for prompt_id: ${event.prompt_id} (${now - recentCallTime}ms ago)`,
+    // 生成唯一的事件标识符，包含更多信息以避免误判重复
+    const eventId = `${event.prompt_id}-${event.input_token_count}-${event.output_token_count}-${event.total_token_count}-${event.model}`;
+
+    // 检查是否已经处理过这个具体的 token 事件
+    if (this.#processedTokenEvents.has(eventId)) {
+      console.debug(
+        `📊 Skipped duplicate token counting for event: ${eventId}`,
       );
       return;
     }
-    this.#recentApiCalls.set(event.prompt_id, now);
 
-    // 清理旧的记录（保留最近1分钟的）
-    for (const [promptId, timestamp] of this.#recentApiCalls.entries()) {
-      if (now - timestamp > 60000) {
-        this.#recentApiCalls.delete(promptId);
-      }
+    // 标记这个事件为已处理
+    this.#processedTokenEvents.add(eventId);
+
+    // 清理旧的事件记录（保留最近1000个）
+    if (this.#processedTokenEvents.size > 1000) {
+      const eventsArray = Array.from(this.#processedTokenEvents);
+      this.#processedTokenEvents.clear();
+      // 保留最近的500个事件
+      eventsArray.slice(-500).forEach(id => this.#processedTokenEvents.add(id));
+      console.debug(`📊 Cleaned up processed token events cache, kept ${this.#processedTokenEvents.size} recent events`);
     }
 
     const modelMetrics = this.getOrCreateModelMetrics(event.model);
@@ -255,17 +260,39 @@ export class UiTelemetryService extends EventEmitter {
         console.warn('Prompt ID:', event.prompt_id);
       } else {
         try {
-          conversationLogger.addMessage('assistant', event.response_text, {
-            is_internal: false,
-            model_used: event.model,
-            duration_ms: event.duration_ms,
-            tokens: {
-              input: event.input_token_count,
-              output: event.output_token_count,
-              total: event.total_token_count,
-              cached: event.cached_content_token_count,
-            },
-          });
+          // Use the new unified tool call recording method for proper OpenAI training format
+          if (event.tool_calls && event.tool_calls.length > 0) {
+            // Record tool call sequence - global coordinator will handle deduplication
+            conversationLogger.recordToolCallSequence(
+              event.tool_calls,
+              event.response_text || '',
+              {
+                is_internal: false,
+                model_used: event.model,
+                duration_ms: event.duration_ms,
+                tokens: {
+                  input: event.input_token_count,
+                  output: event.output_token_count,
+                  total: event.total_token_count,
+                  cached: event.cached_content_token_count,
+                },
+              }
+            );
+            console.debug(`📝 Logged assistant message with ${event.tool_calls.length} tool calls using unified method`);
+          } else {
+            // Regular assistant message without tool calls
+            conversationLogger.addMessage('assistant', event.response_text, {
+              is_internal: false,
+              model_used: event.model,
+              duration_ms: event.duration_ms,
+              tokens: {
+                input: event.input_token_count,
+                output: event.output_token_count,
+                total: event.total_token_count,
+                cached: event.cached_content_token_count,
+              },
+            });
+          }
         } catch (error) {
           // Silently handle logging errors to avoid interrupting the flow
           console.warn('Failed to log assistant message:', error);
@@ -442,6 +469,7 @@ export class UiTelemetryService extends EventEmitter {
       toolStats.decisions[event.decision]++;
     }
   }
+
 }
 
 export const uiTelemetryService = new UiTelemetryService();

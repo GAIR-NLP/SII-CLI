@@ -75,6 +75,9 @@ export * from './prompts/mcp-prompts.js';
 
 // Export specific tool logic
 export * from './tools/dair-cognitions.js';
+export * from './tools/dair-deep-research.js';
+export * from './tools/dair-hybrid-search.js';
+export * from './tools/dair-web-search.js';
 export * from './tools/edit.js';
 export * from './tools/glob.js';
 export * from './tools/grep.js';
@@ -88,20 +91,20 @@ export * from './tools/shell.js';
 export * from './tools/web-fetch.js';
 export * from './tools/web-search.js';
 export * from './tools/write-file.js';
-export * from './tools/dair-cognitions.js';
+export * from './tools/youtube-analyse.js';
 
 // MCP OAuth
 export { MCPOAuthProvider } from './mcp/oauth-provider.js';
 export type { MCPOAuthConfig } from './mcp/oauth-provider.js';
 export {
-  MCPOAuthCredentials,
-  MCPOAuthToken,
-  MCPOAuthTokenStorage,
+    MCPOAuthCredentials,
+    MCPOAuthToken,
+    MCPOAuthTokenStorage
 } from './mcp/oauth-token-storage.js';
 export { OAuthUtils } from './mcp/oauth-utils.js';
 export type {
-  OAuthAuthorizationServerMetadata,
-  OAuthProtectedResourceMetadata,
+    OAuthAuthorizationServerMetadata,
+    OAuthProtectedResourceMetadata
 } from './mcp/oauth-utils.js';
 
 // Export telemetry functions
@@ -112,3 +115,4 @@ export { sessionId } from './utils/session.js';
 export { default as OpenAIAnalytics } from './utils/openaiAnalytics.js';
 export { OpenAILogger, openaiLogger } from './utils/openaiLogger.js';
 export { default as OpenAILogViewer } from './utils/openaiLogViewer.js';
+

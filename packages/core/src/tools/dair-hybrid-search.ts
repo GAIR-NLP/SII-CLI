@@ -17,9 +17,16 @@ import { BaseTool, Icon, ToolResult } from './tools.js';
  */
 export interface DAIRHybridSearchToolParams {
   /**
-   * The search query.
+   * Natural language query for web search (e.g., "latest artificial intelligence developments").
+   * If not provided, web search will be skipped.
    */
-  query: string;
+  web_query?: string;
+
+  /**
+   * Space-separated keywords for cognition search (e.g., "artificial intelligence development trends").
+   * If not provided, cognition search will be skipped.
+   */
+  cognition_query?: string;
 
   /**
    * Maximum number of web search results to fetch (default: 5).
@@ -37,14 +44,24 @@ export interface DAIRHybridSearchToolParams {
   cognition_time_filter?: 'day' | 'week' | 'month' | 'all';
 
   /**
-   * Whether to include web search results (default: true).
+   * Sort method for cognitions: 'latest', 'hot', 'most_liked' (default: 'hot').
    */
-  include_web?: boolean;
+  cognition_sort?: 'latest' | 'hot' | 'most_liked';
 
   /**
-   * Whether to include cognition search results (default: true).
+   * Topics to filter cognitions by (e.g., ['AI', 'Technology']).
    */
-  include_cognitions?: boolean;
+  cognition_topics?: string[];
+
+  /**
+   * Source filter for cognitions (e.g., 'arxiv', 'reddit', 'twitter').
+   */
+  cognition_source_filter?: string;
+
+  /**
+   * Author filter for cognitions.
+   */
+  cognition_author_filter?: string;
 
   /**
    * Maximum number of final merged results to return (default: 15).
@@ -99,14 +116,18 @@ export class DAIRHybridSearchTool extends BaseTool<
     super(
       DAIRHybridSearchTool.Name,
       'DAIRHybridSearch',
-      'Performs hybrid search combining web search and cognitions from DAIR backend. This tool searches both the internet and the cognition knowledge base simultaneously, then merges and ranks the results by relevance.',
+      'Performs intelligent hybrid search combining web search and cognitions from DAIR backend. Use separate queries for different sources: natural language for web search, keywords for cognition search. Features advanced relevance scoring, comprehensive filtering options, and intelligent result merging with source diversity.',
       Icon.Globe,
       {
         type: Type.OBJECT,
         properties: {
-          query: {
+          web_query: {
             type: Type.STRING,
-            description: 'The search query to find information from both web and cognitions.',
+            description: 'Natural language query for web search (e.g., "latest artificial intelligence developments"). Use descriptive, conversational language. If not provided, web search will be skipped.',
+          },
+          cognition_query: {
+            type: Type.STRING,
+            description: 'Space-separated keywords for cognition search (e.g., "artificial intelligence development trends"). Use specific keywords separated by spaces. If not provided, cognition search will be skipped.',
           },
           max_web_results: {
             type: Type.NUMBER,
@@ -121,20 +142,30 @@ export class DAIRHybridSearchTool extends BaseTool<
             description: 'Time filter for cognitions: "day", "week", "month", "all" (default: "all").',
             enum: ['day', 'week', 'month', 'all'],
           },
-          include_web: {
-            type: Type.BOOLEAN,
-            description: 'Whether to include web search results (default: true).',
+          cognition_sort: {
+            type: Type.STRING,
+            description: 'Sort method for cognitions: "latest", "hot", "most_liked" (default: "hot").',
+            enum: ['latest', 'hot', 'most_liked'],
           },
-          include_cognitions: {
-            type: Type.BOOLEAN,
-            description: 'Whether to include cognition search results (default: true).',
+          cognition_topics: {
+            type: Type.ARRAY,
+            description: 'Topics to filter cognitions by (e.g., ["AI", "Technology"]).',
+            items: { type: Type.STRING },
+          },
+          cognition_source_filter: {
+            type: Type.STRING,
+            description: 'Source filter for cognitions (e.g., "arxiv", "reddit", "twitter").',
+          },
+          cognition_author_filter: {
+            type: Type.STRING,
+            description: 'Author filter for cognitions.',
           },
           result_limit: {
             type: Type.NUMBER,
             description: 'Maximum number of final merged results to return (default: 15, max: 30).',
           },
         },
-        required: ['query'],
+        required: [],
       },
     );
 
@@ -152,8 +183,10 @@ export class DAIRHybridSearchTool extends BaseTool<
       return errors;
     }
 
-    if (!params.query || params.query.trim() === '') {
-      return "The 'query' parameter cannot be empty.";
+    // Check that at least one query is provided
+    if ((!params.web_query || params.web_query.trim() === '') &&
+        (!params.cognition_query || params.cognition_query.trim() === '')) {
+      return "At least one of 'web_query' or 'cognition_query' must be provided and non-empty.";
     }
 
     if (params.max_web_results && (params.max_web_results < 1 || params.max_web_results > 10)) {
@@ -168,8 +201,17 @@ export class DAIRHybridSearchTool extends BaseTool<
       return "The 'result_limit' parameter must be between 1 and 30.";
     }
 
-    if (params.include_web === false && params.include_cognitions === false) {
-      return "At least one of 'include_web' or 'include_cognitions' must be true.";
+    // Validate cognition-specific parameters
+    if (params.cognition_topics && params.cognition_topics.length > 10) {
+      return "The 'cognition_topics' parameter cannot have more than 10 topics.";
+    }
+
+    if (params.cognition_source_filter && params.cognition_source_filter.trim() === '') {
+      return "The 'cognition_source_filter' parameter cannot be empty if provided.";
+    }
+
+    if (params.cognition_author_filter && params.cognition_author_filter.trim() === '') {
+      return "The 'cognition_author_filter' parameter cannot be empty if provided.";
     }
 
     // Check if we have credentials for DAIR authentication
@@ -185,10 +227,42 @@ export class DAIRHybridSearchTool extends BaseTool<
 
   getDescription(params: DAIRHybridSearchToolParams): string {
     const sources = [];
-    if (params.include_web !== false) sources.push('web');
-    if (params.include_cognitions !== false) sources.push('cognitions');
-    
-    return `Performing hybrid search across ${sources.join(' and ')} for: "${params.query}"`;
+    const queries = [];
+
+    if (params.web_query && params.web_query.trim()) {
+      sources.push('web');
+      queries.push(`web: "${params.web_query}"`);
+    }
+    if (params.cognition_query && params.cognition_query.trim()) {
+      sources.push('cognitions');
+      queries.push(`cognitions: "${params.cognition_query}"`);
+    }
+
+    let description = `Performing hybrid search across ${sources.join(' and ')}`;
+    if (queries.length > 0) {
+      description += ` (${queries.join(', ')})`;
+    }
+
+    // Add filter information if provided
+    const filters = [];
+    if (params.cognition_time_filter && params.cognition_time_filter !== 'all') {
+      filters.push(`time: ${params.cognition_time_filter}`);
+    }
+    if (params.cognition_topics && params.cognition_topics.length > 0) {
+      filters.push(`topics: ${params.cognition_topics.join(', ')}`);
+    }
+    if (params.cognition_source_filter) {
+      filters.push(`source: ${params.cognition_source_filter}`);
+    }
+    if (params.cognition_author_filter) {
+      filters.push(`author: ${params.cognition_author_filter}`);
+    }
+
+    if (filters.length > 0) {
+      description += ` [filters: ${filters.join(', ')}]`;
+    }
+
+    return description;
   }
 
   async execute(
@@ -206,15 +280,21 @@ export class DAIRHybridSearchTool extends BaseTool<
     const startTime = Date.now();
 
     try {
-      // Set default values
-      const includeWeb = params.include_web !== false;
-      const includeCognitions = params.include_cognitions !== false;
+      // Determine which searches to perform based on provided queries
+      const includeWeb = !!(params.web_query && params.web_query.trim());
+      const includeCognitions = !!(params.cognition_query && params.cognition_query.trim());
       const maxWebResults = params.max_web_results || 5;
       const maxCognitionResults = params.max_cognition_results || 10;
       const resultLimit = params.result_limit || 15;
 
-      console.log(`🔍 Starting hybrid search for: "${params.query}"`);
+      console.log(`🔍 Starting hybrid search`);
       console.log(`📊 Search configuration: web=${includeWeb}(${maxWebResults}), cognitions=${includeCognitions}(${maxCognitionResults}), limit=${resultLimit}`);
+      if (includeWeb) {
+        console.log(`   Web query: "${params.web_query}"`);
+      }
+      if (includeCognitions) {
+        console.log(`   Cognition query: "${params.cognition_query}"`);
+      }
 
       // Perform parallel searches with timeout
       const searchPromises: Promise<any>[] = [];
@@ -223,7 +303,7 @@ export class DAIRHybridSearchTool extends BaseTool<
       if (includeWeb) {
         searchPromises.push(
           this.withTimeout(
-            this.performWebSearch(params.query, maxWebResults, signal),
+            this.performWebSearch(params.web_query!, maxWebResults, signal),
             SEARCH_TIMEOUT,
             'Web search'
           )
@@ -233,7 +313,16 @@ export class DAIRHybridSearchTool extends BaseTool<
       if (includeCognitions) {
         searchPromises.push(
           this.withTimeout(
-            this.performCognitionSearch(params.query, maxCognitionResults, params.cognition_time_filter || 'all', signal),
+            this.performCognitionSearch(
+              params.cognition_query!,
+              maxCognitionResults,
+              params.cognition_time_filter || 'all',
+              params.cognition_sort || 'hot',
+              signal,
+              params.cognition_topics,
+              params.cognition_source_filter,
+              params.cognition_author_filter
+            ),
             SEARCH_TIMEOUT,
             'Cognition search'
           )
@@ -266,8 +355,9 @@ export class DAIRHybridSearchTool extends BaseTool<
       }
 
       // Merge and rank results
-      const mergedResults = this.mergeAndRankResults(webResults, cognitionResults, params.query, resultLimit);
-      
+      const originalQuery = params.web_query || params.cognition_query || '';
+      const mergedResults = this.mergeAndRankResults(webResults, cognitionResults, originalQuery, resultLimit);
+
       const searchTime = Date.now() - startTime;
       const stats = {
         webResults: webResults.length,
@@ -279,8 +369,14 @@ export class DAIRHybridSearchTool extends BaseTool<
       console.log(`✅ Hybrid search completed in ${searchTime}ms: ${stats.webResults} web + ${stats.cognitionResults} cognitions = ${stats.totalMerged} merged results`);
 
       if (mergedResults.length === 0) {
+        const queryDescription = includeWeb && includeCognitions
+          ? `web: "${params.web_query}", cognitions: "${params.cognition_query}"`
+          : includeWeb
+            ? `web: "${params.web_query}"`
+            : `cognitions: "${params.cognition_query}"`;
+
         return {
-          llmContent: `No results found for query: "${params.query}"`,
+          llmContent: `No results found for queries: ${queryDescription}`,
           returnDisplay: 'No search results found.',
           sources: [],
           searchStats: stats,
@@ -288,16 +384,23 @@ export class DAIRHybridSearchTool extends BaseTool<
       }
 
       // Format results for display
-      const responseText = this.formatResults(params.query, mergedResults, stats);
+      const responseText = this.formatResults(originalQuery, mergedResults, stats);
+
+      const queryDescription = includeWeb && includeCognitions
+        ? `web and cognition searches`
+        : includeWeb
+          ? `web search`
+          : `cognition search`;
 
       return {
         llmContent: responseText,
-        returnDisplay: `Found ${mergedResults.length} hybrid search results for "${params.query}".`,
+        returnDisplay: `Found ${mergedResults.length} hybrid search results from ${queryDescription}.`,
         sources: mergedResults,
         searchStats: stats,
       };
     } catch (error: unknown) {
-      const errorMessage = `Error during hybrid search for query "${params.query}": ${getErrorMessage(error)}`;
+      const queryDescription = params.web_query || params.cognition_query || 'unknown';
+      const errorMessage = `Error during hybrid search for query "${queryDescription}": ${getErrorMessage(error)}`;
       console.error(errorMessage, error);
       return {
         llmContent: `Error: ${errorMessage}`,
@@ -305,6 +408,8 @@ export class DAIRHybridSearchTool extends BaseTool<
       };
     }
   }
+
+
 
   /**
    * Perform web search and convert results to unified format.
@@ -331,6 +436,11 @@ export class DAIRHybridSearchTool extends BaseTool<
         relevanceScore: this.calculateWebRelevanceScore(result, query, index),
         metadata: {
           snippet: result.snippet,
+          // preserve original source position so we can reuse it during final ranking
+          sourcePosition: index,
+          // preserve original url and a canonicalized form for deduplication
+          originalUrl: result.url,
+          originalUrlCanonical: result.url ? this.canonicalizeUrl(result.url) : undefined,
         },
       }));
     } catch (error) {
@@ -346,16 +456,31 @@ export class DAIRHybridSearchTool extends BaseTool<
     query: string,
     maxResults: number,
     timeFilter: string,
+    sort: string,
     signal: AbortSignal,
+    topics?: string[],
+    sourceFilter?: string,
+    authorFilter?: string,
   ): Promise<HybridSearchResult[]> {
     try {
-      const cognitionParams = {
+      const cognitionParams: any = {
         action: 'list' as const,
         search: query,
         limit: maxResults,
         time_filter: timeFilter as any,
-        sort: 'hot' as const, // Use 'hot' for better relevance
+        sort: sort as any,
       };
+
+      // Add optional filters if provided
+      if (topics && topics.length > 0) {
+        cognitionParams.topics = topics;
+      }
+      if (sourceFilter) {
+        cognitionParams.source_filter = sourceFilter;
+      }
+      if (authorFilter) {
+        cognitionParams.author_filter = authorFilter;
+      }
 
       const cognitionResult = await this.cognitionsTool.execute(cognitionParams, signal);
 
@@ -376,6 +501,9 @@ export class DAIRHybridSearchTool extends BaseTool<
           created_at: cognition.created_at,
           likes: cognition.likes,
           topics: cognition.topics,
+          // preserve original source position and original cognition id for dedupe
+          sourcePosition: index,
+          originalId: cognition.id,
         },
       }));
     } catch (error) {
@@ -461,19 +589,28 @@ export class DAIRHybridSearchTool extends BaseTool<
    * Calculate relevance score for web search results.
    */
   private calculateWebRelevanceScore(result: any, query: string, position: number): number {
-    let score = 1.0;
+    let score = 0.9; // Base score for web results
 
     // Position penalty (earlier results are more relevant)
-    score -= position * 0.1;
+    score -= position * 0.05;
 
-    // Title relevance boost
-    if (result.title && this.containsQueryTerms(result.title, query)) {
-      score += 0.3;
+    // Title relevance boost with term frequency
+    if (result.title) {
+      const titleRelevance = this.calculateTextRelevance(result.title, query);
+      score += titleRelevance * 0.4;
     }
 
     // Content relevance boost
-    if (result.snippet && this.containsQueryTerms(result.snippet, query)) {
-      score += 0.2;
+    if (result.snippet || result.content) {
+      const content = result.snippet || result.content;
+      const contentRelevance = this.calculateTextRelevance(content, query);
+      score += contentRelevance * 0.3;
+    }
+
+    // URL quality boost (prefer certain domains)
+    if (result.url) {
+      const urlScore = this.calculateUrlQuality(result.url);
+      score += urlScore * 0.1;
     }
 
     // Ensure score is between 0 and 1
@@ -484,32 +621,73 @@ export class DAIRHybridSearchTool extends BaseTool<
    * Calculate relevance score for cognition results.
    */
   private calculateCognitionRelevanceScore(cognition: any, query: string, position: number): number {
-    let score = 0.8; // Base score for cognitions (slightly lower than web)
+    let score = 0.85; // Base score for cognitions
 
     // Position penalty
-    score -= position * 0.05;
+    score -= position * 0.03;
 
-    // Title relevance boost
-    if (cognition.title && this.containsQueryTerms(cognition.title, query)) {
-      score += 0.4;
+    // Title relevance boost with better text analysis
+    if (cognition.title) {
+      const titleRelevance = this.calculateTextRelevance(cognition.title, query);
+      score += titleRelevance * 0.5;
     }
 
-    // Likes boost (normalized)
+    // Content relevance boost
+    if (cognition.content && cognition.content !== cognition.title) {
+      const contentRelevance = this.calculateTextRelevance(cognition.content, query);
+      score += contentRelevance * 0.3;
+    }
+
+    // Social signals boost
     if (cognition.likes && cognition.likes > 0) {
-      score += Math.min(0.2, cognition.likes * 0.01);
+      // Logarithmic scaling for likes to prevent dominance
+      const likesScore = Math.log(cognition.likes + 1) / Math.log(100); // Normalize to 0-1 range
+      score += Math.min(0.15, likesScore);
     }
 
-    // Topic relevance boost
+    // Topic relevance boost with better matching
     if (cognition.topics && cognition.topics.length > 0) {
-      const topicRelevance = cognition.topics.some((topic: string) =>
-        this.containsQueryTerms(topic, query)
-      );
-      if (topicRelevance) {
-        score += 0.15;
+      let topicRelevance = 0;
+      for (const topic of cognition.topics) {
+        const relevance = this.calculateTextRelevance(topic, query);
+        topicRelevance = Math.max(topicRelevance, relevance);
       }
+      score += topicRelevance * 0.2;
+    }
+
+    // Author reputation boost (if available)
+    if (cognition.author && cognition.author !== 'Unknown') {
+      score += 0.05; // Small boost for known authors
+    }
+
+    // Recency boost (if created_at is available)
+    if (cognition.created_at) {
+      const recencyScore = this.calculateRecencyScore(cognition.created_at);
+      score += recencyScore * 0.1;
     }
 
     return Math.max(0, Math.min(1, score));
+  }
+
+  /**
+   * Calculate recency score based on creation date.
+   */
+  private calculateRecencyScore(createdAt: string): number {
+    try {
+      const createdDate = new Date(createdAt);
+      const now = new Date();
+      const daysDiff = (now.getTime() - createdDate.getTime()) / (1000 * 60 * 60 * 24);
+
+      // Exponential decay: newer content gets higher scores
+      if (daysDiff <= 1) return 1.0;
+      if (daysDiff <= 7) return 0.8;
+      if (daysDiff <= 30) return 0.6;
+      if (daysDiff <= 90) return 0.4;
+      if (daysDiff <= 365) return 0.2;
+      return 0.1;
+    } catch {
+      return 0.5; // Default score if date parsing fails
+    }
   }
 
   /**
@@ -520,6 +698,82 @@ export class DAIRHybridSearchTool extends BaseTool<
     const textLower = text.toLowerCase();
 
     return queryTerms.some(term => textLower.includes(term));
+  }
+
+  /**
+   * Calculate text relevance based on term frequency and coverage.
+   */
+  private calculateTextRelevance(text: string, query: string): number {
+    if (!text || !query) return 0;
+
+    const queryTerms = query.toLowerCase().split(/\s+/).filter(term => term.length > 2);
+    const textLower = text.toLowerCase();
+
+    if (queryTerms.length === 0) return 0;
+
+    let matchedTerms = 0;
+    let totalMatches = 0;
+
+    for (const term of queryTerms) {
+      const matches = (textLower.match(new RegExp(term, 'g')) || []).length;
+      if (matches > 0) {
+        matchedTerms++;
+        totalMatches += matches;
+      }
+    }
+
+    // Calculate coverage (percentage of query terms found)
+    const coverage = matchedTerms / queryTerms.length;
+
+    // Calculate frequency score (normalized by text length)
+    const frequency = Math.min(1, totalMatches / Math.max(1, text.length / 100));
+
+    // Combine coverage and frequency
+    return (coverage * 0.7) + (frequency * 0.3);
+  }
+
+  /**
+   * Calculate URL quality score based on domain reputation.
+   */
+  private calculateUrlQuality(url: string): number {
+    try {
+      const domain = new URL(url).hostname.toLowerCase();
+
+      // High-quality domains
+      const highQualityDomains = [
+        'wikipedia.org', 'github.com', 'stackoverflow.com', 'arxiv.org',
+        'nature.com', 'science.org', 'ieee.org', 'acm.org', 'mit.edu',
+        'stanford.edu', 'harvard.edu', 'cambridge.org', 'springer.com'
+      ];
+
+      // Medium-quality domains
+      const mediumQualityDomains = [
+        'medium.com', 'dev.to', 'techcrunch.com', 'wired.com', 'arstechnica.com',
+        'reuters.com', 'bbc.com', 'cnn.com', 'nytimes.com'
+      ];
+
+      if (highQualityDomains.some(d => domain.includes(d))) {
+        return 1.0;
+      }
+
+      if (mediumQualityDomains.some(d => domain.includes(d))) {
+        return 0.7;
+      }
+
+      // Educational domains
+      if (domain.endsWith('.edu') || domain.endsWith('.ac.uk')) {
+        return 0.8;
+      }
+
+      // Government domains
+      if (domain.endsWith('.gov')) {
+        return 0.6;
+      }
+
+      return 0.3; // Default score for other domains
+    } catch {
+      return 0.3;
+    }
   }
 
   /**
@@ -534,11 +788,35 @@ export class DAIRHybridSearchTool extends BaseTool<
     // Combine all results
     const allResults = [...webResults, ...cognitionResults];
 
-    // Remove duplicates based on title similarity
+    // Remove duplicates preferring canonical URL / original ID when available
     const uniqueResults = this.removeDuplicates(allResults);
 
-    // Sort by relevance score (descending)
-    uniqueResults.sort((a, b) => b.relevanceScore - a.relevanceScore);
+    // Re-calculate relevance scores considering the original query
+    uniqueResults.forEach(result => {
+      // Use preserved sourcePosition if available to keep original ranking signal
+      const pos = (result.metadata && (result.metadata as any).sourcePosition) || 0;
+      if (result.source === 'web') {
+        result.relevanceScore = this.calculateWebRelevanceScore(result, query, pos);
+      } else {
+        result.relevanceScore = this.calculateCognitionRelevanceScore(result, query, pos);
+      }
+    });
+
+    // Sort by relevance score (descending) with source diversity
+    uniqueResults.sort((a, b) => {
+      // Primary sort by relevance score
+      const scoreDiff = b.relevanceScore - a.relevanceScore;
+      if (Math.abs(scoreDiff) > 0.1) {
+        return scoreDiff;
+      }
+
+      // Secondary sort: prefer diversity (alternate between sources)
+      if (a.source !== b.source) {
+        return a.source === 'web' ? -1 : 1; // Slightly prefer web results for ties
+      }
+
+      return scoreDiff;
+    });
 
     // Apply final limit
     return uniqueResults.slice(0, limit);
@@ -549,17 +827,36 @@ export class DAIRHybridSearchTool extends BaseTool<
    */
   private removeDuplicates(results: HybridSearchResult[]): HybridSearchResult[] {
     const unique: HybridSearchResult[] = [];
+
+    // We'll track seen canonical urls and seen original ids first
+    const seenCanonicalUrls = new Set<string>();
+    const seenOriginalIds = new Set<string>();
     const seenTitles = new Set<string>();
 
     for (const result of results) {
+      // Prefer canonical url dedupe
+      const meta: any = result.metadata || {};
+
+      if (meta.originalUrlCanonical) {
+        if (seenCanonicalUrls.has(meta.originalUrlCanonical)) {
+          continue;
+        }
+      }
+
+      if (meta.originalId) {
+        if (seenOriginalIds.has(meta.originalId)) {
+          continue;
+        }
+      }
+
       const normalizedTitle = result.title.toLowerCase().trim();
 
-      // Check for exact title matches
+      // Exact title match
       if (seenTitles.has(normalizedTitle)) {
         continue;
       }
 
-      // Check for similar titles (simple similarity check)
+      // Fallback: title similarity
       let isDuplicate = false;
       for (const existingTitle of seenTitles) {
         if (this.areTitlesSimilar(normalizedTitle, existingTitle)) {
@@ -570,11 +867,32 @@ export class DAIRHybridSearchTool extends BaseTool<
 
       if (!isDuplicate) {
         unique.push(result);
+        // record seen signatures
+        if (meta.originalUrlCanonical) seenCanonicalUrls.add(meta.originalUrlCanonical);
+        if (meta.originalId) seenOriginalIds.add(meta.originalId);
         seenTitles.add(normalizedTitle);
       }
     }
 
     return unique;
+  }
+
+  /**
+   * Return a simple canonicalized URL string for deduplication (strip protocol, www, trailing slash, query params ordering)
+   */
+  private canonicalizeUrl(raw: string): string {
+    try {
+      const u = new URL(raw);
+      const host = u.hostname.replace(/^www\./, '').toLowerCase();
+      // Keep pathname, remove trailing slash
+      let path = u.pathname.replace(/\/$/, '').toLowerCase();
+      // Sort query params deterministically
+      const params = Array.from(u.searchParams.entries()).sort();
+      const query = params.map(([k, v]) => `${k}=${v}`).join('&');
+      return `${host}${path ? '/' + path : ''}${query ? '?' + query : ''}`;
+    } catch {
+      return raw.toLowerCase();
+    }
   }
 
   /**
@@ -592,7 +910,7 @@ export class DAIRHybridSearchTool extends BaseTool<
     const commonWords = words1.filter(word => words2.includes(word));
     const similarity = commonWords.length / Math.min(words1.length, words2.length);
 
-    return similarity > 0.6; // 60% similarity threshold
+    return similarity > 0.8; // 80% similarity threshold
   }
 
   /**
@@ -670,15 +988,28 @@ export class DAIRHybridSearchTool extends BaseTool<
     name: string;
     description: string;
     capabilities: string[];
+    optimizations: string[];
   } {
     return {
       name: 'DAIR Hybrid Search',
-      description: 'Advanced search combining web search and cognition knowledge base',
+      description: 'Advanced search combining web search and cognition knowledge base with intelligent query optimization',
       capabilities: [
         'Parallel web and cognition search',
-        'Relevance-based ranking',
+        'Intelligent query optimization for different sources',
+        'Advanced relevance-based ranking',
         'Configurable result limits and filters',
         'Real-time search statistics',
+        'Source diversity in results',
+        'Duplicate detection and removal',
+      ],
+      optimizations: [
+        'Automatic keyword extraction for cognition search',
+        'Natural language preservation for web search',
+        'Multi-factor relevance scoring',
+        'Social signals integration',
+        'Recency-based scoring',
+        'Domain quality assessment',
+        'Topic and source filtering',
       ],
     };
   }

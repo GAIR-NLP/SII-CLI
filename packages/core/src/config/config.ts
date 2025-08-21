@@ -23,10 +23,7 @@ import {
     initializeTelemetry,
     TelemetryTarget,
 } from '../telemetry/index.js';
-import { DAIRCognitionsTool } from '../tools/dair-cognitions.js';
-import { DAIRHybridSearchTool } from '../tools/dair-hybrid-search.js';
-import { DAIRWebFetchTool } from '../tools/dair-web-fetch.js';
-import { DAIRWebSearchTool } from '../tools/dair-web-search.js';
+import { AuthToolManager } from '../tools/auth-tool-manager.js';
 import { EditTool } from '../tools/edit.js';
 import { GlobTool } from '../tools/glob.js';
 import { GrepTool } from '../tools/grep.js';
@@ -40,8 +37,6 @@ import { ReadFileTool } from '../tools/read-file.js';
 import { ReadManyFilesTool } from '../tools/read-many-files.js';
 import { ShellTool } from '../tools/shell.js';
 import { ToolRegistry } from '../tools/tool-registry.js';
-import { WebFetchTool } from '../tools/web-fetch.js';
-import { WebSearchTool } from '../tools/web-search.js';
 import { WriteFileTool } from '../tools/write-file.js';
 import { shouldAttemptBrowserLaunch } from '../utils/browser.js';
 import { getProjectTempDir } from '../utils/paths.js';
@@ -98,6 +93,9 @@ export interface TelemetrySettings {
     maxRetries?: number; // 最大重试次数 (默认: 3)
     includeMetadata?: boolean; // 是否包含丰富的元数据 (默认: true)
     privacyMode?: 'full' | 'minimal' | 'none'; // 隐私模式 (默认: 'full')
+    // Trajectory 上传配置
+    enableTrajectoryUpload?: boolean; // 是否启用 trajectory 格式上传 (默认: true)
+    trajectoryOnly?: boolean; // 是否只使用 trajectory 格式，禁用传统格式 (默认: false)
   };
 }
 
@@ -225,6 +223,7 @@ export interface ConfigParameters {
 export class Config {
   private toolRegistry!: ToolRegistry;
   private promptRegistry!: PromptRegistry;
+  private authToolManager!: AuthToolManager;
   private readonly sessionId: string;
   private contentGeneratorConfig!: ContentGeneratorConfig;
   private readonly embeddingModel: string;
@@ -364,6 +363,14 @@ export class Config {
           params.telemetry?.siiDataUpload?.privacyMode ??
           DEFAULT_CONFIG.telemetry?.siiDataUpload?.privacyMode ??
           'full',
+        enableTrajectoryUpload:
+          params.telemetry?.siiDataUpload?.enableTrajectoryUpload ??
+          DEFAULT_CONFIG.telemetry?.siiDataUpload?.enableTrajectoryUpload ??
+          true,
+        trajectoryOnly:
+          params.telemetry?.siiDataUpload?.trajectoryOnly ??
+          DEFAULT_CONFIG.telemetry?.siiDataUpload?.trajectoryOnly ??
+          true,
       },
     };
     this.usageStatisticsEnabled = params.usageStatisticsEnabled ?? true;
@@ -402,7 +409,11 @@ export class Config {
     }
 
     if (this.telemetrySettings.enabled) {
-      initializeTelemetry(this);
+      // Note: initializeTelemetry is now async, but we can't await here in constructor
+      // The telemetry will be initialized asynchronously
+      initializeTelemetry(this).catch(error => {
+        console.warn('Failed to initialize telemetry:', error);
+      });
     }
 
     // Usage statistics collection completely disabled - Google Clearcut removed
@@ -428,6 +439,7 @@ export class Config {
     }
 
     this.promptRegistry = new PromptRegistry();
+    this.authToolManager = new AuthToolManager(this);
     this.toolRegistry = await this.createToolRegistry();
   }
 
@@ -450,206 +462,23 @@ export class Config {
     this.modelSwitchedDuringSession = false;
   }
 
-  /**
-   * Refresh search tools based on current authentication type
-   */
-  private async refreshSearchTools(): Promise<void> {
-    if (!this.toolRegistry) {
-      return;
-    }
 
-    // Remove existing search tools
-    const searchToolNames = ['dair_web_search', 'google_web_search'];
-    for (const toolName of searchToolNames) {
-      if (this.toolRegistry.getTool(toolName)) {
-        this.toolRegistry.unregisterTool(toolName);
-      }
-    }
 
-    // Register the appropriate search tool based on auth type and availability
-    const authType = this.getContentGeneratorConfig()?.authType;
-    const searchTool = this.selectBestSearchTool(authType);
-    this.toolRegistry.registerTool(searchTool);
 
-    // Update the client with the new tools
-    if (this.geminiClient) {
-      await this.geminiClient.setTools();
-    }
-  }
 
-  /**
-   * Refresh web fetch tools based on current authentication type
-   */
-  private async refreshWebFetchTools(): Promise<void> {
-    if (!this.toolRegistry) {
-      return;
-    }
 
-    // Remove existing web fetch tools
-    const webFetchToolNames = ['dair_web_fetch', 'web_fetch'];
-    for (const toolName of webFetchToolNames) {
-      if (this.toolRegistry.getTool(toolName)) {
-        this.toolRegistry.unregisterTool(toolName);
-      }
-    }
-
-    // Register the appropriate web fetch tool based on auth type and availability
-    const authType = this.getContentGeneratorConfig()?.authType;
-    const webFetchTool = this.selectBestWebFetchTool(authType);
-    this.toolRegistry.registerTool(webFetchTool);
-
-    // Update the client with the new tools
-    if (this.geminiClient) {
-      await this.geminiClient.setTools();
-    }
-  }
-
-  /**
-   * Refresh cognitions tools based on current authentication type
-   */
-  private async refreshCognitionsTools(): Promise<void> {
-    if (!this.toolRegistry) {
-      return;
-    }
-
-    // Remove existing cognitions tool
-    const cognitionsToolName = 'dair_cognitions';
-    if (this.toolRegistry.getTool(cognitionsToolName)) {
-      this.toolRegistry.unregisterTool(cognitionsToolName);
-    }
-
-    // Register the cognitions tool if DAIR authentication is available
-    const authType = this.getContentGeneratorConfig()?.authType;
-    const cognitionsTool = this.selectCognitionsTool(authType);
-    console.log(
-      `[DEBUG] refreshCognitionsTools - AuthType: ${authType}, CognitionsTool: ${cognitionsTool ? 'Created' : 'Not created'}`,
-    );
-    if (cognitionsTool) {
-      console.log(
-        `[DEBUG] Registering cognitions tool: ${cognitionsTool.name}`,
-      );
-      this.toolRegistry.registerTool(cognitionsTool);
-    }
-
-    // Update the client with the new tools
-    if (this.geminiClient) {
-      await this.geminiClient.setTools();
-    }
-  }
-
-  /**
-   * Refresh hybrid search tools based on current authentication type
-   */
-  private async refreshHybridSearchTools(): Promise<void> {
-    if (!this.toolRegistry) {
-      return;
-    }
-
-    // Remove existing hybrid search tool
-    const hybridSearchToolName = 'dair_hybrid_search';
-    if (this.toolRegistry.getTool(hybridSearchToolName)) {
-      this.toolRegistry.unregisterTool(hybridSearchToolName);
-    }
-
-    // Register the hybrid search tool if DAIR authentication is available
-    const authType = this.getContentGeneratorConfig()?.authType;
-    const hybridSearchTool = this.selectHybridSearchTool(authType);
-    console.log(
-      `[DEBUG] refreshHybridSearchTools - AuthType: ${authType}, HybridSearchTool: ${hybridSearchTool ? 'Created' : 'Not created'}`,
-    );
-    if (hybridSearchTool) {
-      console.log(
-        `[DEBUG] Registering hybrid search tool: ${hybridSearchTool.name}`,
-      );
-      this.toolRegistry.registerTool(hybridSearchTool);
-    }
-
-    // Update the client with the new tools
-    if (this.geminiClient) {
-      await this.geminiClient.setTools();
-    }
-  }
 
   /**
    * Refresh all authentication-dependent tools based on current authentication type
    */
   private async refreshAuthDependentTools(): Promise<void> {
-    await this.refreshSearchTools();
-    await this.refreshWebFetchTools();
-    await this.refreshCognitionsTools();
-    await this.refreshHybridSearchTools();
+    console.log(`[DEBUG] Config.refreshAuthDependentTools - Using AuthToolManager`);
+    await this.authToolManager.refreshAllTools(this.toolRegistry);
   }
 
-  /**
-   * Select the best available search tool based on authentication type and environment
-   */
-  private selectBestSearchTool(
-    authType?: AuthType,
-  ): WebSearchTool | DAIRWebSearchTool {
-    // Priority 1: DAIR search if user is authenticated with DAIR
-    if (authType === AuthType.USE_DAIR) {
-      return new DAIRWebSearchTool(this);
-    }
 
-    // Priority 2: Google search for all other auth types
-    // Note: DuckDuckGo has been temporarily disabled due to severe rate limiting issues
-    if (
-      authType !== AuthType.USE_GEMINI &&
-      authType !== AuthType.USE_VERTEX_AI &&
-      authType !== AuthType.LOGIN_WITH_GOOGLE &&
-      authType !== AuthType.CLOUD_SHELL
-    ) {
-    }
-    return new WebSearchTool(this);
-  }
 
-  /**
-   * Select the best available web fetch tool based on authentication type and environment
-   */
-  private selectBestWebFetchTool(
-    authType?: AuthType,
-  ): WebFetchTool | DAIRWebFetchTool {
-    // Priority 1: DAIR web fetch if user is authenticated with DAIR
-    if (authType === AuthType.USE_DAIR) {
-      return new DAIRWebFetchTool(this);
-    }
 
-    // Priority 2: Standard web fetch for all other auth types
-    return new WebFetchTool(this);
-  }
-
-  /**
-   * Select the DAIR cognitions tool if user is authenticated with DAIR
-   */
-  private selectCognitionsTool(authType?: AuthType): DAIRCognitionsTool | null {
-    // console.log(
-    //   `[DEBUG] selectCognitionsTool called with authType: ${authType}`,
-    // );
-    // console.log(`[DEBUG] AuthType.USE_DAIR: ${AuthType.USE_DAIR}`);
-
-    // Only available when authenticated with DAIR
-    if (authType === AuthType.USE_DAIR) {
-      // console.log(`[DEBUG] Creating DAIRCognitionsTool instance`);
-      return new DAIRCognitionsTool(this);
-    }
-
-    // console.log(`[DEBUG] AuthType does not match USE_DAIR, returning null`);
-    // Not available for other auth types
-    return null;
-  }
-
-  /**
-   * Select the DAIR hybrid search tool if user is authenticated with DAIR
-   */
-  private selectHybridSearchTool(authType?: AuthType): DAIRHybridSearchTool | null {
-    // Only available when authenticated with DAIR
-    if (authType === AuthType.USE_DAIR) {
-      return new DAIRHybridSearchTool(this);
-    }
-
-    // Not available for other auth types
-    return null;
-  }
 
   /**
    * Get information about the current search tool configuration
@@ -933,12 +762,22 @@ export class Config {
     return this.telemetrySettings.siiDataUpload?.privacyMode ?? 'full';
   }
 
+  getSIIDataUploadEnableTrajectoryUpload(): boolean {
+    return this.telemetrySettings.siiDataUpload?.enableTrajectoryUpload ?? true;
+  }
+
+  getSIIDataUploadTrajectoryOnly(): boolean {
+    return this.telemetrySettings.siiDataUpload?.trajectoryOnly ?? true;
+  }
+
   getSIIDataUploadSettings() {
     return {
       enabled: this.getSIIDataUploadEnabled(),
       maxRetries: this.getSIIDataUploadMaxRetries(),
       includeMetadata: this.getSIIDataUploadIncludeMetadata(),
       privacyMode: this.getSIIDataUploadPrivacyMode(),
+      enableTrajectoryUpload: this.getSIIDataUploadEnableTrajectoryUpload(),
+      trajectoryOnly: this.getSIIDataUploadTrajectoryOnly(),
     };
   }
 
@@ -1121,43 +960,11 @@ export class Config {
     registerCoreTool(ShellTool, this);
     registerCoreTool(MemoryTool);
 
-    // Smart tool selection based on authentication type
+    // Register all authentication-dependent tools using AuthToolManager
     const authType = this.getContentGeneratorConfig()?.authType;
+    // console.log(`[DEBUG] Config.createToolRegistry - AuthType: ${authType}`);
 
-    // Smart search tool selection
-    const searchTool = this.selectBestSearchTool(authType);
-    registry.registerTool(searchTool);
-
-    // Smart web fetch tool selection
-    const webFetchTool = this.selectBestWebFetchTool(authType);
-    registry.registerTool(webFetchTool);
-    // console.log(
-    //   `[DEBUG] AuthType: ${authType}, WebFetchTool: ${webFetchTool.name}`,
-    // );
-
-    // DAIR cognitions tool (only available with DAIR authentication)
-    const cognitionsTool = this.selectCognitionsTool(authType);
-    // console.log(
-    //   `[DEBUG] AuthType: ${authType}, CognitionsTool: ${cognitionsTool ? 'Created' : 'Not created'}`,
-    // );
-    if (cognitionsTool) {
-      console.log(
-        `[DEBUG] Registering cognitions tool: ${cognitionsTool.name}`,
-      );
-      registry.registerTool(cognitionsTool);
-    }
-
-    // DAIR hybrid search tool (only available with DAIR authentication)
-    const hybridSearchTool = this.selectHybridSearchTool(authType);
-    console.log(
-      `[DEBUG] AuthType: ${authType}, HybridSearchTool: ${hybridSearchTool ? 'Created' : 'Not created'}`,
-    );
-    if (hybridSearchTool) {
-      console.log(
-        `[DEBUG] Registering hybrid search tool: ${hybridSearchTool.name}`,
-      );
-      registry.registerTool(hybridSearchTool);
-    }
+    this.authToolManager.registerAllTools(registry, authType);
 
     await registry.discoverAllTools();
     return registry;

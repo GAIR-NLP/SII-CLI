@@ -5,20 +5,21 @@
  */
 
 import React, {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
+    createContext,
+    useCallback,
+    useContext,
+    useEffect,
+    useMemo,
+    useState,
 } from 'react';
 
 import {
-  ModelMetrics,
-  SessionMetrics,
-  uiTelemetryService,
-  conversationLogger,
-  Config,
+    Config,
+    conversationLogger,
+    getCoreSystemPrompt,
+    ModelMetrics,
+    SessionMetrics,
+    uiTelemetryService,
 } from '@gair/sii-cli-core';
 
 // --- Interface Definitions ---
@@ -54,7 +55,7 @@ interface SessionStatsContextValue {
   startNewPrompt: () => void;
   getPromptCount: () => number;
   resetSession: () => void;
-  startConversationLogging: () => void;
+  startConversationLogging: () => Promise<void>;
 }
 
 // --- Context Definition ---
@@ -146,7 +147,7 @@ export const SessionStatsProvider: React.FC<{
     });
   }, []);
 
-  const startConversationLogging = useCallback(() => {
+  const startConversationLogging = useCallback(async () => {
     if (conversationLogger.isLoggingEnabled()) {
       const authType = config.getContentGeneratorConfig()?.authType;
       // Only start if we have a valid authentication type
@@ -154,17 +155,35 @@ export const SessionStatsProvider: React.FC<{
         const model = config.getModel();
         const sessionId = config.getSessionId();
 
-        // Get system instruction from prompts
-        const systemPromptMappings = config.getSystemPromptMappings();
-        const systemInstruction =
-          systemPromptMappings?.[0]?.template || undefined;
+        // Get system instruction from prompts - use the actual resolved system prompt
+        const systemInstruction = getCoreSystemPrompt();
 
-        conversationLogger.startSession(
-          sessionId,
-          model,
-          authType.toString(),
-          systemInstruction,
-        );
+        // Get available tools for the session
+        try {
+          const toolRegistry = await config.getToolRegistry();
+          const tools = toolRegistry.getAllTools().map(tool => ({
+            name: tool.name,
+            description: tool.description,
+            parameters: tool.schema.parameters,
+          }));
+
+          conversationLogger.startSession(
+            sessionId,
+            model,
+            authType.toString(),
+            systemInstruction,
+            tools,
+          );
+        } catch (error) {
+          // If tool registry fails, start session without tools
+          console.warn('Failed to get tool registry for conversation logging:', error);
+          conversationLogger.startSession(
+            sessionId,
+            model,
+            authType.toString(),
+            systemInstruction,
+          );
+        }
       }
     }
   }, [config]);

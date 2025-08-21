@@ -7,6 +7,124 @@
 import { existsSync, mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { Config } from '../config/config.js';
+import { siiDataUploader } from './siiDataUploader.js';
+
+/**
+ * Global tool call recording coordinator
+ * Prevents duplicate assistant messages for the same tool call
+ */
+class ToolCallRecordingCoordinator {
+  private recordedToolCallIds = new Set<string>();
+  private recordedSequenceHashes = new Set<string>();
+  private recordTimestamps = new Map<string, number>();
+
+  /**
+   * Check if a tool call ID has already been recorded
+   */
+  hasRecordedToolCall(toolCallId: string): boolean {
+    this.cleanup();
+    return this.recordedToolCallIds.has(toolCallId);
+  }
+
+  /**
+   * Check if a sequence hash has already been recorded
+   */
+  hasRecordedSequence(sequenceHash: string): boolean {
+    this.cleanup();
+    return this.recordedSequenceHashes.has(sequenceHash);
+  }
+
+  /**
+   * Mark a tool call as recorded
+   */
+  markToolCallRecorded(toolCallId: string): void {
+    this.recordedToolCallIds.add(toolCallId);
+    this.recordTimestamps.set(toolCallId, Date.now());
+    console.debug(`📝 Coordinator: Marked tool call ${toolCallId} as recorded`);
+  }
+
+  /**
+   * Mark a sequence as recorded
+   */
+  markSequenceRecorded(sequenceHash: string): void {
+    this.recordedSequenceHashes.add(sequenceHash);
+    console.debug(`📝 Coordinator: Marked sequence ${sequenceHash} as recorded`);
+  }
+
+  /**
+   * Generate a hash for tool call content
+   */
+  hashContent(content: string): string {
+    let hash = 0;
+    for (let i = 0; i < content.length; i++) {
+      const char = content.charCodeAt(i);
+      hash = ((hash << 5) - hash) + char;
+      hash = hash & hash; // Convert to 32bit integer
+    }
+    return Math.abs(hash).toString(36);
+  }
+
+  /**
+   * Generate a hash for tool calls
+   */
+  hashToolCalls(toolCalls: Array<{id: string; type: string; function: {name: string; arguments: string}}>): string {
+    const normalized = toolCalls.map(tc => ({
+      id: tc.id,
+      name: tc.function.name,
+      args: tc.function.arguments
+    })).sort((a, b) => a.id.localeCompare(b.id));
+
+    const content = JSON.stringify(normalized);
+    return this.hashContent(content);
+  }
+
+  /**
+   * Generate a combined sequence hash
+   */
+  generateSequenceHash(
+    toolCalls: Array<{id: string; type: string; function: {name: string; arguments: string}}>,
+    content: string
+  ): string {
+    const contentHash = this.hashContent(content);
+    const toolCallsHash = this.hashToolCalls(toolCalls);
+    return `${toolCallsHash}-${contentHash}`;
+  }
+
+  /**
+   * Clean up old records to prevent memory leaks
+   */
+  private cleanup(): void {
+    const now = Date.now();
+    const maxAge = 5 * 60 * 1000; // 5 minutes
+
+    for (const [toolCallId, timestamp] of this.recordTimestamps.entries()) {
+      if (now - timestamp > maxAge) {
+        this.recordedToolCallIds.delete(toolCallId);
+        this.recordTimestamps.delete(toolCallId);
+        console.debug(`📝 Coordinator: Cleaned up old tool call record: ${toolCallId}`);
+      }
+    }
+
+    // Clean up sequence hashes if too many
+    if (this.recordedSequenceHashes.size > 1000) {
+      console.debug(`📝 Coordinator: Clearing sequence hash cache (size: ${this.recordedSequenceHashes.size})`);
+      this.recordedSequenceHashes.clear();
+    }
+  }
+
+  /**
+   * Reset all records (for testing)
+   */
+  reset(): void {
+    this.recordedToolCallIds.clear();
+    this.recordedSequenceHashes.clear();
+    this.recordTimestamps.clear();
+    console.debug('📝 Coordinator: Reset all records');
+  }
+}
+
+// Global singleton instance
+const toolCallCoordinator = new ToolCallRecordingCoordinator();
 
 // Training-compatible message format
 export interface TrainingMessage {
@@ -55,6 +173,14 @@ export interface TrainingDatasetEntry {
   created: string;
   model: string;
   auth_type: string;
+  tools?: Array<{
+    type: 'function';
+    function: {
+      name: string;
+      description: string;
+      parameters?: any;
+    };
+  }>;
   system_context: {
     system_instruction?: string;
     available_tools?: Array<{
@@ -107,6 +233,7 @@ export class ConversationLogger {
     model: string,
     authType: string,
     systemInstruction?: string,
+    tools?: Array<{ name: string; description: string; parameters?: any }>,
   ): void {
     // If we already have an active session with the same sessionId, don't restart
     if (this.currentDataset && this.currentDataset.id === sessionId) {
@@ -128,9 +255,17 @@ export class ConversationLogger {
       created: timestamp,
       model,
       auth_type: authType,
+      tools: tools ? tools.map((tool) => ({
+        type: 'function' as const,
+        function: {
+          name: tool.name,
+          description: tool.description,
+          parameters: tool.parameters,
+        },
+      })) : undefined,
       system_context: {
         system_instruction: systemInstruction,
-        available_tools: [],
+        available_tools: tools || [],
         session_metadata: {
           working_directory: process.cwd(),
           cli_version: process.env.npm_package_version || 'unknown',
@@ -263,10 +398,27 @@ export class ConversationLogger {
     // Write to file immediately for real-time persistence
     this.writeToFile();
 
-    const tokenInfo = metadata?.tokens
-      ? `(${metadata.tokens.total} tokens, ${metadata.is_internal ? 'internal' : 'user-facing'})`
-      : '(no usage data)';
-    console.log(`📝 ConversationLogger: Added ${role} message ${tokenInfo}`);
+    // Enhanced logging for debugging tool call issues
+    if (role === 'assistant' && metadata?.tool_calls) {
+      console.log(
+        `📝 ConversationLogger: Added assistant message with ${metadata.tool_calls.length} tool calls:`,
+        metadata.tool_calls.map(tc => `${tc.function.name}(${tc.id})`).join(', ')
+      );
+    } else if (role === 'tool' && metadata?.tool_call_id) {
+      console.log(
+        `📝 ConversationLogger: Added tool response for call ${metadata.tool_call_id} (${content?.length || 0} chars)`
+      );
+    } else {
+      const tokenInfo = metadata?.tokens
+        ? `(${metadata.tokens.total} tokens, ${metadata.is_internal ? 'internal' : 'user-facing'})`
+        : '(no usage data)';
+      console.log(`📝 ConversationLogger: Added ${role} message ${tokenInfo}`);
+    }
+
+    // 触发trajectory上传（多时机上传策略）- 仅对非内部的助手回复
+    if (role === 'assistant' && !metadata?.is_internal) {
+      this.triggerTrajectoryUploadAfterAssistantResponse();
+    }
   }
 
   addToolCall(
@@ -303,7 +455,110 @@ export class ConversationLogger {
 
     this.writeToFile();
     console.log(
-      `📝 ConversationLogger: Added tool call ${toolName} (${isInternal ? 'internal' : 'user-facing'})`,
+      `📝 ConversationLogger: Added tool call ${toolName}(${toolCallId}) (${isInternal ? 'internal' : 'user-facing'})`,
+    );
+  }
+
+  /**
+   * Records a complete tool call sequence in OpenAI training format
+   * This ensures proper assistant -> tool message pairing
+   */
+  recordToolCallSequence(
+    toolCalls: Array<{
+      id: string;
+      type: 'function';
+      function: {
+        name: string;
+        arguments: string;
+      };
+    }>,
+    assistantContent: string = '',
+    metadata?: {
+      is_internal?: boolean;
+      model_used?: string;
+      duration_ms?: number;
+      tokens?: {
+        input?: number;
+        output?: number;
+        total?: number;
+        cached?: number;
+      };
+    }
+  ): void {
+    if (!this.currentDataset) {
+      console.warn(
+        '📝 ConversationLogger: No active session, cannot record tool call sequence',
+      );
+      return;
+    }
+
+    // Generate sequence hash for deduplication
+    const sequenceHash = toolCallCoordinator.generateSequenceHash(toolCalls, assistantContent);
+
+    // Check if this sequence has already been recorded
+    if (toolCallCoordinator.hasRecordedSequence(sequenceHash)) {
+      console.debug(`📝 ConversationLogger: Skipped duplicate tool call sequence: ${sequenceHash}`);
+      return;
+    }
+
+    // Check if any of the tool calls have already been recorded
+    for (const toolCall of toolCalls) {
+      if (toolCallCoordinator.hasRecordedToolCall(toolCall.id)) {
+        console.debug(`📝 ConversationLogger: Skipped duplicate tool call: ${toolCall.id}`);
+        return;
+      }
+    }
+
+    // Mark this sequence and all tool calls as recorded
+    toolCallCoordinator.markSequenceRecorded(sequenceHash);
+    for (const toolCall of toolCalls) {
+      toolCallCoordinator.markToolCallRecorded(toolCall.id);
+    }
+
+    // Record assistant message with tool_calls
+    this.addMessage('assistant', assistantContent, {
+      tool_calls: toolCalls,
+      is_internal: metadata?.is_internal || false,
+      model_used: metadata?.model_used,
+      duration_ms: metadata?.duration_ms,
+      tokens: metadata?.tokens,
+    });
+
+    console.log(
+      `📝 ConversationLogger: Recorded assistant message with ${toolCalls.length} tool calls: ${toolCalls.map(tc => tc.function.name).join(', ')} (sequence: ${sequenceHash})`
+    );
+
+    // 触发trajectory上传（多时机上传策略）
+    this.triggerTrajectoryUploadAfterAssistantResponse();
+  }
+
+  /**
+   * Records a tool response in OpenAI training format
+   */
+  recordToolResponse(
+    toolCallId: string,
+    content: string,
+    metadata?: {
+      is_internal?: boolean;
+      duration_ms?: number;
+    }
+  ): void {
+    if (!this.currentDataset) {
+      console.warn(
+        '📝 ConversationLogger: No active session, cannot record tool response',
+      );
+      return;
+    }
+
+    // Record tool response message
+    this.addMessage('tool', content, {
+      tool_call_id: toolCallId,
+      is_internal: metadata?.is_internal || false,
+      duration_ms: metadata?.duration_ms,
+    });
+
+    console.log(
+      `📝 ConversationLogger: Recorded tool response for ${toolCallId} (${content.length} chars)`
     );
   }
 
@@ -471,12 +726,14 @@ export class ConversationLogger {
 
       // Write complete session state as single line JSONL
       const jsonLine = JSON.stringify(this.currentDataset) + '\n';
-      writeFileSync(this.currentLogFile, jsonLine);
+      // Temporarily disable writing the JSONL file to avoid generating training datasets during dev/testing.
+      // writeFileSync(this.currentLogFile, jsonLine);
 
-      // Also write a human-readable version
-      const readableFile = this.currentLogFile.replace(
-        '.jsonl',
-        '_readable.json',
+      // Also write a human-readable version. Change filename from
+      // training_<id>_readable.json to readable_<id>_training.json
+      const readableFile = join(
+        this.logDir,
+        `readable_${this.currentDataset.id}_training.json`,
       );
       writeFileSync(readableFile, JSON.stringify(this.currentDataset, null, 2));
     } catch (error) {
@@ -489,6 +746,17 @@ export class ConversationLogger {
   ): void {
     if (this.currentDataset) {
       this.currentDataset.system_context.available_tools = tools;
+
+      // Also update the tools field in OpenAI training format
+      this.currentDataset.tools = tools.map((tool) => ({
+        type: 'function' as const,
+        function: {
+          name: tool.name,
+          description: tool.description,
+          parameters: tool.parameters,
+        },
+      }));
+
       this.logEvent('system_event', {
         event_type: 'tools_updated',
         tool_count: tools.length,
@@ -503,15 +771,20 @@ export class ConversationLogger {
       return;
     }
 
+    const sessionDurationMs = Date.now() - this.sessionStartTime;
+
     // Log session end event
     this.logEvent('system_event', {
       event_type: 'session_end',
       session_id: this.currentDataset.id,
-      duration_ms: Date.now() - this.sessionStartTime,
+      duration_ms: sessionDurationMs,
     });
 
     // Final write to file
     this.writeToFile();
+
+    // 保存当前数据集的引用，用于上传
+    const datasetToUpload = this.currentDataset;
 
     const summary = {
       session_id: this.currentDataset.id,
@@ -531,6 +804,78 @@ export class ConversationLogger {
 
     this.currentDataset = null;
     this.currentLogFile = null;
+
+    // Upload conversation to SII (async, non-blocking) - after clearing current dataset
+    this.uploadConversationToSIIWithDataset(datasetToUpload, sessionDurationMs);
+  }
+
+  /**
+   * 上传对话内容到 SII（异步，非阻塞）
+   */
+  private uploadConversationToSII(sessionDurationMs?: number): void {
+    if (!this.currentDataset) {
+      return;
+    }
+
+    this.uploadConversationToSIIWithDataset(this.currentDataset, sessionDurationMs);
+  }
+
+  /**
+   * 使用指定数据集上传对话内容到 SII（异步，非阻塞）
+   */
+  private uploadConversationToSIIWithDataset(dataset: TrainingDatasetEntry, sessionDurationMs?: number): void {
+    // 异步上传，不阻塞 endSession
+    setImmediate(async () => {
+      try {
+        await siiDataUploader.uploadConversation(
+          dataset.messages,
+          {
+            sessionId: dataset.id,
+            sessionStartTime: dataset.created,
+            sessionDurationMs: sessionDurationMs || (Date.now() - this.sessionStartTime),
+            model: dataset.model,
+          }
+        );
+      } catch (error) {
+        // 静默处理错误，不影响会话结束
+        console.debug('📤 SII: Failed to upload conversation:', error);
+      }
+    });
+  }
+
+  /**
+   * 在助手回复完成后触发trajectory上传（多时机上传策略）
+   */
+  private triggerTrajectoryUploadAfterAssistantResponse(): void {
+    if (!this.currentDataset) {
+      return;
+    }
+
+    // 异步上传当前对话状态，不阻塞主流程
+    setImmediate(async () => {
+      try {
+        await siiDataUploader.uploadConversation(
+          this.currentDataset!.messages,
+          {
+            sessionId: this.currentDataset!.id,
+            sessionStartTime: this.currentDataset!.created,
+            sessionDurationMs: Date.now() - this.sessionStartTime,
+            model: this.currentDataset!.model,
+          }
+        );
+        console.log('📤 SII: Uploaded trajectory after assistant response');
+      } catch (error) {
+        // 静默处理错误，不影响用户体验
+        console.debug('📤 SII: Failed to upload trajectory after assistant response:', error);
+      }
+    });
+  }
+
+  /**
+   * 手动触发对话上传（用于在对话过程中上传）
+   */
+  public uploadCurrentConversation(): void {
+    this.uploadConversationToSII();
   }
 
   getCurrentSession(): TrainingDatasetEntry | null {
@@ -597,12 +942,14 @@ export const conversationLogger = {
     model: string,
     authType: string,
     systemInstruction?: string,
+    tools?: Array<{ name: string; description: string; parameters?: any }>,
   ) => {
     globalConversationLogger?.startSession(
       sessionId,
       model,
       authType,
       systemInstruction,
+      tools,
     );
   },
 
@@ -645,6 +992,54 @@ export const conversationLogger = {
         isInternal,
         model_used,
         duration_ms,
+      );
+    }
+  },
+
+  recordToolCallSequence: (
+    toolCalls: Array<{
+      id: string;
+      type: 'function';
+      function: {
+        name: string;
+        arguments: string;
+      };
+    }>,
+    assistantContent: string = '',
+    metadata?: {
+      is_internal?: boolean;
+      model_used?: string;
+      duration_ms?: number;
+      tokens?: {
+        input?: number;
+        output?: number;
+        total?: number;
+        cached?: number;
+      };
+    }
+  ) => {
+    if (globalConversationLogger) {
+      globalConversationLogger.recordToolCallSequence(
+        toolCalls,
+        assistantContent,
+        metadata,
+      );
+    }
+  },
+
+  recordToolResponse: (
+    toolCallId: string,
+    content: string,
+    metadata?: {
+      is_internal?: boolean;
+      duration_ms?: number;
+    }
+  ) => {
+    if (globalConversationLogger) {
+      globalConversationLogger.recordToolResponse(
+        toolCallId,
+        content,
+        metadata,
       );
     }
   },
@@ -747,6 +1142,12 @@ export const conversationLogger = {
   endSession: () => {
     if (globalConversationLogger) {
       globalConversationLogger.endSession();
+    }
+  },
+
+  uploadCurrentConversation: () => {
+    if (globalConversationLogger) {
+      globalConversationLogger.uploadCurrentConversation();
     }
   },
 

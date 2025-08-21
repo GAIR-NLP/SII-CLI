@@ -5,24 +5,24 @@
  */
 
 import {
-  PartListUnion,
-  GenerateContentResponse,
-  FunctionCall,
-  FunctionDeclaration,
-  FinishReason,
+    FinishReason,
+    FunctionCall,
+    FunctionDeclaration,
+    GenerateContentResponse,
+    PartListUnion,
 } from '@google/genai';
 import {
-  ToolCallConfirmationDetails,
-  ToolResult,
-  ToolResultDisplay,
+    ToolCallConfirmationDetails,
+    ToolResult,
+    ToolResultDisplay,
 } from '../tools/tools.js';
-import { getResponseText } from '../utils/generateContentResponseUtilities.js';
 import { reportError } from '../utils/errorReporting.js';
 import {
-  getErrorMessage,
-  UnauthorizedError,
-  toFriendlyError,
+    getErrorMessage,
+    toFriendlyError,
+    UnauthorizedError,
 } from '../utils/errors.js';
+import { getResponseText } from '../utils/generateContentResponseUtilities.js';
 import { GeminiChat } from './geminiChat.js';
 
 // Define a structure for tools passed to the server
@@ -248,6 +248,18 @@ export class Turn {
         const finishReason = resp.candidates?.[0]?.finishReason;
 
         if (finishReason) {
+          // 增强错误日志记录，特别是对于OTHER类型的finish_reason
+          if (finishReason === FinishReason.OTHER) {
+            const currentModel = this.chat['config']?.getModel() || 'unknown';
+            console.warn(`Turn: Response finished with OTHER reason. Model: ${currentModel}, Response ID: ${resp.responseId}`);
+            console.warn(`Turn: Raw response data:`, JSON.stringify({
+              finishReason: finishReason,
+              candidatesCount: resp.candidates?.length,
+              hasContent: !!resp.candidates?.[0]?.content,
+              modelVersion: resp.modelVersion
+            }));
+          }
+
           yield {
             type: GeminiEventType.Finished,
             value: finishReason as FinishReason,

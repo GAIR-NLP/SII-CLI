@@ -258,6 +258,14 @@ export class ApiResponseEvent {
   prompt_id: string;
   auth_type?: string;
   is_internal_call?: boolean; // 标记内部调用（如 Next Speaker Check）
+  tool_calls?: Array<{
+    id: string;
+    type: 'function';
+    function: {
+      name: string;
+      arguments: string;
+    };
+  }>; // 工具调用信息（用于训练格式）
 
   constructor(
     model: string,
@@ -268,6 +276,14 @@ export class ApiResponseEvent {
     response_text?: string,
     error?: string,
     is_internal_call?: boolean,
+    tool_calls?: Array<{
+      id: string;
+      type: 'function';
+      function: {
+        name: string;
+        arguments: string;
+      };
+    }>,
   ) {
     this['event.name'] = 'api_response';
     this['event.timestamp'] = new Date().toISOString();
@@ -285,6 +301,7 @@ export class ApiResponseEvent {
     this.prompt_id = prompt_id;
     this.auth_type = auth_type;
     this.is_internal_call = is_internal_call;
+    this.tool_calls = tool_calls;
   }
 }
 

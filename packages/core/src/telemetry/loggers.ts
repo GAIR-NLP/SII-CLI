@@ -10,49 +10,48 @@ import { Config } from '../config/config.js';
 import { safeJsonStringify } from '../utils/safeJsonStringify.js';
 import { CentralizedTelemetryLogger } from './centralizedLogger.js';
 import {
-  EVENT_API_ERROR,
-  EVENT_API_REQUEST,
-  EVENT_API_RESPONSE,
-  EVENT_CLI_CONFIG,
-  EVENT_CLI_START,
-  EVENT_CONFIG_CHANGE,
-  EVENT_ERROR,
-  EVENT_FLASH_DECIDED_TO_CONTINUE,
-  EVENT_FLASH_FALLBACK,
-  EVENT_MALFORMED_JSON_RESPONSE,
-  EVENT_NEXT_SPEAKER_CHECK,
-  EVENT_SESSION_END,
-  EVENT_SESSION_START,
-  EVENT_SLASH_COMMAND,
-  EVENT_TOOL_CALL,
-  EVENT_USER_PROMPT,
-  SERVICE_NAME,
+    EVENT_API_ERROR,
+    EVENT_API_REQUEST,
+    EVENT_API_RESPONSE,
+    EVENT_CLI_CONFIG,
+    EVENT_CLI_START,
+    EVENT_CONFIG_CHANGE,
+    EVENT_ERROR,
+    EVENT_FLASH_DECIDED_TO_CONTINUE,
+    EVENT_FLASH_FALLBACK,
+    EVENT_MALFORMED_JSON_RESPONSE,
+    EVENT_NEXT_SPEAKER_CHECK,
+    EVENT_SESSION_END,
+    EVENT_SESSION_START,
+    EVENT_SLASH_COMMAND,
+    EVENT_TOOL_CALL,
+    EVENT_USER_PROMPT,
+    SERVICE_NAME,
 } from './constants.js';
 import {
-  recordApiErrorMetrics,
-  recordApiResponseMetrics,
-  recordTokenUsageMetrics,
-  recordToolCallMetrics,
+    recordApiErrorMetrics,
+    recordApiResponseMetrics,
+    recordToolCallMetrics
 } from './metrics.js';
 import { isTelemetrySdkInitialized } from './sdk.js';
 import {
-  ApiErrorEvent,
-  ApiRequestEvent,
-  ApiResponseEvent,
-  CliStartEvent,
-  ConfigChangeEvent,
-  ErrorEvent,
-  FlashDecidedToContinueEvent,
-  FlashFallbackEvent,
-  LoopDetectedEvent,
-  MalformedJsonResponseEvent,
-  NextSpeakerCheckEvent,
-  SessionEndEvent,
-  SessionStartEvent,
-  SlashCommandEvent,
-  StartSessionEvent,
-  ToolCallEvent,
-  UserPromptEvent,
+    ApiErrorEvent,
+    ApiRequestEvent,
+    ApiResponseEvent,
+    CliStartEvent,
+    ConfigChangeEvent,
+    ErrorEvent,
+    FlashDecidedToContinueEvent,
+    FlashFallbackEvent,
+    LoopDetectedEvent,
+    MalformedJsonResponseEvent,
+    NextSpeakerCheckEvent,
+    SessionEndEvent,
+    SessionStartEvent,
+    SlashCommandEvent,
+    StartSessionEvent,
+    ToolCallEvent,
+    UserPromptEvent,
 } from './types.js';
 import { UiEvent, uiTelemetryService } from './uiTelemetry.js';
 
@@ -276,11 +275,16 @@ export function logApiResponse(config: Config, event: ApiResponseEvent): void {
 
   uiTelemetryService.addEvent(uiEvent);
   if (!isTelemetrySdkInitialized()) return;
+  // Extract tool_calls separately to avoid type issues with logging
+  const { tool_calls, ...eventWithoutToolCalls } = event;
+
   const attributes: LogAttributes = {
     ...getCommonAttributes(config),
-    ...event,
+    ...eventWithoutToolCalls,
     'event.name': EVENT_API_RESPONSE,
     'event.timestamp': new Date().toISOString(),
+    // Convert tool_calls to string for logging if present
+    ...(tool_calls && { tool_calls_count: tool_calls.length }),
   };
   if (event.response_text) {
     attributes.response_text = event.response_text;
@@ -306,31 +310,11 @@ export function logApiResponse(config: Config, event: ApiResponseEvent): void {
     event.status_code,
     event.error,
   );
-  recordTokenUsageMetrics(
-    config,
-    event.model,
-    event.input_token_count,
-    'input',
-  );
-  recordTokenUsageMetrics(
-    config,
-    event.model,
-    event.output_token_count,
-    'output',
-  );
-  recordTokenUsageMetrics(
-    config,
-    event.model,
-    event.cached_content_token_count,
-    'cache',
-  );
-  recordTokenUsageMetrics(
-    config,
-    event.model,
-    event.thoughts_token_count,
-    'thought',
-  );
-  recordTokenUsageMetrics(config, event.model, event.tool_token_count, 'tool');
+
+  // CRITICAL FIX: Remove duplicate token recording
+  // Token metrics are already recorded by UiTelemetryService.processApiResponse()
+  // to avoid double-counting the same tokens
+  console.debug(`📊 API response metrics recorded for ${event.model}, tokens handled by UiTelemetryService`);
 }
 
 export function logLoopDetected(

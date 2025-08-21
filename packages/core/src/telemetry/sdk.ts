@@ -15,26 +15,26 @@ import { HttpInstrumentation } from '@opentelemetry/instrumentation-http';
 import { CompressionAlgorithm } from '@opentelemetry/otlp-exporter-base';
 import { Resource } from '@opentelemetry/resources';
 import {
-  BatchLogRecordProcessor,
-  ConsoleLogRecordExporter,
+    BatchLogRecordProcessor,
+    ConsoleLogRecordExporter,
 } from '@opentelemetry/sdk-logs';
 import {
-  ConsoleMetricExporter,
-  PeriodicExportingMetricReader,
+    ConsoleMetricExporter,
+    PeriodicExportingMetricReader,
 } from '@opentelemetry/sdk-metrics';
 import { NodeSDK } from '@opentelemetry/sdk-node';
 import {
-  BatchSpanProcessor,
-  ConsoleSpanExporter,
+    BatchSpanProcessor,
+    ConsoleSpanExporter,
 } from '@opentelemetry/sdk-trace-node';
 import { SemanticResourceAttributes } from '@opentelemetry/semantic-conventions';
 import { Config } from '../config/config.js';
 import { CentralizedTelemetryLogger } from './centralizedLogger.js';
 import { SERVICE_NAME } from './constants.js';
 import {
-  FileLogExporter,
-  FileMetricExporter,
-  FileSpanExporter,
+    FileLogExporter,
+    FileMetricExporter,
+    FileSpanExporter,
 } from './file-exporters.js';
 import { initializeMetrics } from './metrics.js';
 
@@ -68,7 +68,7 @@ function parseGrpcEndpoint(
   }
 }
 
-export function initializeTelemetry(config: Config): void {
+export async function initializeTelemetry(config: Config): Promise<void> {
   if (telemetryInitialized || !config.getTelemetryEnabled()) {
     return;
   }
@@ -178,7 +178,7 @@ export function initializeTelemetry(config: Config): void {
   let spanProcessor;
   if (isCLIEnvironment || isTestEnvironment) {
     // CLI和测试环境：使用SimpleSpanProcessor确保数据完整性
-    const { SimpleSpanProcessor } = require('@opentelemetry/sdk-trace-node');
+    const { SimpleSpanProcessor } = await import('@opentelemetry/sdk-trace-node');
     spanProcessor = new SimpleSpanProcessor(spanExporter);
     // 仅在调试模式下输出处理器选择信息
     if (config.getDebugMode()) {
@@ -198,7 +198,7 @@ export function initializeTelemetry(config: Config): void {
   // 同样为LogRecordProcessor应用相同的策略
   let logRecordProcessor;
   if (isCLIEnvironment || isTestEnvironment) {
-    const { SimpleLogRecordProcessor } = require('@opentelemetry/sdk-logs');
+    const { SimpleLogRecordProcessor } = await import('@opentelemetry/sdk-logs');
     logRecordProcessor = new SimpleLogRecordProcessor(logExporter);
   } else {
     logRecordProcessor = new BatchLogRecordProcessor(logExporter);

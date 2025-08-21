@@ -1,6 +1,6 @@
 {
   "name": "@gair/sii-cli",
-  "version": "0.0.12",
+  "version": "0.0.13",
   "engines": {
     "node": ">=20.0.0"
   },
@@ -13,7 +13,7 @@
     "url": "git+https://github.com/GAIR-NLP/sii-cli.git"
   },
   "config": {
-    "sandboxImageUri": "ghcr.io/GAIR-NLP/sii-cli:0.0.12"
+    "sandboxImageUri": "ghcr.io/GAIR-NLP/sii-cli:0.0.13"
   },
   "scripts": {
     "start": "node scripts/start.js",
@@ -46,7 +46,7 @@
     "prepare:package": "node scripts/prepare-package.js",
     "release:version": "node scripts/version.js",
     "release:publish:core": "cd packages/core && npm publish --access public",
-    "release:publish:cli": "cd packages/cli && npm publish --access public",
+    "release:publish:cli": "npm publish --access public",
     "release:publish": "npm run release:publish:core && npm run release:publish:cli",
     "release:build": "npm run build && npm run bundle",
     "release:patch": "npm run release:version patch && npm run release:build && npm run release:publish",

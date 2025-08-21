@@ -67,6 +67,8 @@ export interface UnifiedConfig {
     requestTimeout?: number; // API 请求超时(秒)
     maxRetries?: number; // 最大重试次数
     retryDelay?: number; // 重试延迟(毫秒)
+    writeFileTimeout?: number; // 文件写入操作超时(秒)
+    contentCorrectionTimeout?: number; // 内容修正超时(秒)
   };
 
   // 记忆文件配置
@@ -222,6 +224,8 @@ export const DEFAULT_CONFIG: UnifiedConfig = {
     requestTimeout: 60,
     maxRetries: 3,
     retryDelay: 1000,
+    writeFileTimeout: 30, // 文件写入操作超时30秒
+    contentCorrectionTimeout: 30, // 内容修正超时30秒
   },
   memory: {
     globalMemoryFile: 'SII.md',
@@ -273,6 +277,8 @@ export const DEFAULT_CONFIG: UnifiedConfig = {
       maxRetries: 3, // 最大重试次数
       includeMetadata: true, // 包含丰富的元数据
       privacyMode: 'full', // 隐私模式
+      enableTrajectoryUpload: true, // 默认启用 trajectory 格式上传
+      trajectoryOnly: true, // 默认只使用 trajectory 格式（旧端点已废弃）
     },
   },
 };

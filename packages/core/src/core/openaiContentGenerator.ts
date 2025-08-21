@@ -278,6 +278,31 @@ export class OpenAIContentGenerator
       const response = this.convertToGeminiFormat(completion);
       const durationMs = Date.now() - startTime;
 
+      // 提取响应文本用于记录
+      const responseText =
+        response.candidates?.[0]?.content?.parts
+          ?.filter((part) => 'text' in part && part.text)
+          .map((part) => ('text' in part ? part.text : ''))
+          .join('') || '';
+
+      // 提取工具调用信息用于训练格式记录
+      const toolCalls = response.candidates?.[0]?.content?.parts
+        ?.filter((part) => 'functionCall' in part && part.functionCall)
+        .map((part) => {
+          if ('functionCall' in part && part.functionCall) {
+            return {
+              id: part.functionCall.id || `call_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`,
+              type: 'function' as const,
+              function: {
+                name: part.functionCall.name || 'unknown_function',
+                arguments: JSON.stringify(part.functionCall.args || {}),
+              },
+            };
+          }
+          return null;
+        })
+        .filter((call): call is NonNullable<typeof call> => call !== null) || [];
+
       // Log API response event for UI telemetry
       const responseEvent = new ApiResponseEvent(
         this.model,
@@ -285,6 +310,10 @@ export class OpenAIContentGenerator
         `openai-${Date.now()}`, // Generate a prompt ID
         this.config.getContentGeneratorConfig()?.authType,
         response.usageMetadata,
+        responseText || undefined, // 包含实际的响应文本
+        undefined, // no error
+        false, // NOT an internal call - this is user-facing
+        toolCalls.length > 0 ? toolCalls : undefined, // 包含工具调用信息
       );
 
       logApiResponse(this.config, responseEvent);
@@ -1479,8 +1508,23 @@ export class OpenAIContentGenerator
       content_filter: FinishReason.SAFETY,
       function_call: FinishReason.STOP,
       tool_calls: FinishReason.STOP,
+      // 增加更多OpenAI特定的finish_reason映射
+      max_tokens: FinishReason.MAX_TOKENS,
+      model_length: FinishReason.MAX_TOKENS,
+      content_policy: FinishReason.SAFETY,
+      safety: FinishReason.SAFETY,
+      recitation: FinishReason.RECITATION,
+      error: FinishReason.OTHER,
+      timeout: FinishReason.OTHER,
+      cancelled: FinishReason.OTHER,
     };
-    return mapping[openaiReason] || FinishReason.FINISH_REASON_UNSPECIFIED;
+
+    const result = mapping[openaiReason];
+    if (!result) {
+      console.warn(`OpenAI: Unknown finish reason '${openaiReason}', treating as UNSPECIFIED`);
+      return FinishReason.FINISH_REASON_UNSPECIFIED;
+    }
+    return result;
   }
 
   /**
