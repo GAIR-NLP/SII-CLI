@@ -196,7 +196,7 @@ describe('DAIRDeepResearchTool', () => {
     beforeEach(() => {
       process.env.SII_DAIR_USERNAME = 'test';
       process.env.SII_DAIR_PASSWORD = 'test';
-      process.env.SII_DAIR_BASE_URL = 'http://localhost:8257';
+      process.env.SII_DAIR_BASE_URL = 'https://hk.opensii.ai/backend';
     });
 
     it('should handle validation errors', async () => {

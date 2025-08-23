@@ -10,11 +10,11 @@ import { getErrorMessage } from '../utils/errors.js';
 import { SchemaValidator } from '../utils/schemaValidator.js';
 import { DAIRClient } from './dair-client.js';
 import {
-    BaseTool,
-    Icon,
-    ToolCallConfirmationDetails,
-    ToolConfirmationOutcome,
-    ToolResult,
+  BaseTool,
+  Icon,
+  ToolCallConfirmationDetails,
+  ToolConfirmationOutcome,
+  ToolResult,
 } from './tools.js';
 
 // Helper function to extract URLs from a string
@@ -66,7 +66,7 @@ export class DAIRWebFetchTool extends BaseTool<
       },
     );
 
-  this.dairBaseUrl = process.env.SII_DAIR_BASE_URL || 'http://localhost:8257';
+  this.dairBaseUrl = process.env.SII_DAIR_BASE_URL || 'https://hk.opensii.ai/backend';
   this.dairToken = null; // Will be acquired dynamically
   this.dairClient = new DAIRClient(this.config, this.dairBaseUrl);
   this.ensureValidToken = this.dairClient.ensureValidToken.bind(this.dairClient);

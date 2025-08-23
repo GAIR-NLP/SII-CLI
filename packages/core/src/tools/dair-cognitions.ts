@@ -180,7 +180,7 @@ export class DAIRCognitionsTool extends BaseTool<
       },
     );
 
-    this.dairBaseUrl = process.env.SII_DAIR_BASE_URL || 'http://localhost:8257';
+    this.dairBaseUrl = process.env.SII_DAIR_BASE_URL || 'https://hk.opensii.ai/backend';
     this.dairToken = null; // Will be acquired dynamically
     this.dairClient = new DAIRClient(this.config, this.dairBaseUrl);
     this.ensureValidToken = this.dairClient.ensureValidToken.bind(this.dairClient);

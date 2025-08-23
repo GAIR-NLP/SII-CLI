@@ -62,7 +62,7 @@ export class YoutubeAnalyseTool extends BaseTool<
       },
     );
 
-    this.dairBaseUrl = process.env.SII_DAIR_BASE_URL || 'http://localhost:8257';
+    this.dairBaseUrl = process.env.SII_DAIR_BASE_URL || 'https://hk.opensii.ai/backend';
     this.dairClient = new DAIRClient(this.config, this.dairBaseUrl);
     this.ensureValidToken = this.dairClient.ensureValidToken.bind(this.dairClient);
     this.makeRequestWithRetry = this.dairClient.makeRequestWithRetry.bind(this.dairClient);
