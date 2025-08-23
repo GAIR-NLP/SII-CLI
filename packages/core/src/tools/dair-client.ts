@@ -16,7 +16,7 @@ export class DAIRClient {
   private dairToken: string | null = null;
 
   constructor(private readonly config: Config, baseUrl?: string) {
-    this.dairBaseUrl = baseUrl || process.env.SII_DAIR_BASE_URL || 'https://hk.opensii.ai/backend';
+    this.dairBaseUrl = baseUrl || process.env.SII_DAIR_BASE_URL || 'http://localhost:8257';
     this.dairToken = null;
   }
 

@@ -4,18 +4,18 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { executeToolCall } from './nonInteractiveToolExecutor.js';
+import { Part, Type } from '@google/genai';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  ToolRegistry,
-  ToolCallRequestInfo,
-  ToolResult,
-  Tool,
-  ToolCallConfirmationDetails,
   Config,
   Icon,
+  Tool,
+  ToolCallConfirmationDetails,
+  ToolCallRequestInfo,
+  ToolRegistry,
+  ToolResult,
 } from '../index.js';
-import { Part, Type } from '@google/genai';
+import { executeToolCall } from './nonInteractiveToolExecutor.js';
 
 const mockConfig = {
   getSessionId: () => 'test-session-id',
@@ -46,6 +46,12 @@ describe('executeToolCall', () => {
         },
       },
       execute: vi.fn(),
+      // Provide executeWithDefaultTimeout on the literal so the object
+      // satisfies the Tool<T> interface at assignment time.
+      executeWithDefaultTimeout: vi.fn((params: unknown, signal: AbortSignal, update?: (o: string) => void) =>
+        // @ts-ignore - forwarded to the mocked execute implementation
+        (mockTool as any).execute(params, signal, update),
+      ),
       validateToolParams: vi.fn(() => null),
       shouldConfirmExecute: vi.fn(() =>
         Promise.resolve(false as false | ToolCallConfirmationDetails),
@@ -55,6 +61,14 @@ describe('executeToolCall', () => {
       getDescription: vi.fn(),
       toolLocations: vi.fn(() => []),
     };
+
+    // Provide executeWithDefaultTimeout to satisfy the Tool interface.
+    // Forward to the basic execute mock so tests that mock `execute` still work.
+    (mockTool as unknown as { executeWithDefaultTimeout?: unknown }).executeWithDefaultTimeout =
+      vi.fn((params: unknown, signal: AbortSignal, update?: (o: string) => void) =>
+        // @ts-ignore - forwarded to the mocked execute implementation
+        (mockTool as any).execute(params, signal, update),
+      );
 
     mockToolRegistry = {
       getTool: vi.fn(),

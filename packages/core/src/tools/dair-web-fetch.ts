@@ -50,7 +50,7 @@ export class DAIRWebFetchTool extends BaseTool<
   constructor(private readonly config: Config) {
     super(
       DAIRWebFetchTool.Name,
-      'DAIRWebFetch',
+      'SII Web Fetch',
       "Processes content from URL(s), including local and private network addresses (e.g., localhost), embedded in a prompt using DAIR backend service. Include up to 20 URLs and instructions (e.g., summarize, extract specific data) directly in the 'prompt' parameter.",
       Icon.Globe,
       {
@@ -66,7 +66,7 @@ export class DAIRWebFetchTool extends BaseTool<
       },
     );
 
-  this.dairBaseUrl = process.env.SII_DAIR_BASE_URL || 'https://hk.opensii.ai/backend';
+  this.dairBaseUrl = process.env.SII_DAIR_BASE_URL || 'http://localhost:8257';
   this.dairToken = null; // Will be acquired dynamically
   this.dairClient = new DAIRClient(this.config, this.dairBaseUrl);
   this.ensureValidToken = this.dairClient.ensureValidToken.bind(this.dairClient);

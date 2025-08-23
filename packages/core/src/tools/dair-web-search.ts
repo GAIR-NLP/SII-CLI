@@ -54,7 +54,7 @@ export class DAIRWebSearchTool extends BaseTool<
   constructor(private readonly config: Config) {
     super(
       DAIRWebSearchTool.Name,
-      'DAIRSearch',
+      'SII Search',
       'Performs a web search using DAIR backend search service and returns the results. This tool is useful for finding information on the internet based on a query.',
       Icon.Globe,
       {
@@ -69,7 +69,7 @@ export class DAIRWebSearchTool extends BaseTool<
       },
     );
 
-  const dairBase = process.env.SII_DAIR_BASE_URL || 'https://hk.opensii.ai/backend';
+  const dairBase = process.env.SII_DAIR_BASE_URL || 'http://localhost:8257';
   this.dairClient = new DAIRClient(this.config, dairBase);
   this.ensureValidToken = this.dairClient.ensureValidToken.bind(this.dairClient);
   this.makeRequestWithRetry = this.dairClient.makeRequestWithRetry.bind(this.dairClient);

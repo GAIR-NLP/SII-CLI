@@ -114,6 +114,17 @@ export interface UnifiedConfig {
     parallelExecution?: boolean; // 是否允许并行执行工具
     confirmDangerousTools?: boolean; // 确认危险工具执行
     toolOutputLimit?: number; // 工具输出限制(字符)
+
+    // 超时监控配置
+    timeoutMonitoring?: {
+      warningThreshold?: number; // 警告阈值(毫秒)，默认3分钟
+      userInteractionThreshold?: number; // 用户交互询问阈值(毫秒)，默认10分钟
+      enableProgressReports?: boolean; // 启用进度报告
+      progressReportInterval?: number; // 进度报告间隔(毫秒)
+      enableUserInteraction?: boolean; // 启用用户交互提示
+      gracefulShutdownTimeout?: number; // 优雅关闭超时(毫秒)
+      userInteractionInterval?: number; // 用户交互询问间隔(毫秒)，默认10分钟
+    };
   };
 }
 
@@ -260,6 +271,17 @@ export const DEFAULT_CONFIG: UnifiedConfig = {
     parallelExecution: false,
     confirmDangerousTools: true,
     toolOutputLimit: 10000,
+
+    // 超时监控默认配置
+    timeoutMonitoring: {
+      warningThreshold: 3 * 60 * 1000, // 3分钟警告
+      userInteractionThreshold: 10 * 60 * 1000, // 10分钟用户交互询问
+      enableProgressReports: true, // 启用进度报告
+      progressReportInterval: 30 * 1000, // 30秒进度报告间隔
+      enableUserInteraction: true, // 启用用户交互
+      gracefulShutdownTimeout: 5 * 1000, // 5秒优雅关闭超时
+      userInteractionInterval: 10 * 60 * 1000, // 10分钟用户交互间隔
+    },
   },
   telemetry: {
     enabled: false,

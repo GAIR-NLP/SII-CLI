@@ -6,6 +6,7 @@
 
 import { Config } from '../config/config.js';
 import { AuthType } from '../core/contentGenerator.js';
+import { DAIRCognitionExtractUploadTool } from './dair-cognition-extract-upload.js';
 import { DAIRCognitionsTool } from './dair-cognitions.js';
 import { DAIRDeepResearchTool } from './dair-deep-research.js';
 import { DAIRHybridSearchTool } from './dair-hybrid-search.js';
@@ -15,7 +16,10 @@ import { ToolRegistry } from './tool-registry.js';
 import { Tool } from './tools.js';
 import { WebFetchTool } from './web-fetch.js';
 import { WebSearchTool } from './web-search.js';
-import { YoutubeAnalyseTool } from './youtube-analyse.js';
+// YoutubeAnalyseTool has been unregistered and removed from default tool definitions.
+// The tool implementation still exists in source for reference/history, but it will
+// not be created or registered by AuthToolManager. This keeps the compiled artifacts
+// and tests intact while preventing the tool from being exposed at runtime.
 
 /**
  * Interface for defining authentication-dependent tool configurations
@@ -157,20 +161,25 @@ export class AuthToolManager {
       },
     });
 
-    // YouTube Analyse tool definition (DAIR-only)
+  // NOTE: The `youtube_analyse` tool has been intentionally unregistered.
+  // Previously this block created and registered `YoutubeAnalyseTool` for DAIR auth.
+  // We keep the implementation file in the repo for reference, but do not register
+  // the tool here so it won't be exposed to the runtime tool registry.
+
+    // Cognition Extract & Upload tool definition (DAIR-only)
     this.registerToolDefinition({
-      id: 'youtube_analyse',
-      toolNames: ['youtube_analyse'],
+      id: 'cognition_extract_upload',
+      toolNames: ['dair_cognition_extract_upload'],
       createTool: (authType: AuthType | undefined, config: Config) => {
         if (authType === AuthType.USE_DAIR) {
-          // console.log(`[DEBUG] Creating YoutubeAnalyseTool instance`);
-          return new YoutubeAnalyseTool(config);
+          // console.log(`[DEBUG] Creating DAIRCognitionExtractUploadTool instance`);
+          return new DAIRCognitionExtractUploadTool(config);
         }
         return null;
       },
       getToolInfo: () => ({
-        name: 'YouTubeAnalyzeTool',
-        description: 'Analyze YouTube videos to extract transcripts and generate cognitions using DAIR backend service.',
+        name: 'SII Cognition Extract & Upload',
+        description: 'Extract cognition information from web URLs and upload to DAIR backend. Automatically analyzes content, generates structured cognition data with bilingual support, and saves to the cognition database.',
       }),
     });
   }

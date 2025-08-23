@@ -203,7 +203,7 @@ export class DAIRDeepResearchTool extends BaseTool<
   constructor(private readonly config: Config) {
     super(
       DAIRDeepResearchTool.Name,
-      'DAIR Deep Research',
+      'SII Deep Research',
       'Conducts comprehensive research using the Engineer Deep Research API. Features include: auto-start research sessions with milestone tracking, real-time phase analysis, session history with organized milestones, phase-specific information extraction, and service health monitoring. Supports both Chinese and English research outputs. Only available when authenticated with DAIR.',
       Icon.LightBulb,
       {

@@ -2,7 +2,7 @@
   "name": "sii-cli-vscode-ide-companion",
   "displayName": "SII Cli Companion",
   "description": "Enable SII Cli with direct access to your VS Code workspace.",
-  "version": "0.0.13",
+  "version": "0.0.14",
   "publisher": "GAIR-NLP",
   "icon": "assets/icon.png",
   "repository": {

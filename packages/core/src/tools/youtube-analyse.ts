@@ -12,12 +12,12 @@ import { getErrorMessage } from '../utils/errors.js';
 import { SchemaValidator } from '../utils/schemaValidator.js';
 import { DAIRClient } from './dair-client.js';
 import {
-    BaseTool,
-    Icon,
-    ToolCallConfirmationDetails,
-    ToolConfirmationOutcome,
-    ToolInfoConfirmationDetails,
-    ToolResult
+  BaseTool,
+  Icon,
+  ToolCallConfirmationDetails,
+  ToolConfirmationOutcome,
+  ToolInfoConfirmationDetails,
+  ToolResult
 } from './tools.js';
 
 /**
@@ -47,8 +47,8 @@ export class YoutubeAnalyseTool extends BaseTool<
   constructor(private readonly config: Config) {
     super(
       YoutubeAnalyseTool.Name,
-      'YoutubeAnalyseTool',
-      'Analyze YouTube videos to extract transcripts and generate cognitions using DAIR backend service. Only available when authenticated with DAIR.',
+      'SII Youtube Analyse [DEPRECATED]',
+      '⚠️ DEPRECATED: This tool will be removed in a future version. Please use "SII Cognition Extract & Upload" instead, which supports YouTube URLs and provides enhanced functionality including cognition database storage. This tool analyzes YouTube videos to extract transcripts and generate cognitions using DAIR backend service. Only available when authenticated with DAIR.',
       Icon.Globe,
       {
         type: Type.OBJECT,
@@ -62,7 +62,7 @@ export class YoutubeAnalyseTool extends BaseTool<
       },
     );
 
-    this.dairBaseUrl = process.env.SII_DAIR_BASE_URL || 'https://hk.opensii.ai/backend';
+    this.dairBaseUrl = process.env.SII_DAIR_BASE_URL || 'http://localhost:8257';
     this.dairClient = new DAIRClient(this.config, this.dairBaseUrl);
     this.ensureValidToken = this.dairClient.ensureValidToken.bind(this.dairClient);
     this.makeRequestWithRetry = this.dairClient.makeRequestWithRetry.bind(this.dairClient);
@@ -381,11 +381,12 @@ ${transcript}
         responseText += `**📝 转录内容预览** (前500字符):\n\n${transcriptPreview}\n\n`;
       }
 
-      responseText += `分析完成！完整的分析报告已保存到本地文件。`;
+      responseText += `分析完成！完整的分析报告已保存到本地文件。\n\n`;
+      responseText += `⚠️ **重要提示**：此工具已被标记为废弃，将在未来版本中移除。请使用 "SII Cognition Extract & Upload" 工具，它支持YouTube URL并提供增强功能，包括认知数据库存储。`;
 
       return {
         llmContent: responseText,
-        returnDisplay: `YouTube analysis completed: ${cognitions.length} cognitions extracted`,
+        returnDisplay: `YouTube analysis completed: ${cognitions.length} cognitions extracted [DEPRECATED - Use Enhanced Cognition Extract & Upload instead]`,
       };
 
     } catch (error: unknown) {

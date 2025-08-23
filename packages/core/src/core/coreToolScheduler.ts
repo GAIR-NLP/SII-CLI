@@ -710,7 +710,7 @@ export class CoreToolScheduler {
             : undefined;
 
         scheduledCall.tool
-          .execute(scheduledCall.request.args, signal, liveOutputCallback)
+          .executeWithDefaultTimeout(scheduledCall.request.args, signal, liveOutputCallback)
           .then(async (toolResult: ToolResult) => {
             if (signal.aborted) {
               this.setStatusInternal(

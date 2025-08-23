@@ -4,19 +4,18 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import fs from 'fs';
-import fsPromises from 'fs/promises';
-import path from 'path';
-import { EOL } from 'os';
-import { spawn } from 'child_process';
-import { globIterate } from 'glob';
-import { BaseTool, Icon, ToolResult } from './tools.js';
 import { Type } from '@google/genai';
-import { SchemaValidator } from '../utils/schemaValidator.js';
-import { makeRelative, shortenPath } from '../utils/paths.js';
+import { spawn } from 'child_process';
+import fs, { createReadStream, promises as fsPromises } from 'fs';
+import { globIterate } from 'glob';
+import { EOL, cpus } from 'os';
+import path from 'path';
+import { Config } from '../config/config.js';
 import { getErrorMessage, isNodeError } from '../utils/errors.js';
 import { isGitRepository } from '../utils/gitUtils.js';
-import { Config } from '../config/config.js';
+import { makeRelative, shortenPath } from '../utils/paths.js';
+import { SchemaValidator } from '../utils/schemaValidator.js';
+import { BaseTool, Icon, ToolResult } from './tools.js';
 
 // --- Interfaces ---
 
@@ -48,6 +47,14 @@ interface GrepMatch {
   lineNumber: number;
   line: string;
 }
+
+interface SearchResults {
+  matches: GrepMatch[];
+  processedFiles: number;
+  skippedFiles: number;
+}
+
+
 
 // --- GrepLogic Class ---
 
@@ -165,6 +172,7 @@ export class GrepTool extends BaseTool<GrepToolParams, ToolResult> {
   async execute(
     params: GrepToolParams,
     signal: AbortSignal,
+    updateOutput?: (output: string) => void,
   ): Promise<ToolResult> {
     const validationError = this.validateToolParams(params);
     if (validationError) {
@@ -179,12 +187,29 @@ export class GrepTool extends BaseTool<GrepToolParams, ToolResult> {
       searchDirAbs = this.resolveAndValidatePath(params.path);
       const searchDirDisplay = params.path || '.';
 
-      const matches: GrepMatch[] = await this.performGrepSearch({
-        pattern: params.pattern,
-        path: searchDirAbs,
-        include: params.include,
-        signal,
-      });
+      // 使用超时监控执行搜索操作
+      const matches: GrepMatch[] = await this.executeWithTimeout(
+        async (timeoutSignal) => {
+          return await this.performGrepSearch({
+            pattern: params.pattern,
+            path: searchDirAbs,
+            include: params.include,
+            signal: timeoutSignal,
+          });
+        },
+        {
+          toolName: 'SearchText',
+          operationDescription: `Searching for pattern "${params.pattern}" in ${searchDirDisplay}`,
+          timeoutConfig: {
+            warningThreshold: 3 * 60 * 1000, // 3分钟警告
+            userInteractionThreshold: 15 * 60 * 1000, // 15分钟用户交互询问（搜索可能需要更长时间）
+            progressReportInterval: 30 * 1000, // 30秒进度报告
+            userInteractionInterval: 10 * 60 * 1000, // 10分钟后续询问间隔
+          },
+          signal,
+          updateOutput,
+        },
+      );
 
       if (matches.length === 0) {
         const noMatchMsg = `No matches found for pattern "${params.pattern}" in path "${searchDirDisplay}"${params.include ? ` (filter: "${params.include}")` : ''}.`;
@@ -259,6 +284,392 @@ export class GrepTool extends BaseTool<GrepToolParams, ToolResult> {
         resolve(false);
       }
     });
+  }
+
+  /**
+   * Executes a search command with proper signal handling and error management.
+   * @param command The command to execute (e.g., 'rg', 'ag', 'grep')
+   * @param args Command arguments
+   * @param cwd Working directory
+   * @param signal Abort signal for cancellation
+   * @returns Promise resolving to command output
+   */
+  private executeSearchCommand(
+    command: string,
+    args: string[],
+    cwd: string,
+    signal: AbortSignal,
+  ): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const child = spawn(command, args, {
+        cwd,
+        windowsHide: true,
+      });
+
+      const stdoutChunks: Buffer[] = [];
+      const stderrChunks: Buffer[] = [];
+
+      const onData = (chunk: Buffer) => stdoutChunks.push(chunk);
+      const onStderr = (chunk: Buffer) => {
+        const stderrStr = chunk.toString();
+        // Suppress common harmless stderr messages for all tools
+        if (
+          !stderrStr.includes('Permission denied') &&
+          !stderrStr.includes('Is a directory') &&
+          !stderrStr.includes('No such file or directory')
+        ) {
+          stderrChunks.push(chunk);
+        }
+      };
+
+      const onError = (err: Error) => {
+        cleanup();
+        reject(new Error(`Failed to start ${command}: ${err.message}`));
+      };
+
+      const onClose = (code: number | null) => {
+        const stdoutData = Buffer.concat(stdoutChunks).toString('utf8');
+        const stderrData = Buffer.concat(stderrChunks).toString('utf8').trim();
+        cleanup();
+
+        if (code === 0) {
+          resolve(stdoutData);
+        } else if (code === 1) {
+          resolve(''); // No matches found
+        } else {
+          if (stderrData) {
+            reject(new Error(`${command} exited with code ${code}: ${stderrData}`));
+          } else {
+            resolve(''); // Exit code > 1 but no stderr, likely just suppressed errors
+          }
+        }
+      };
+
+      const onAbort = () => {
+        cleanup();
+        child.kill('SIGTERM');
+        reject(new Error(`${command} search was aborted`));
+      };
+
+      const cleanup = () => {
+        child.stdout.removeListener('data', onData);
+        child.stderr.removeListener('data', onStderr);
+        child.removeListener('error', onError);
+        child.removeListener('close', onClose);
+        signal.removeEventListener('abort', onAbort);
+        if (child.connected) {
+          child.disconnect();
+        }
+      };
+
+      // Set up signal handling for cancellation
+      if (signal.aborted) {
+        onAbort();
+        return;
+      }
+      signal.addEventListener('abort', onAbort);
+
+      child.stdout.on('data', onData);
+      child.stderr.on('data', onStderr);
+      child.on('error', onError);
+      child.on('close', onClose);
+    });
+  }
+
+  /**
+   * Processes files in parallel with proper resource management and streaming for large files.
+   * @param filesIterator Iterator of file paths to process
+   * @param regex Regular expression to search for
+   * @param basePath Base path for relative path calculation
+   * @param signal Abort signal for cancellation
+   * @returns Promise resolving to search results with statistics
+   */
+  private async processFilesInParallel(
+    filesIterator: AsyncIterable<string>,
+    regex: RegExp,
+    basePath: string,
+    signal: AbortSignal,
+  ): Promise<SearchResults> {
+  // Default concurrency: 2 * number of CPU cores, min 2. Can be overridden via SII_GREP_CONCURRENT_FILES.
+  const envConcurrent = process.env.SII_GREP_CONCURRENT_FILES;
+  const DEFAULT_CONCURRENT = Math.max(2, Math.floor(cpus().length * 2));
+  const parsedConcurrent = envConcurrent ? Number(envConcurrent) : NaN;
+  const CONCURRENT_FILES = !isNaN(parsedConcurrent) && parsedConcurrent > 0
+    ? Math.min(parsedConcurrent, 50) // Cap at 50 to prevent resource exhaustion
+    : DEFAULT_CONCURRENT;
+
+  // Allow overriding max file size via environment variable (bytes). If not set,
+  // we don't skip large files by default and will stream them instead.
+  const envMaxFileSize = process.env.SII_GREP_MAX_FILE_SIZE_BYTES;
+  const parsedMaxFileSize = envMaxFileSize ? Number(envMaxFileSize) : NaN;
+  const MAX_FILE_SIZE = !isNaN(parsedMaxFileSize) && parsedMaxFileSize > 0
+    ? parsedMaxFileSize
+    : Number.POSITIVE_INFINITY;
+  const STREAM_THRESHOLD = 5 * 1024 * 1024; // Use streaming for files > 5MB
+
+    let processedFiles = 0;
+    let skippedFiles = 0;
+    const allMatches: GrepMatch[] = [];
+    const processingPromises: Promise<void>[] = [];
+    let activeProcesses = 0;
+    const waiters: (() => void)[] = [];
+    const startTime = Date.now();
+
+    const acquireSemaphore = async (): Promise<void> => {
+      if (activeProcesses < CONCURRENT_FILES) {
+        activeProcesses++;
+        return;
+      }
+
+      await new Promise<void>((resolve) => {
+        waiters.push(() => {
+          activeProcesses++;
+          resolve();
+        });
+      });
+    };
+
+    const releaseSemaphore = (): void => {
+      activeProcesses--;
+      const next = waiters.shift();
+      if (next) next();
+    };
+
+    for await (const filePath of filesIterator) {
+      const fileAbsolutePath = filePath as string;
+
+      // Check for abort signal
+      if (signal.aborted) {
+        throw new Error('Search operation was aborted');
+      }
+
+      await acquireSemaphore();
+
+      const processPromise = this.processFileWithStreaming(
+        fileAbsolutePath,
+        regex,
+        basePath,
+        MAX_FILE_SIZE,
+        STREAM_THRESHOLD,
+        signal
+      ).then((result) => {
+        if (result.matches.length > 0) {
+          allMatches.push(...result.matches);
+        }
+        if (result.processed) {
+          processedFiles++;
+        } else {
+          skippedFiles++;
+        }
+        releaseSemaphore();
+      }).catch((error) => {
+        console.debug(`GrepLogic: Error processing ${fileAbsolutePath}: ${getErrorMessage(error)}`);
+        skippedFiles++;
+        releaseSemaphore();
+      });
+
+      processingPromises.push(processPromise);
+
+      // Log progress every 100 files
+      if ((processedFiles + skippedFiles) % 100 === 0) {
+        console.debug(`GrepLogic: Queued ${processedFiles + skippedFiles} files, found ${allMatches.length} matches so far...`);
+      }
+    }
+
+    // Wait for all processing to complete
+    await Promise.all(processingPromises);
+
+    const duration = Date.now() - startTime;
+    console.debug(`GrepLogic: JavaScript fallback completed in ${duration}ms. Processed: ${processedFiles}, Skipped: ${skippedFiles}, Matches: ${allMatches.length}, Concurrency: ${CONCURRENT_FILES}`);
+
+    return {
+      matches: allMatches,
+      processedFiles,
+      skippedFiles,
+    };
+  }
+
+  /**
+   * Processes a single file with streaming support for large files.
+   * @param filePath Absolute path to the file
+   * @param regex Regular expression to search for
+   * @param basePath Base path for relative path calculation
+   * @param maxFileSize Maximum file size to process
+   * @param streamThreshold File size threshold for using streaming
+   * @param signal Abort signal for cancellation
+   * @returns Promise resolving to file processing result
+   */
+  private async processFileWithStreaming(
+    filePath: string,
+    regex: RegExp,
+    basePath: string,
+    maxFileSize: number,
+    streamThreshold: number,
+    signal: AbortSignal,
+  ): Promise<{ matches: GrepMatch[]; processed: boolean }> {
+    try {
+      // Pre-check file size and type
+      const stats = await fsPromises.stat(filePath);
+
+      if (stats.size > maxFileSize) {
+        console.debug(`GrepLogic: Skipping large file (${(stats.size / (1024 * 1024)).toFixed(2)}MB): ${filePath}`);
+        return { matches: [], processed: false };
+      }
+
+      // Quick binary file detection based on extension
+      const ext = path.extname(filePath).toLowerCase();
+      const binaryExtensions = [
+        '.exe', '.dll', '.so', '.dylib', '.bin', '.obj', '.o', '.a', '.lib',
+        '.zip', '.tar', '.gz', '.bz2', '.xz', '.7z', '.rar',
+        '.jpg', '.jpeg', '.png', '.gif', '.bmp', '.ico', '.tiff', '.webp',
+        '.mp3', '.mp4', '.avi', '.mov', '.wmv', '.flv', '.wav', '.ogg',
+        '.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx',
+        '.wasm', '.pyc', '.pyo', '.class', '.jar', '.war'
+      ];
+
+      if (binaryExtensions.includes(ext)) {
+        return { matches: [], processed: false };
+      }
+
+      // Use streaming for large files, direct read for small files
+      const matches = stats.size > streamThreshold
+        ? await this.searchFileStream(filePath, regex, basePath, signal)
+        : await this.searchFileMemory(filePath, regex, basePath, signal);
+
+      return { matches, processed: true };
+    } catch (error: unknown) {
+      if (isNodeError(error) && error.code === 'ENOENT') {
+        // File disappeared during processing, not an error
+        return { matches: [], processed: false };
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Searches a file using streaming (for large files).
+   * @param filePath Absolute path to the file
+   * @param regex Regular expression to search for
+   * @param basePath Base path for relative path calculation
+   * @param signal Abort signal for cancellation
+   * @returns Promise resolving to array of matches
+   */
+  private async searchFileStream(
+    filePath: string,
+    regex: RegExp,
+    basePath: string,
+    signal: AbortSignal,
+  ): Promise<GrepMatch[]> {
+    const matches: GrepMatch[] = [];
+    const stream = createReadStream(filePath, { encoding: 'utf8' });
+    const relativePath = path.relative(basePath, filePath) || path.basename(filePath);
+
+    let leftover = '';
+    let lineNumber = 0;
+
+    const onData = (chunk: string | Buffer) => {
+      const chunkStr = typeof chunk === 'string' ? chunk : chunk.toString('utf8');
+      leftover += chunkStr;
+      let idx: number;
+      while ((idx = leftover.indexOf('\n')) !== -1) {
+        let line = leftover.substring(0, idx);
+        // Remove optional CR
+        if (line.endsWith('\r')) line = line.substring(0, line.length - 1);
+        leftover = leftover.substring(idx + 1);
+        lineNumber++;
+        try {
+          if (regex.test(line)) {
+            matches.push({ filePath: relativePath, lineNumber, line });
+          }
+        } catch (e) {
+          // ignore regex errors per-line
+        }
+      }
+    };
+
+    const onEnd = () => {
+      if (leftover.length > 0) {
+        lineNumber++;
+        const line = leftover;
+        if (regex.test(line)) {
+          matches.push({ filePath: relativePath, lineNumber, line });
+        }
+      }
+    };
+
+    const abortHandler = () => {
+      stream.destroy(new Error('Search operation was aborted'));
+    };
+
+    return await new Promise<GrepMatch[]>((resolve, reject) => {
+      const onEndHandler = () => {
+        try {
+          onEnd();
+          cleanup();
+          resolve(matches);
+        } catch (e) {
+          cleanup();
+          reject(e);
+        }
+      };
+
+      const onErrorHandler = (err: Error) => {
+        cleanup();
+        reject(err);
+      };
+
+      const cleanup = () => {
+        signal.removeEventListener('abort', abortHandler);
+        stream.removeListener('data', onData);
+        stream.removeListener('end', onEndHandler);
+        stream.removeListener('error', onErrorHandler);
+        try { stream.destroy(); } catch {}
+      };
+
+      signal.addEventListener('abort', abortHandler);
+      stream.on('data', onData);
+      stream.on('end', onEndHandler);
+      stream.on('close', () => {
+        // close is handled by end or destroy
+      });
+      stream.on('error', onErrorHandler);
+    });
+  }
+
+  /**
+   * Searches a file by loading it into memory (for small files).
+   * @param filePath Absolute path to the file
+   * @param regex Regular expression to search for
+   * @param basePath Base path for relative path calculation
+   * @param signal Abort signal for cancellation
+   * @returns Promise resolving to array of matches
+   */
+  private async searchFileMemory(
+    filePath: string,
+    regex: RegExp,
+    basePath: string,
+    signal: AbortSignal,
+  ): Promise<GrepMatch[]> {
+    if (signal.aborted) {
+      throw new Error('Search operation was aborted');
+    }
+
+    const content = await fsPromises.readFile(filePath, 'utf8');
+    const lines = content.split(/\r?\n/);
+    const matches: GrepMatch[] = [];
+    const relativePath = path.relative(basePath, filePath) || path.basename(filePath);
+
+    lines.forEach((line, index) => {
+      if (regex.test(line)) {
+        matches.push({
+          filePath: relativePath,
+          lineNumber: index + 1,
+          line,
+        });
+      }
+    });
+
+    return matches;
   }
 
   /**
@@ -405,12 +816,85 @@ export class GrepTool extends BaseTool<GrepToolParams, ToolResult> {
         }
       }
 
-      // --- Strategy 2: System grep ---
+      // --- Strategy 2: High-performance search tools (ripgrep, ag, grep) ---
+      // Try ripgrep first (fastest)
+      const ripgrepAvailable = await this.isCommandAvailable('rg');
+      if (ripgrepAvailable) {
+        strategyUsed = 'ripgrep';
+        const rgArgs = [
+          '--line-number',
+          '--with-filename',
+          '--no-heading',
+          '--color=never',
+          '--case-insensitive',
+          '--type-not=binary',
+        ];
+
+        // Allow controlling ripgrep's --max-filesize via env var SII_GREP_RIPGREP_MAX_FILESIZE
+        // Example: export SII_GREP_RIPGREP_MAX_FILESIZE=50M
+        const rgMaxFilesize = process.env.SII_GREP_RIPGREP_MAX_FILESIZE;
+        if (rgMaxFilesize) {
+          rgArgs.push(`--max-filesize=${rgMaxFilesize}`);
+        }
+
+        // Add common excludes for large-scale searches
+        const commonExcludes = ['.git', 'node_modules', 'bower_components', '.svn', '.hg',
+                               'target', 'build', 'dist', '.cache', '.tmp', 'tmp'];
+        commonExcludes.forEach((dir) => rgArgs.push('--glob', `!${dir}/`));
+
+        if (include) {
+          rgArgs.push('--glob', include);
+        }
+        rgArgs.push(pattern);
+        rgArgs.push('.');
+
+        try {
+          const output = await this.executeSearchCommand('rg', rgArgs, absolutePath, options.signal);
+          return this.parseGrepOutput(output, absolutePath);
+        } catch (rgError: unknown) {
+          console.debug(`GrepLogic: ripgrep failed: ${getErrorMessage(rgError)}. Falling back...`);
+        }
+      }
+
+      // Try ag (the silver searcher) as second choice
+      const agAvailable = await this.isCommandAvailable('ag');
+      if (agAvailable) {
+        strategyUsed = 'ag (silver searcher)';
+        const agArgs = [
+          '--line-numbers',
+          '--filename',
+          '--nocolor',
+          '--case-insensitive',
+          '--skip-vcs-ignores',
+          '--ignore=node_modules',
+          '--ignore=.git',
+          '--ignore=bower_components',
+          '--ignore=target',
+          '--ignore=build',
+          '--ignore=dist',
+        ];
+
+        if (include) {
+          agArgs.push('--file-search-regex', include);
+        }
+        agArgs.push(pattern);
+        agArgs.push('.');
+
+        try {
+          const output = await this.executeSearchCommand('ag', agArgs, absolutePath, options.signal);
+          return this.parseGrepOutput(output, absolutePath);
+        } catch (agError: unknown) {
+          console.debug(`GrepLogic: ag failed: ${getErrorMessage(agError)}. Falling back...`);
+        }
+      }
+
+      // Fall back to system grep
       const grepAvailable = await this.isCommandAvailable('grep');
       if (grepAvailable) {
         strategyUsed = 'system grep';
-        const grepArgs = ['-r', '-n', '-H', '-E'];
-        const commonExcludes = ['.git', 'node_modules', 'bower_components'];
+        const grepArgs = ['-r', '-n', '-H', '-E', '-I']; // -I to skip binary files
+        const commonExcludes = ['.git', 'node_modules', 'bower_components', '.svn', '.hg',
+                               'target', 'build', 'dist', '.cache', '.tmp', 'tmp'];
         commonExcludes.forEach((dir) => grepArgs.push(`--exclude-dir=${dir}`));
         if (include) {
           grepArgs.push(`--include=${include}`);
@@ -419,64 +903,7 @@ export class GrepTool extends BaseTool<GrepToolParams, ToolResult> {
         grepArgs.push('.');
 
         try {
-          const output = await new Promise<string>((resolve, reject) => {
-            const child = spawn('grep', grepArgs, {
-              cwd: absolutePath,
-              windowsHide: true,
-            });
-            const stdoutChunks: Buffer[] = [];
-            const stderrChunks: Buffer[] = [];
-
-            const onData = (chunk: Buffer) => stdoutChunks.push(chunk);
-            const onStderr = (chunk: Buffer) => {
-              const stderrStr = chunk.toString();
-              // Suppress common harmless stderr messages
-              if (
-                !stderrStr.includes('Permission denied') &&
-                !/grep:.*: Is a directory/i.test(stderrStr)
-              ) {
-                stderrChunks.push(chunk);
-              }
-            };
-            const onError = (err: Error) => {
-              cleanup();
-              reject(new Error(`Failed to start system grep: ${err.message}`));
-            };
-            const onClose = (code: number | null) => {
-              const stdoutData = Buffer.concat(stdoutChunks).toString('utf8');
-              const stderrData = Buffer.concat(stderrChunks)
-                .toString('utf8')
-                .trim();
-              cleanup();
-              if (code === 0) resolve(stdoutData);
-              else if (code === 1)
-                resolve(''); // No matches
-              else {
-                if (stderrData)
-                  reject(
-                    new Error(
-                      `System grep exited with code ${code}: ${stderrData}`,
-                    ),
-                  );
-                else resolve(''); // Exit code > 1 but no stderr, likely just suppressed errors
-              }
-            };
-
-            const cleanup = () => {
-              child.stdout.removeListener('data', onData);
-              child.stderr.removeListener('data', onStderr);
-              child.removeListener('error', onError);
-              child.removeListener('close', onClose);
-              if (child.connected) {
-                child.disconnect();
-              }
-            };
-
-            child.stdout.on('data', onData);
-            child.stderr.on('data', onStderr);
-            child.on('error', onError);
-            child.on('close', onClose);
-          });
+          const output = await this.executeSearchCommand('grep', grepArgs, absolutePath, options.signal);
           return this.parseGrepOutput(output, absolutePath);
         } catch (grepError: unknown) {
           console.debug(
@@ -497,6 +924,12 @@ export class GrepTool extends BaseTool<GrepToolParams, ToolResult> {
         'bower_components/**',
         '.svn/**',
         '.hg/**',
+        '**/*.{exe,dll,so,dylib,bin,obj,o,a,lib}', // Binary executables and libraries
+        '**/*.{zip,tar,gz,bz2,xz,7z,rar}', // Archives
+        '**/*.{jpg,jpeg,png,gif,bmp,ico,tiff,webp}', // Images
+        '**/*.{mp3,mp4,avi,mov,wmv,flv,wav,ogg}', // Media files
+        '**/*.{pdf,doc,docx,xls,xlsx,ppt,pptx}', // Documents
+        '**/*.{wasm,pyc,pyo,class,jar,war}', // Compiled files
       ]; // Use glob patterns for ignores here
 
       const filesIterator = globIterate(globPattern, {
@@ -509,35 +942,17 @@ export class GrepTool extends BaseTool<GrepToolParams, ToolResult> {
       });
 
       const regex = new RegExp(pattern, 'i');
-      const allMatches: GrepMatch[] = [];
 
-      for await (const filePath of filesIterator) {
-        const fileAbsolutePath = filePath as string;
-        try {
-          const content = await fsPromises.readFile(fileAbsolutePath, 'utf8');
-          const lines = content.split(/\r?\n/);
-          lines.forEach((line, index) => {
-            if (regex.test(line)) {
-              allMatches.push({
-                filePath:
-                  path.relative(absolutePath, fileAbsolutePath) ||
-                  path.basename(fileAbsolutePath),
-                lineNumber: index + 1,
-                line,
-              });
-            }
-          });
-        } catch (readError: unknown) {
-          // Ignore errors like permission denied or file gone during read
-          if (!isNodeError(readError) || readError.code !== 'ENOENT') {
-            console.debug(
-              `GrepLogic: Could not read/process ${fileAbsolutePath}: ${getErrorMessage(readError)}`,
-            );
-          }
-        }
-      }
+      // Use parallel processing for better performance
+      const searchResults = await this.processFilesInParallel(
+        filesIterator,
+        regex,
+        absolutePath,
+        options.signal
+      );
 
-      return allMatches;
+      console.debug(`GrepLogic: JavaScript fallback completed. Processed: ${searchResults.processedFiles}, Skipped: ${searchResults.skippedFiles}, Matches: ${searchResults.matches.length}`);
+      return searchResults.matches;
     } catch (error: unknown) {
       console.error(
         `GrepLogic: Error in performGrepSearch (Strategy: ${strategyUsed}): ${getErrorMessage(error)}`,

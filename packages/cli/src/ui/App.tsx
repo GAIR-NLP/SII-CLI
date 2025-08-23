@@ -17,6 +17,7 @@ import {
     isGenericQuotaExceededError,
     isProQuotaExceededError,
     logFlashFallback,
+    setGlobalNotificationManager,
     UserTierId,
     type Config,
     type OpenFiles,
@@ -93,6 +94,7 @@ import { useVim } from './hooks/vim.js';
 import { PrivacyNotice } from './privacy/PrivacyNotice.js';
 import { MessageType, StreamingState, type HistoryItem } from './types.js';
 import { ConsolePatcher } from './utils/ConsolePatcher.js';
+import { globalNotifications } from './utils/globalNotifications.js';
 import { UINotificationHandler } from './utils/uiNotificationHandler.js';
 import { checkForUpdates } from './utils/updateCheck.js';
 
@@ -132,6 +134,11 @@ const AppInner = ({
 
   // 创建UI通知处理器（现在使用全局API，不需要参数）
   const uiNotificationHandler = useMemo(() => new UINotificationHandler(), []);
+
+  // 初始化全局通知管理器，让core模块可以使用UI通知系统
+  useEffect(() => {
+    setGlobalNotificationManager(globalNotifications);
+  }, []);
 
   const isFocused = useFocus();
   useBracketedPaste();
