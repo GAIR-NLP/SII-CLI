@@ -67,8 +67,10 @@ export * from './ide/ideContext.js';
 export * from './services/shellExecutionService.js';
 
 // Export base tool definitions
+export * from './tools/timeout-monitor.js';
 export * from './tools/tool-registry.js';
 export * from './tools/tools.js';
+export * from './tools/user-interaction-handler.js';
 
 // Export prompt logic
 export * from './prompts/mcp-prompts.js';

@@ -5,19 +5,19 @@
  */
 
 import {
-  Config,
-  ToolCallConfirmationDetails,
-  ToolConfirmationOutcome,
-  ToolExecuteConfirmationDetails,
-  ToolMcpConfirmationDetails,
+    Config,
+    ToolCallConfirmationDetails,
+    ToolConfirmationOutcome,
+    ToolExecuteConfirmationDetails,
+    ToolMcpConfirmationDetails,
 } from '@gair/sii-cli-core';
 import { Box, Text, useInput } from 'ink';
 import React from 'react';
 import { Colors } from '../../colors.js';
 import { MaxSizedBox } from '../shared/MaxSizedBox.js';
 import {
-  RadioButtonSelect,
-  RadioSelectItem,
+    RadioButtonSelect,
+    RadioSelectItem,
 } from '../shared/RadioButtonSelect.js';
 import { DiffRenderer } from './DiffRenderer.js';
 
@@ -171,17 +171,28 @@ export const ToolConfirmationMessage: React.FC<
       !(infoProps.urls.length === 1 && infoProps.urls[0] === infoProps.prompt);
 
     question = `Do you want to proceed?`;
-    options.push(
-      {
-        label: 'Yes, allow once',
-        value: ToolConfirmationOutcome.ProceedOnce,
-      },
-      {
-        label: 'Yes, allow always',
-        value: ToolConfirmationOutcome.ProceedAlways,
-      },
-      { label: 'No (esc)', value: ToolConfirmationOutcome.Cancel },
-    );
+
+    // If the tool provides custom optionLabels, use them. Otherwise use defaults.
+    if ((confirmationDetails as any).optionLabels && Array.isArray((confirmationDetails as any).optionLabels)) {
+      const labels: Array<{ label: string; value: ToolConfirmationOutcome }> = (confirmationDetails as any).optionLabels;
+      labels.forEach((it) => options.push({ label: it.label, value: it.value }));
+      // Ensure Cancel is present
+      if (!labels.some((l) => l.value === ToolConfirmationOutcome.Cancel)) {
+        options.push({ label: 'No (esc)', value: ToolConfirmationOutcome.Cancel });
+      }
+    } else {
+      options.push(
+        {
+          label: 'Yes, allow once',
+          value: ToolConfirmationOutcome.ProceedOnce,
+        },
+        {
+          label: 'Yes, allow always',
+          value: ToolConfirmationOutcome.ProceedAlways,
+        },
+        { label: 'No (esc)', value: ToolConfirmationOutcome.Cancel },
+      );
+    }
 
     bodyContent = (
       <Box flexDirection="column" paddingX={1} marginLeft={1}>

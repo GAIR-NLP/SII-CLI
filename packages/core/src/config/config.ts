@@ -37,6 +37,7 @@ import {
 import { ReadFileTool } from '../tools/read-file.js';
 import { ReadManyFilesTool } from '../tools/read-many-files.js';
 import { ShellTool } from '../tools/shell.js';
+// import { TimeoutTestTool } from '../tools/timeout-test-tool.js';
 import { ToolRegistry } from '../tools/tool-registry.js';
 import { WriteFileTool } from '../tools/write-file.js';
 import { shouldAttemptBrowserLaunch } from '../utils/browser.js';
@@ -820,6 +821,45 @@ export class Config {
     return this.approvalMode;
   }
 
+  /**
+   * 获取工具超时监控配置
+   * @returns 超时监控配置
+   */
+  getTimeoutMonitoringConfig(): {
+    warningThreshold: number;
+    userInteractionThreshold: number;
+    enableProgressReports: boolean;
+    progressReportInterval: number;
+    enableUserInteraction: boolean;
+    gracefulShutdownTimeout: number;
+    userInteractionInterval: number;
+  } {
+    // 从环境变量或配置文件中读取，如果没有则使用默认值
+    return {
+      warningThreshold: parseInt(process.env.SII_TIMEOUT_WARNING_THRESHOLD || '3000'), // 3分钟
+      userInteractionThreshold: parseInt(process.env.SII_TIMEOUT_USER_INTERACTION || '10000'), // 10分钟
+      enableProgressReports: process.env.SII_TIMEOUT_PROGRESS !== 'false', // 默认启用
+      progressReportInterval: parseInt(process.env.SII_TIMEOUT_PROGRESS_INTERVAL || '30000'), // 30秒
+      enableUserInteraction: process.env.SII_TIMEOUT_INTERACTIVE !== 'false', // 默认启用
+      gracefulShutdownTimeout: parseInt(process.env.SII_TIMEOUT_GRACEFUL || '5000'), // 5秒
+      userInteractionInterval: parseInt(process.env.SII_TIMEOUT_USER_INTERACTION_INTERVAL || '600000'), // 10分钟
+    };
+  }
+
+  /**
+   * 检查是否在非交互式环境中运行
+   * @returns 是否为非交互式环境
+   */
+  isNonInteractiveEnvironment(): boolean {
+    return !!(
+      process.env.CI ||
+      process.env.GITHUB_ACTIONS ||
+      process.env.JENKINS_URL ||
+      !process.stdout.isTTY ||
+      !process.stdin.isTTY
+    );
+  }
+
   setApprovalMode(mode: ApprovalMode): void {
     this.approvalMode = mode;
   }
@@ -1256,6 +1296,7 @@ export class Config {
     registerCoreTool(ReadManyFilesTool, this);
     registerCoreTool(ShellTool, this);
     registerCoreTool(MemoryTool);
+    // registerCoreTool(TimeoutTestTool);
 
     // Register AgentTool if enabled (only if GeminiClient is available)
     if (this.getAgentToolEnabled() && this.geminiClient) {

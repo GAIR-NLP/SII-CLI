@@ -117,7 +117,7 @@ export class DAIRCognitionsTool extends BaseTool<
   constructor(private readonly config: Config) {
     super(
       DAIRCognitionsTool.Name,
-      'DAIRCognitions',
+      'SII Cognitions',
       'Access and search cognitions from DAIR backend. Can list cognitions with various filters or get detailed information about specific cognitions. Only available when authenticated with DAIR.',
       Icon.LightBulb,
       {

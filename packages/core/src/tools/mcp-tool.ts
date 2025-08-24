@@ -5,20 +5,20 @@
  */
 
 import {
-  BaseTool,
-  ToolResult,
-  ToolCallConfirmationDetails,
-  ToolConfirmationOutcome,
-  ToolMcpConfirmationDetails,
-  Icon,
-} from './tools.js';
-import {
-  CallableTool,
-  Part,
-  FunctionCall,
-  FunctionDeclaration,
-  Type,
+    CallableTool,
+    FunctionCall,
+    FunctionDeclaration,
+    Part,
+    Type,
 } from '@google/genai';
+import {
+    BaseTool,
+    Icon,
+    ToolCallConfirmationDetails,
+    ToolConfirmationOutcome,
+    ToolMcpConfirmationDetails,
+    ToolResult,
+} from './tools.js';
 
 type ToolParams = Record<string, unknown>;
 
@@ -106,7 +106,11 @@ export class DiscoveredMCPTool extends BaseTool<ToolParams, ToolResult> {
     return confirmationDetails;
   }
 
-  async execute(params: ToolParams): Promise<ToolResult> {
+  async execute(
+    params: ToolParams,
+    signal?: AbortSignal,
+    updateOutput?: (output: string) => void,
+  ): Promise<ToolResult> {
     const functionCalls: FunctionCall[] = [
       {
         name: this.serverToolName,
@@ -120,6 +124,16 @@ export class DiscoveredMCPTool extends BaseTool<ToolParams, ToolResult> {
       llmContent: responseParts,
       returnDisplay: getStringifiedResultForDisplay(responseParts),
     };
+  }
+
+  async executeWithDefaultTimeout(
+    params: ToolParams,
+    signal: AbortSignal,
+    updateOutput?: (output: string) => void,
+  ): Promise<ToolResult> {
+    // MCP工具直接调用execute，不需要额外的超时监控
+    // 因为它们是外部MCP服务器，有自己的超时机制
+    return this.execute(params, signal, updateOutput);
   }
 }
 

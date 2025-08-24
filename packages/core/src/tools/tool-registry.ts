@@ -51,7 +51,11 @@ Signal: Signal number or \`(none)\` if no signal was received.
     );
   }
 
-  async execute(params: ToolParams): Promise<ToolResult> {
+  async execute(
+    params: ToolParams,
+    abortSignal?: AbortSignal,
+    updateOutput?: (output: string) => void,
+  ): Promise<ToolResult> {
     const callCommand = this.config.getToolCallCommand()!;
     const child = spawn(callCommand, [this.name]);
     child.stdin.write(JSON.stringify(params));
@@ -61,7 +65,7 @@ Signal: Signal number or \`(none)\` if no signal was received.
     let stderr = '';
     let error: Error | null = null;
     let code: number | null = null;
-    let signal: NodeJS.Signals | null = null;
+    let exitSignal: NodeJS.Signals | null = null;
 
     await new Promise<void>((resolve) => {
       const onStdout = (data: Buffer) => {
@@ -81,7 +85,7 @@ Signal: Signal number or \`(none)\` if no signal was received.
         _signal: NodeJS.Signals | null,
       ) => {
         code = _code;
-        signal = _signal;
+        exitSignal = _signal;
         cleanup();
         resolve();
       };
@@ -103,13 +107,13 @@ Signal: Signal number or \`(none)\` if no signal was received.
     });
 
     // if there is any error, non-zero exit code, signal, or stderr, return error details instead of stdout
-    if (error || code !== 0 || signal || stderr) {
+    if (error || code !== 0 || exitSignal || stderr) {
       const llmContent = [
         `Stdout: ${stdout || '(empty)'}`,
         `Stderr: ${stderr || '(empty)'}`,
         `Error: ${error ?? '(none)'}`,
         `Exit Code: ${code ?? '(none)'}`,
-        `Signal: ${signal ?? '(none)'}`,
+        `Signal: ${exitSignal ?? '(none)'}`,
       ].join('\n');
       return {
         llmContent,
@@ -121,6 +125,16 @@ Signal: Signal number or \`(none)\` if no signal was received.
       llmContent: stdout,
       returnDisplay: stdout,
     };
+  }
+
+  async executeWithDefaultTimeout(
+    params: ToolParams,
+    signal: AbortSignal,
+    updateOutput?: (output: string) => void,
+  ): Promise<ToolResult> {
+    // DiscoveredTool 直接调用 execute，不需要额外的超时监控
+    // 因为它们是外部工具，有自己的超时机制
+    return this.execute(params, signal, updateOutput);
   }
 }
 

@@ -10,11 +10,11 @@ import { getErrorMessage } from '../utils/errors.js';
 import { SchemaValidator } from '../utils/schemaValidator.js';
 import { DAIRClient } from './dair-client.js';
 import {
-    BaseTool,
-    Icon,
-    ToolCallConfirmationDetails,
-    ToolConfirmationOutcome,
-    ToolResult,
+  BaseTool,
+  Icon,
+  ToolCallConfirmationDetails,
+  ToolConfirmationOutcome,
+  ToolResult,
 } from './tools.js';
 
 // Helper function to extract URLs from a string
@@ -50,7 +50,7 @@ export class DAIRWebFetchTool extends BaseTool<
   constructor(private readonly config: Config) {
     super(
       DAIRWebFetchTool.Name,
-      'DAIRWebFetch',
+      'SII Web Fetch',
       "Processes content from URL(s), including local and private network addresses (e.g., localhost), embedded in a prompt using DAIR backend service. Include up to 20 URLs and instructions (e.g., summarize, extract specific data) directly in the 'prompt' parameter.",
       Icon.Globe,
       {

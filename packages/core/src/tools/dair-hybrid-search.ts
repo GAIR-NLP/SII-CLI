@@ -115,7 +115,7 @@ export class DAIRHybridSearchTool extends BaseTool<
   constructor(private readonly config: Config) {
     super(
       DAIRHybridSearchTool.Name,
-      'DAIRHybridSearch',
+      'SII Hybrid Search',
       'Performs intelligent hybrid search combining web search and cognitions from DAIR backend. Use separate queries for different sources: natural language for web search, keywords for cognition search. Features advanced relevance scoring, comprehensive filtering options, and intelligent result merging with source diversity.',
       Icon.Globe,
       {

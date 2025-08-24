@@ -54,7 +54,7 @@ export class DAIRWebSearchTool extends BaseTool<
   constructor(private readonly config: Config) {
     super(
       DAIRWebSearchTool.Name,
-      'DAIRSearch',
+      'SII Search',
       'Performs a web search using DAIR backend search service and returns the results. This tool is useful for finding information on the internet based on a query.',
       Icon.Globe,
       {

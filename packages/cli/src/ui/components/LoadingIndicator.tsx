@@ -48,11 +48,17 @@ export const LoadingIndicator: React.FC<LoadingIndicatorProps> = ({
           />
         </Box>
         {primaryText && <Text color={Colors.AccentPurple}>{primaryText}</Text>}
-        <Text color={Colors.Gray}>
-          {streamingState === StreamingState.WaitingForConfirmation
-            ? ''
-            : ` (esc to cancel, ${elapsedTime < 60 ? `${elapsedTime}s` : formatDuration(elapsedTime * 1000)})`}
-        </Text>
+        {streamingState === StreamingState.WaitingForConfirmation ? null : (
+          <>
+            <Text color={Colors.Gray}> (esc to cancel, </Text>
+            <Text color={Colors.AccentYellow}>
+              {elapsedTime < 60
+                ? `${elapsedTime}s`
+                : formatDuration(elapsedTime * 1000)}
+            </Text>
+            <Text color={Colors.Gray}>)</Text>
+          </>
+        )}
         <Box flexGrow={1}>{/* Spacer */}</Box>
         {rightContent && <Box>{rightContent}</Box>}
       </Box>
