@@ -115,6 +115,36 @@ export interface UnifiedConfig {
     confirmDangerousTools?: boolean; // 确认危险工具执行
     toolOutputLimit?: number; // 工具输出限制(字符)
   };
+
+  // AgentTool 配置
+  agentTool?: {
+    enabled?: boolean; // 是否启用 AgentTool
+    maxConcurrentAgents?: number; // 最大并发子代理数量
+    defaultAgentType?: string; // 默认代理类型
+    defaultTimeoutMs?: number; // 默认超时时间(毫秒)
+    defaultMaxTurns?: number; // 默认最大轮数
+    defaultContextMode?: 'full' | 'partial' | 'minimal'; // 默认上下文模式
+    resourceLimits?: {
+      memoryLimitMB?: number; // 内存限制(MB)
+      tokenLimit?: number; // 令牌限制
+      maxExecutionTimeMs?: number; // 最大执行时间(毫秒)
+    };
+    security?: {
+      allowedTools?: string[]; // 允许的工具列表
+      blockedTools?: string[]; // 禁用的工具列表
+      enforceToolWhitelist?: boolean; // 是否强制白名单
+      preventRecursion?: boolean; // 是否防止递归
+    };
+    configPaths?: {
+      globalConfigDir?: string; // 全局配置目录
+      projectConfigDir?: string; // 项目配置目录
+    };
+    monitoring?: {
+      enableAuditLogging?: boolean; // 是否启用审计日志
+      logLevel?: 'none' | 'summary' | 'detailed'; // 日志级别
+      enablePerformanceMetrics?: boolean; // 是否启用性能指标
+    };
+  };
 }
 
 /**
@@ -260,6 +290,39 @@ export const DEFAULT_CONFIG: UnifiedConfig = {
     parallelExecution: false,
     confirmDangerousTools: true,
     toolOutputLimit: 10000,
+  },
+  agentTool: {
+    enabled: true,
+    maxConcurrentAgents: 3,
+    defaultAgentType: 'file-analyst',
+    defaultTimeoutMs: 300000, // 5 minutes
+    defaultMaxTurns: 10,
+    defaultContextMode: 'partial',
+    resourceLimits: {
+      memoryLimitMB: 512,
+      tokenLimit: 32000,
+      maxExecutionTimeMs: 600000, // 10 minutes
+    },
+    security: {
+      allowedTools: [
+        'read_file', 'grep', 'glob', 'ls', 'edit', 'write_file', 'shell',
+        'memory', 'search', 'web_fetch', 'youtube_analyse'
+      ],
+      blockedTools: [
+        'agent_tool', 'sudo_exec', 'create_agent', 'delete_agent'
+      ],
+      enforceToolWhitelist: true,
+      preventRecursion: true,
+    },
+    configPaths: {
+      globalConfigDir: '~/.sii/agents',
+      projectConfigDir: './.sii/agents',
+    },
+    monitoring: {
+      enableAuditLogging: true,
+      logLevel: 'summary',
+      enablePerformanceMetrics: true,
+    },
   },
   telemetry: {
     enabled: false,

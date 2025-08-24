@@ -258,7 +258,7 @@ export class GeminiClient {
     ];
     try {
       const userMemory = this.config.getUserMemory();
-      const systemInstruction = getCoreSystemPrompt(userMemory);
+      const systemInstruction = await getCoreSystemPrompt(userMemory);
       const generateContentConfigWithThinking = isThinkingSupported(
         this.config.getModel(),
       )
@@ -330,7 +330,7 @@ export class GeminiClient {
       // Get all the content that would be sent in an API call
       const currentHistory = this.getChat().getHistory(true);
       const userMemory = this.config.getUserMemory();
-      const systemPrompt = getCoreSystemPrompt(userMemory);
+      const systemPrompt = await getCoreSystemPrompt(userMemory);
       const environment = await this.getEnvironment();
 
       // Create a mock request content to count total tokens
@@ -469,7 +469,7 @@ export class GeminiClient {
     try {
       const userMemory = this.config.getUserMemory();
       const systemPromptMappings = this.config.getSystemPromptMappings();
-      const systemInstruction = getCoreSystemPrompt(userMemory, {
+      const systemInstruction = await getCoreSystemPrompt(userMemory, {
         systemPromptMappings,
       });
       const requestConfig = {
@@ -592,7 +592,7 @@ export class GeminiClient {
     try {
       const userMemory = this.config.getUserMemory();
       const systemPromptMappings = this.config.getSystemPromptMappings();
-      const systemInstruction = getCoreSystemPrompt(userMemory, {
+      const systemInstruction = await getCoreSystemPrompt(userMemory, {
         systemPromptMappings,
       });
 

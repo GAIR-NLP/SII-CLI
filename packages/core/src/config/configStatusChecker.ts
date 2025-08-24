@@ -143,14 +143,14 @@ export class ConfigStatusChecker {
       });
     }
 
-    if (envResult.deprecatedVars.length > 0) {
-      result.issues.push({
-        type: ConfigIssueType.DEPRECATED_CONFIG,
-        severity: 'info',
-        message: `检测到已弃用的环境变量: ${envResult.deprecatedVars.join(', ')}`,
-        suggestion: '建议迁移到新的配置系统',
-      });
-    }
+    // if (envResult.deprecatedVars.length > 0) {
+    //   result.issues.push({
+    //     type: ConfigIssueType.DEPRECATED_CONFIG,
+    //     severity: 'info',
+    //     message: `检测到已弃用的环境变量: ${envResult.deprecatedVars.join(', ')}`,
+    //     suggestion: '建议迁移到新的配置系统',
+    //   });
+    // }
 
     // 添加环境变量警告
     for (const warning of envResult.warnings) {

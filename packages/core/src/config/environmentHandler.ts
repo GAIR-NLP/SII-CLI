@@ -66,6 +66,93 @@ export class EnvironmentHandler {
       transform: (value: string) => parseInt(value, 10),
     },
 
+    // AgentTool 配置
+    {
+      envVar: 'SII_AGENT_TOOL_ENABLED',
+      configPath: 'agentTool.enabled',
+      transform: (value: string) => value.toLowerCase() === 'true',
+    },
+    {
+      envVar: 'SII_AGENT_TOOL_MAX_CONCURRENT',
+      configPath: 'agentTool.maxConcurrentAgents',
+      transform: (value: string) => parseInt(value, 10),
+    },
+    {
+      envVar: 'SII_AGENT_TOOL_DEFAULT_TYPE',
+      configPath: 'agentTool.defaultAgentType',
+    },
+    {
+      envVar: 'SII_AGENT_TOOL_TIMEOUT',
+      configPath: 'agentTool.defaultTimeoutMs',
+      transform: (value: string) => parseInt(value, 10),
+    },
+    {
+      envVar: 'SII_AGENT_TOOL_MAX_TURNS',
+      configPath: 'agentTool.defaultMaxTurns',
+      transform: (value: string) => parseInt(value, 10),
+    },
+    {
+      envVar: 'SII_AGENT_TOOL_CONTEXT_MODE',
+      configPath: 'agentTool.defaultContextMode',
+    },
+    {
+      envVar: 'SII_AGENT_TOOL_MEMORY_LIMIT',
+      configPath: 'agentTool.resourceLimits.memoryLimitMB',
+      transform: (value: string) => parseInt(value, 10),
+    },
+    {
+      envVar: 'SII_AGENT_TOOL_TOKEN_LIMIT',
+      configPath: 'agentTool.resourceLimits.tokenLimit',
+      transform: (value: string) => parseInt(value, 10),
+    },
+    {
+      envVar: 'SII_AGENT_TOOL_EXECUTION_TIME_LIMIT',
+      configPath: 'agentTool.resourceLimits.maxExecutionTimeMs',
+      transform: (value: string) => parseInt(value, 10),
+    },
+    {
+      envVar: 'SII_AGENT_TOOL_ALLOWED_TOOLS',
+      configPath: 'agentTool.security.allowedTools',
+      transform: (value: string) => value.split(',').map(s => s.trim()),
+    },
+    {
+      envVar: 'SII_AGENT_TOOL_BLOCKED_TOOLS',
+      configPath: 'agentTool.security.blockedTools',
+      transform: (value: string) => value.split(',').map(s => s.trim()),
+    },
+    {
+      envVar: 'SII_AGENT_TOOL_ENFORCE_WHITELIST',
+      configPath: 'agentTool.security.enforceToolWhitelist',
+      transform: (value: string) => value.toLowerCase() === 'true',
+    },
+    {
+      envVar: 'SII_AGENT_TOOL_PREVENT_RECURSION',
+      configPath: 'agentTool.security.preventRecursion',
+      transform: (value: string) => value.toLowerCase() === 'true',
+    },
+    {
+      envVar: 'SII_AGENT_TOOL_GLOBAL_CONFIG_DIR',
+      configPath: 'agentTool.configPaths.globalConfigDir',
+    },
+    {
+      envVar: 'SII_AGENT_TOOL_PROJECT_CONFIG_DIR',
+      configPath: 'agentTool.configPaths.projectConfigDir',
+    },
+    {
+      envVar: 'SII_AGENT_TOOL_AUDIT_LOGGING',
+      configPath: 'agentTool.monitoring.enableAuditLogging',
+      transform: (value: string) => value.toLowerCase() === 'true',
+    },
+    {
+      envVar: 'SII_AGENT_TOOL_LOG_LEVEL',
+      configPath: 'agentTool.monitoring.logLevel',
+    },
+    {
+      envVar: 'SII_AGENT_TOOL_PERFORMANCE_METRICS',
+      configPath: 'agentTool.monitoring.enablePerformanceMetrics',
+      transform: (value: string) => value.toLowerCase() === 'true',
+    },
+
     // 弃用的环境变量 - 所有非 OpenAI 的配置都被弃用
     {
       envVar: 'ANTHROPIC_API_KEY',
@@ -112,10 +199,10 @@ export class EnvironmentHandler {
         result.detectedVars.push(mapping.envVar);
 
         if (mapping.deprecated) {
-          result.deprecatedVars.push(mapping.envVar);
-          result.warnings.push(
-            `环境变量 ${mapping.envVar} 已弃用。${mapping.deprecationMessage || ''}`,
-          );
+          // result.deprecatedVars.push(mapping.envVar);
+          // result.warnings.push(
+          //   `环境变量 ${mapping.envVar} 已弃用。${mapping.deprecationMessage || ''}`,
+          // );
           continue;
         }
 
@@ -276,9 +363,9 @@ SII CLI 使用以下优先级顺序来确定配置值：
       return { valid: false, error: `未知的环境变量: ${varName}` };
     }
 
-    if (mapping.deprecated) {
-      return { valid: false, error: `环境变量 ${varName} 已弃用` };
-    }
+    // if (mapping.deprecated) {
+    //   return { valid: false, error: `环境变量 ${varName} 已弃用` };
+    // }
 
     // 特定验证逻辑
     if (varName.includes('API_KEY') && value.length < 10) {
@@ -289,6 +376,63 @@ SII CLI 使用以下优先级顺序来确定配置值：
       const num = parseInt(value, 10);
       if (isNaN(num) || num <= 0) {
         return { valid: false, error: '超时值必须是正整数' };
+      }
+    }
+
+    // AgentTool 验证逻辑
+    if (varName === 'SII_AGENT_TOOL_MAX_CONCURRENT') {
+      const num = parseInt(value, 10);
+      if (isNaN(num) || num <= 0 || num > 10) {
+        return { valid: false, error: '最大并发代理数量必须是1-10之间的整数' };
+      }
+    }
+
+    if (varName === 'SII_AGENT_TOOL_DEFAULT_TYPE') {
+      const validTypes = ['file-analyst', 'research-agent', 'code-writer', 'shell-executor'];
+      if (!validTypes.includes(value)) {
+        return { valid: false, error: `默认代理类型必须是: ${validTypes.join(', ')}` };
+      }
+    }
+
+    if (varName === 'SII_AGENT_TOOL_TIMEOUT' || varName === 'SII_AGENT_TOOL_EXECUTION_TIME_LIMIT') {
+      const num = parseInt(value, 10);
+      if (isNaN(num) || num <= 0) {
+        return { valid: false, error: '超时值必须是正整数(毫秒)' };
+      }
+    }
+
+    if (varName === 'SII_AGENT_TOOL_MAX_TURNS') {
+      const num = parseInt(value, 10);
+      if (isNaN(num) || num <= 0 || num > 50) {
+        return { valid: false, error: '最大轮数必须是1-50之间的整数' };
+      }
+    }
+
+    if (varName === 'SII_AGENT_TOOL_CONTEXT_MODE') {
+      const validModes = ['full', 'partial', 'minimal'];
+      if (!validModes.includes(value)) {
+        return { valid: false, error: `上下文模式必须是: ${validModes.join(', ')}` };
+      }
+    }
+
+    if (varName === 'SII_AGENT_TOOL_MEMORY_LIMIT') {
+      const num = parseInt(value, 10);
+      if (isNaN(num) || num <= 0 || num > 4096) {
+        return { valid: false, error: '内存限制必须是1-4096MB之间的整数' };
+      }
+    }
+
+    if (varName === 'SII_AGENT_TOOL_TOKEN_LIMIT') {
+      const num = parseInt(value, 10);
+      if (isNaN(num) || num <= 0 || num > 128000) {
+        return { valid: false, error: '令牌限制必须是1-128000之间的整数' };
+      }
+    }
+
+    if (varName === 'SII_AGENT_TOOL_LOG_LEVEL') {
+      const validLevels = ['none', 'summary', 'detailed'];
+      if (!validLevels.includes(value)) {
+        return { valid: false, error: `日志级别必须是: ${validLevels.join(', ')}` };
       }
     }
 

@@ -8,9 +8,9 @@ import * as path from 'node:path';
 import process from 'node:process';
 import { GeminiClient } from '../core/client.js';
 import {
-    AuthType,
-    ContentGeneratorConfig,
-    createContentGeneratorConfig,
+  AuthType,
+  ContentGeneratorConfig,
+  createContentGeneratorConfig,
 } from '../core/contentGenerator.js';
 import { IdeClient } from '../ide/ide-client.js';
 import { MCPOAuthConfig } from '../mcp/oauth-provider.js';
@@ -18,20 +18,21 @@ import { PromptRegistry } from '../prompts/prompt-registry.js';
 import { FileDiscoveryService } from '../services/fileDiscoveryService.js';
 import { GitService } from '../services/gitService.js';
 import {
-    DEFAULT_OTLP_ENDPOINT,
-    DEFAULT_TELEMETRY_TARGET,
-    initializeTelemetry,
-    TelemetryTarget,
+  DEFAULT_OTLP_ENDPOINT,
+  DEFAULT_TELEMETRY_TARGET,
+  initializeTelemetry,
+  TelemetryTarget,
 } from '../telemetry/index.js';
+import { AgentTool } from '../tools/agent-tool/agent-tool.js';
 import { AuthToolManager } from '../tools/auth-tool-manager.js';
 import { EditTool } from '../tools/edit.js';
 import { GlobTool } from '../tools/glob.js';
 import { GrepTool } from '../tools/grep.js';
 import { LSTool } from '../tools/ls.js';
 import {
-    GEMINI_CONFIG_DIR as GEMINI_DIR,
-    MemoryTool,
-    setGeminiMdFilename,
+  GEMINI_CONFIG_DIR as GEMINI_DIR,
+  MemoryTool,
+  setGeminiMdFilename,
 } from '../tools/memoryTool.js';
 import { ReadFileTool } from '../tools/read-file.js';
 import { ReadManyFilesTool } from '../tools/read-many-files.js';
@@ -41,9 +42,10 @@ import { WriteFileTool } from '../tools/write-file.js';
 import { shouldAttemptBrowserLaunch } from '../utils/browser.js';
 import { getProjectTempDir } from '../utils/paths.js';
 import { DEFAULT_CONFIG } from './configSchema.js';
+import { EnvironmentHandler } from './environmentHandler.js';
 import {
-    DEFAULT_GEMINI_EMBEDDING_MODEL,
-    DEFAULT_GEMINI_FLASH_MODEL,
+  DEFAULT_GEMINI_EMBEDDING_MODEL,
+  DEFAULT_GEMINI_FLASH_MODEL,
 } from './models.js';
 
 // Re-export AuthType for use in other modules
@@ -190,6 +192,34 @@ export interface ConfigParameters {
     enableRecursiveFileSearch?: boolean;
   };
   checkpointing?: boolean;
+  agentTool?: {
+    enabled?: boolean;
+    maxConcurrentAgents?: number;
+    defaultAgentType?: string;
+    defaultTimeoutMs?: number;
+    defaultMaxTurns?: number;
+    defaultContextMode?: 'full' | 'partial' | 'minimal';
+    resourceLimits?: {
+      memoryLimitMB?: number;
+      tokenLimit?: number;
+      maxExecutionTimeMs?: number;
+    };
+    security?: {
+      allowedTools?: string[];
+      blockedTools?: string[];
+      enforceToolWhitelist?: boolean;
+      preventRecursion?: boolean;
+    };
+    configPaths?: {
+      globalConfigDir?: string;
+      projectConfigDir?: string;
+    };
+    monitoring?: {
+      enableAuditLogging?: boolean;
+      logLevel?: 'none' | 'summary' | 'detailed';
+      enablePerformanceMetrics?: boolean;
+    };
+  };
   proxy?: string;
   cwd: string;
   fileDiscoveryService?: FileDiscoveryService;
@@ -254,6 +284,34 @@ export class Config {
   private fileDiscoveryService: FileDiscoveryService | null = null;
   private gitService: GitService | undefined = undefined;
   private readonly checkpointing: boolean;
+  private readonly agentToolEnabled: boolean;
+  private readonly agentToolConfig: {
+    maxConcurrentAgents: number;
+    defaultAgentType: string;
+    defaultTimeoutMs: number;
+    defaultMaxTurns: number;
+    defaultContextMode: 'full' | 'partial' | 'minimal';
+    resourceLimits: {
+      memoryLimitMB: number;
+      tokenLimit: number;
+      maxExecutionTimeMs: number;
+    };
+    security: {
+      allowedTools: string[];
+      blockedTools: string[];
+      enforceToolWhitelist: boolean;
+      preventRecursion: boolean;
+    };
+    configPaths: {
+      globalConfigDir: string;
+      projectConfigDir: string;
+    };
+    monitoring: {
+      enableAuditLogging: boolean;
+      logLevel: 'none' | 'summary' | 'detailed';
+      enablePerformanceMetrics: boolean;
+    };
+  };
   private readonly proxy: string | undefined;
   private readonly cwd: string;
   private readonly bugCommand: BugCommandSettings | undefined;
@@ -291,6 +349,22 @@ export class Config {
   };
   constructor(params: ConfigParameters) {
     this.sessionId = params.sessionId;
+    
+    // Process environment variables for configuration
+    const envResult = EnvironmentHandler.processEnvironmentVariables();
+    
+    // Merge environment variables with parameters for AgentTool configuration
+    const mergedAgentToolConfig = {
+      ...envResult.config.agentTool,
+      ...params.agentTool
+    };
+    
+    // Log environment variable warnings if any
+    if (envResult.warnings.length > 0) {
+      for (const warning of envResult.warnings) {
+        // console.warn(`[Config] ${warning}`);
+      }
+    }
     this.embeddingModel =
       params.embeddingModel ?? DEFAULT_GEMINI_EMBEDDING_MODEL;
     this.sandbox = params.sandbox;
@@ -382,6 +456,60 @@ export class Config {
         params.fileFiltering?.enableRecursiveFileSearch ?? true,
     };
     this.checkpointing = params.checkpointing ?? false;
+    this.agentToolEnabled = mergedAgentToolConfig?.enabled ?? 
+      DEFAULT_CONFIG.agentTool?.enabled ?? true;
+    
+    // Initialize comprehensive AgentTool configuration with defaults from DEFAULT_CONFIG
+    // Priority: params > environment variables > DEFAULT_CONFIG
+    this.agentToolConfig = {
+      maxConcurrentAgents: mergedAgentToolConfig?.maxConcurrentAgents ?? 
+        DEFAULT_CONFIG.agentTool?.maxConcurrentAgents ?? 3,
+      defaultAgentType: mergedAgentToolConfig?.defaultAgentType ?? 
+        DEFAULT_CONFIG.agentTool?.defaultAgentType ?? 'file-analyst',
+      defaultTimeoutMs: mergedAgentToolConfig?.defaultTimeoutMs ?? 
+        DEFAULT_CONFIG.agentTool?.defaultTimeoutMs ?? 300000,
+      defaultMaxTurns: mergedAgentToolConfig?.defaultMaxTurns ?? 
+        DEFAULT_CONFIG.agentTool?.defaultMaxTurns ?? 10,
+      defaultContextMode: mergedAgentToolConfig?.defaultContextMode ?? 
+        DEFAULT_CONFIG.agentTool?.defaultContextMode ?? 'partial',
+      resourceLimits: {
+        memoryLimitMB: mergedAgentToolConfig?.resourceLimits?.memoryLimitMB ?? 
+          DEFAULT_CONFIG.agentTool?.resourceLimits?.memoryLimitMB ?? 512,
+        tokenLimit: mergedAgentToolConfig?.resourceLimits?.tokenLimit ?? 
+          DEFAULT_CONFIG.agentTool?.resourceLimits?.tokenLimit ?? 32000,
+        maxExecutionTimeMs: mergedAgentToolConfig?.resourceLimits?.maxExecutionTimeMs ?? 
+          DEFAULT_CONFIG.agentTool?.resourceLimits?.maxExecutionTimeMs ?? 600000,
+      },
+      security: {
+        allowedTools: mergedAgentToolConfig?.security?.allowedTools ?? 
+          DEFAULT_CONFIG.agentTool?.security?.allowedTools ?? [
+            'read_file', 'grep', 'glob', 'ls', 'edit', 'write_file', 'shell',
+            'memory', 'search', 'web_fetch', 'youtube_analyse'
+          ],
+        blockedTools: mergedAgentToolConfig?.security?.blockedTools ?? 
+          DEFAULT_CONFIG.agentTool?.security?.blockedTools ?? [
+            'agent_tool', 'sudo_exec', 'create_agent', 'delete_agent'
+          ],
+        enforceToolWhitelist: mergedAgentToolConfig?.security?.enforceToolWhitelist ?? 
+          DEFAULT_CONFIG.agentTool?.security?.enforceToolWhitelist ?? true,
+        preventRecursion: mergedAgentToolConfig?.security?.preventRecursion ?? 
+          DEFAULT_CONFIG.agentTool?.security?.preventRecursion ?? true,
+      },
+      configPaths: {
+        globalConfigDir: mergedAgentToolConfig?.configPaths?.globalConfigDir ?? 
+          DEFAULT_CONFIG.agentTool?.configPaths?.globalConfigDir ?? '~/.sii/agents',
+        projectConfigDir: mergedAgentToolConfig?.configPaths?.projectConfigDir ?? 
+          DEFAULT_CONFIG.agentTool?.configPaths?.projectConfigDir ?? './.sii/agents',
+      },
+      monitoring: {
+        enableAuditLogging: mergedAgentToolConfig?.monitoring?.enableAuditLogging ?? 
+          DEFAULT_CONFIG.agentTool?.monitoring?.enableAuditLogging ?? true,
+        logLevel: mergedAgentToolConfig?.monitoring?.logLevel ?? 
+          DEFAULT_CONFIG.agentTool?.monitoring?.logLevel ?? 'summary',
+        enablePerformanceMetrics: mergedAgentToolConfig?.monitoring?.enablePerformanceMetrics ?? 
+          DEFAULT_CONFIG.agentTool?.monitoring?.enablePerformanceMetrics ?? true,
+      },
+    };
     this.proxy = params.proxy;
     this.cwd = params.cwd ?? process.cwd();
     this.fileDiscoveryService = params.fileDiscoveryService ?? null;
@@ -458,6 +586,9 @@ export class Config {
     // Re-register authentication-dependent tools based on the new auth type
     await this.refreshAuthDependentTools();
 
+    // Register AgentTool now that GeminiClient is available
+    await this.registerAgentToolIfEnabled();
+
     // Reset the session flag since we're explicitly changing auth and using default model
     this.modelSwitchedDuringSession = false;
   }
@@ -474,6 +605,22 @@ export class Config {
   private async refreshAuthDependentTools(): Promise<void> {
     console.log(`[DEBUG] Config.refreshAuthDependentTools - Using AuthToolManager`);
     await this.authToolManager.refreshAllTools(this.toolRegistry);
+  }
+
+  /**
+   * Register AgentTool if enabled and GeminiClient is available
+   */
+  private async registerAgentToolIfEnabled(): Promise<void> {
+    if (this.getAgentToolEnabled() && this.geminiClient) {
+      // Check if AgentTool is already registered to avoid duplicates
+      const existingAgentTool = this.toolRegistry.getTool('agent_tool');
+      if (!existingAgentTool) {
+        const agentTool = new AgentTool(this, this.getGeminiClient(), this.toolRegistry);
+        await agentTool.initialize();
+        this.toolRegistry.registerTool(agentTool);
+        console.log('[DEBUG] AgentTool registered successfully');
+      }
+    }
   }
 
 
@@ -815,6 +962,156 @@ export class Config {
     return this.checkpointing;
   }
 
+  getAgentToolEnabled(): boolean {
+    return this.agentToolEnabled;
+  }
+
+  getAgentToolConfig() {
+    return { ...this.agentToolConfig };
+  }
+
+  getAgentToolMaxConcurrentAgents(): number {
+    return this.agentToolConfig.maxConcurrentAgents;
+  }
+
+  getAgentToolDefaultAgentType(): string {
+    return this.agentToolConfig.defaultAgentType;
+  }
+
+  getAgentToolDefaultTimeoutMs(): number {
+    return this.agentToolConfig.defaultTimeoutMs;
+  }
+
+  getAgentToolDefaultMaxTurns(): number {
+    return this.agentToolConfig.defaultMaxTurns;
+  }
+
+  getAgentToolDefaultContextMode(): 'full' | 'partial' | 'minimal' {
+    return this.agentToolConfig.defaultContextMode;
+  }
+
+  getAgentToolResourceLimits() {
+    return { ...this.agentToolConfig.resourceLimits };
+  }
+
+  getAgentToolSecurity() {
+    return { 
+      ...this.agentToolConfig.security,
+      allowedTools: [...this.agentToolConfig.security.allowedTools],
+      blockedTools: [...this.agentToolConfig.security.blockedTools]
+    };
+  }
+
+  getAgentToolConfigPaths() {
+    return { ...this.agentToolConfig.configPaths };
+  }
+
+  getAgentToolMonitoring() {
+    return { ...this.agentToolConfig.monitoring };
+  }
+
+  /**
+   * Get environment variable processing results for debugging
+   */
+  getEnvironmentProcessingResult() {
+    return EnvironmentHandler.processEnvironmentVariables();
+  }
+
+  /**
+   * Check for environment variable conflicts
+   */
+  checkEnvironmentConflicts(): string[] {
+    const envResult = this.getEnvironmentProcessingResult();
+    // Create a minimal config object with just agentTool configuration
+    const currentConfig = {
+      agentTool: {
+        enabled: this.agentToolEnabled,
+        ...this.agentToolConfig
+      }
+    };
+    return EnvironmentHandler.checkEnvironmentConflicts(envResult, currentConfig);
+  }
+
+  /**
+   * Validate AgentTool configuration
+   */
+  validateAgentToolConfiguration(): {
+    valid: boolean;
+    errors: string[];
+    warnings: string[];
+  } {
+    const errors: string[] = [];
+    const warnings: string[] = [];
+
+    // Validate maxConcurrentAgents
+    if (this.agentToolConfig.maxConcurrentAgents < 1 || this.agentToolConfig.maxConcurrentAgents > 10) {
+      errors.push('maxConcurrentAgents must be between 1 and 10');
+    }
+
+    // Validate defaultAgentType
+    const validAgentTypes = ['file-analyst', 'research-agent', 'code-writer', 'shell-executor'];
+    if (!validAgentTypes.includes(this.agentToolConfig.defaultAgentType)) {
+      errors.push(`defaultAgentType must be one of: ${validAgentTypes.join(', ')}`);
+    }
+
+    // Validate timeouts
+    if (this.agentToolConfig.defaultTimeoutMs <= 0) {
+      errors.push('defaultTimeoutMs must be positive');
+    }
+    if (this.agentToolConfig.resourceLimits.maxExecutionTimeMs <= 0) {
+      errors.push('resourceLimits.maxExecutionTimeMs must be positive');
+    }
+
+    // Validate turns
+    if (this.agentToolConfig.defaultMaxTurns < 1 || this.agentToolConfig.defaultMaxTurns > 50) {
+      errors.push('defaultMaxTurns must be between 1 and 50');
+    }
+
+    // Validate context mode
+    const validContextModes = ['full', 'partial', 'minimal'];
+    if (!validContextModes.includes(this.agentToolConfig.defaultContextMode)) {
+      errors.push(`defaultContextMode must be one of: ${validContextModes.join(', ')}`);
+    }
+
+    // Validate resource limits
+    if (this.agentToolConfig.resourceLimits.memoryLimitMB <= 0 || this.agentToolConfig.resourceLimits.memoryLimitMB > 4096) {
+      errors.push('resourceLimits.memoryLimitMB must be between 1 and 4096');
+    }
+    if (this.agentToolConfig.resourceLimits.tokenLimit <= 0 || this.agentToolConfig.resourceLimits.tokenLimit > 128000) {
+      errors.push('resourceLimits.tokenLimit must be between 1 and 128000');
+    }
+
+    // Validate log level
+    const validLogLevels = ['none', 'summary', 'detailed'];
+    if (!validLogLevels.includes(this.agentToolConfig.monitoring.logLevel)) {
+      errors.push(`monitoring.logLevel must be one of: ${validLogLevels.join(', ')}`);
+    }
+
+    // Validate security configuration
+    if (this.agentToolConfig.security.enforceToolWhitelist && 
+        this.agentToolConfig.security.allowedTools.length === 0) {
+      warnings.push('enforceToolWhitelist is enabled but allowedTools list is empty');
+    }
+
+    // Check for blocked tools in allowed tools (conflict)
+    const allowedSet = new Set(this.agentToolConfig.security.allowedTools);
+    const blockedInAllowed = this.agentToolConfig.security.blockedTools.filter(tool => allowedSet.has(tool));
+    if (blockedInAllowed.length > 0) {
+      warnings.push(`Tools are both allowed and blocked: ${blockedInAllowed.join(', ')}`);
+    }
+
+    // Validate that AgentTool cannot call itself
+    if (this.agentToolConfig.security.allowedTools.includes('agent_tool')) {
+      errors.push('AgentTool cannot be included in allowedTools (recursion prevention)');
+    }
+
+    return {
+      valid: errors.length === 0,
+      errors,
+      warnings
+    };
+  }
+
   getProxy(): string | undefined {
     return this.proxy;
   }
@@ -959,6 +1256,13 @@ export class Config {
     registerCoreTool(ReadManyFilesTool, this);
     registerCoreTool(ShellTool, this);
     registerCoreTool(MemoryTool);
+
+    // Register AgentTool if enabled (only if GeminiClient is available)
+    if (this.getAgentToolEnabled() && this.geminiClient) {
+      const agentTool = new AgentTool(this, this.getGeminiClient(), registry);
+      await agentTool.initialize();
+      registry.registerTool(agentTool);
+    }
 
     // Register all authentication-dependent tools using AuthToolManager
     const authType = this.getContentGeneratorConfig()?.authType;

@@ -156,7 +156,7 @@ export const SessionStatsProvider: React.FC<{
         const sessionId = config.getSessionId();
 
         // Get system instruction from prompts - use the actual resolved system prompt
-        const systemInstruction = getCoreSystemPrompt();
+        const systemInstruction = await getCoreSystemPrompt();
 
         // Get available tools for the session
         try {

@@ -1,0 +1,606 @@
+/**
+ * @license
+ * Copyright 2025 Google LLC
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import { Content } from '@google/genai';
+import { Config } from '../../config/config.js';
+import { GeminiClient } from '../../core/client.js';
+import { ToolRegistry } from '../tool-registry.js';
+import { BaseTool, Icon, ToolCallConfirmationDetails, ToolResult } from '../tools.js';
+import { ContextManager } from './context-manager.js';
+import { SimpleYoloAgent } from './simple-yolo-agent.js';
+import { SubAgentManager } from './sub-agent-manager.js';
+import {
+  AgentConfigurationError,
+  AgentToolParams,
+  AgentToolSchema,
+  ResourceLimitExceededError,
+  SubAgentConfig,
+  SubAgentExecutionError,
+  SubAgentResult
+} from './types.js';
+import { DEFAULT_YOLO_SAFETY_CONFIG } from './yolo-safety-guards.js';
+
+/**
+ * AgentTool implementation that creates and manages specialized sub-agents
+ * for complex task delegation with controlled tool access and context isolation.
+ */
+export class AgentTool extends BaseTool<AgentToolParams, ToolResult> {
+  private subAgentManager: SubAgentManager;
+  private contextManager: ContextManager;
+  private isInitialized = false;
+
+  constructor(
+    private readonly config: Config,
+    private readonly geminiClient: GeminiClient,
+    private readonly toolRegistry: ToolRegistry
+  ) {
+    super(
+      'agent_tool',
+      'Agent Tool',
+      'Creates and manages specialized sub-agents for complex task delegation with controlled tool access and context isolation.',
+      Icon.LightBulb,
+      AgentToolSchema,
+      true,  // isOutputMarkdown
+      true   // canUpdateOutput
+    );
+
+    this.subAgentManager = new SubAgentManager(config, geminiClient);
+    this.contextManager = new ContextManager(config);
+  }
+
+  /**
+   * Initialize the AgentTool (must be called before use)
+   */
+  async initialize(): Promise<void> {
+    if (this.isInitialized) return;
+    
+    await this.subAgentManager.initialize();
+    this.isInitialized = true;
+  }
+
+  /**
+   * Validates the parameters for the AgentTool
+   * @param params Parameters to validate
+   * @returns An error message string if invalid, null otherwise
+   */
+  validateToolParams(params: AgentToolParams): string | null {
+    // Check required parameters
+    if (!params.agentType) {
+      return 'Parameter "agentType" is required';
+    }
+
+    if (!params.task) {
+      return 'Parameter "task" is required';
+    }
+
+    if (typeof params.agentType !== 'string' || params.agentType.trim() === '') {
+      return 'Parameter "agentType" must be a non-empty string';
+    }
+
+    if (typeof params.task !== 'string' || params.task.trim() === '') {
+      return 'Parameter "task" must be a non-empty string';
+    }
+
+    // Validate optional parameters
+    if (params.context && !['full', 'partial', 'minimal'].includes(params.context)) {
+      return 'Parameter "context" must be one of: full, partial, minimal';
+    }
+
+    if (params.maxTurns && (typeof params.maxTurns !== 'number' || params.maxTurns < 1 || params.maxTurns > 50)) {
+      return 'Parameter "maxTurns" must be a number between 1 and 50';
+    }
+
+    if (params.timeoutMs && (typeof params.timeoutMs !== 'number' || params.timeoutMs < 30000 || params.timeoutMs > 1800000)) {
+      return 'Parameter "timeoutMs" must be a number between 30000 and 1800000 (30 seconds to 30 minutes)';
+    }
+
+    if (params.priority && !['high', 'normal', 'low'].includes(params.priority)) {
+      return 'Parameter "priority" must be one of: high, normal, low';
+    }
+
+    // Check if agent type is available
+    if (!this.isInitialized) {
+      return 'AgentTool is not initialized. Please initialize before use.';
+    }
+
+    const availableTypes = this.subAgentManager.getAvailableAgentTypes();
+    if (!availableTypes.includes(params.agentType)) {
+      return `Unknown agent type "${params.agentType}". Available types: ${availableTypes.join(', ')}`;
+    }
+
+    return null;
+  }
+
+  /**
+   * Gets a pre-execution description of the AgentTool operation
+   * @param params Parameters for the tool execution
+   * @returns A markdown string describing what the tool will do
+   */
+  getDescription(params: AgentToolParams): string {
+    const agentConfig = this.subAgentManager.getAgentConfig(params.agentType);
+    const displayName = agentConfig?.displayName || params.agentType;
+    const contextLevel = params.context || 'partial';
+    const maxTurns = params.maxTurns || 15;
+    const timeoutMinutes = Math.round((params.timeoutMs || 300000) / 60000);
+
+    return `**Create ${displayName} Sub-Agent**
+
+**Task:** ${params.task}
+
+**Configuration:**
+- Context sharing: ${contextLevel}
+- Max conversation turns: ${maxTurns}
+- Timeout: ${timeoutMinutes} minutes
+- Priority: ${params.priority || 'normal'}
+
+This will create a specialized sub-agent with restricted tool access to handle the specified task independently.`;
+  }
+
+  /**
+   * Determines if the tool should prompt for confirmation before execution
+   * @param params Parameters for the tool execution
+   * @param abortSignal AbortSignal for cancellation
+   * @returns Confirmation details or false if no confirmation needed
+   */
+  async shouldConfirmExecute(
+    params: AgentToolParams,
+    abortSignal: AbortSignal
+  ): Promise<ToolCallConfirmationDetails | false> {
+    // First validate parameters
+    const validationError = this.validateToolParams(params);
+    if (validationError) {
+      return false;
+    }
+
+    // Get agent configuration for confirmation details
+    const agentConfig = this.subAgentManager.getAgentConfig(params.agentType);
+    if (!agentConfig) {
+      return false;
+    }
+
+    const contextLevel = params.context || agentConfig.contextSharing || 'partial';
+    const maxTurns = params.maxTurns || agentConfig.maxTurns || 15;
+    const timeoutMinutes = Math.round((params.timeoutMs || agentConfig.timeoutMs || 300000) / 60000);
+
+    const prompt = `Create a **${agentConfig.displayName}** sub-agent to handle this task:
+
+**Task:** ${params.task}
+
+**Agent Capabilities:**
+- **Tools:** ${agentConfig.allowedTools.join(', ')}
+- **Context sharing:** ${contextLevel}
+- **Max turns:** ${maxTurns}
+- **Timeout:** ${timeoutMinutes} minutes
+
+The sub-agent will work independently with restricted tool access and return summarized results.`;
+
+    return {
+      type: 'info',
+      title: `Create ${agentConfig.displayName} Sub-Agent`,
+      prompt,
+      onConfirm: async () => {
+        // Confirmation handling is managed by the framework
+      }
+    };
+  }
+
+  /**
+   * Executes the AgentTool with the given parameters
+   * @param params Parameters for the tool execution
+   * @param signal AbortSignal for cancellation
+   * @param updateOutput Optional callback for streaming output updates
+   * @returns Result of the tool execution
+   */
+  async execute(
+    params: AgentToolParams,
+    signal: AbortSignal,
+    updateOutput?: (output: string) => void
+  ): Promise<ToolResult> {
+    try {
+      // Ensure initialization
+      await this.initialize();
+
+      // Validate parameters again in execute
+      const validationError = this.validateToolParams(params);
+      if (validationError) {
+        throw new Error(validationError);
+      }
+
+      // FIXED: Default to YOLO mode for simplicity and reliability
+      const mode = params.mode || 'yolo';
+      if (updateOutput) {
+        updateOutput(`🤖 Creating ${params.agentType} sub-agent (${mode} mode)...\n`);
+      }
+
+      // Use YOLO mode by default (interactive mode is more complex and prone to issues)
+      if (mode === 'yolo' || mode === 'interactive') {
+        return await this.executeYOLOMode(params, signal, updateOutput);
+      }
+
+      // Create sub-agent for interactive mode
+      const subAgent = await this.subAgentManager.createSubAgent(params);
+
+      // Get agent configuration to determine context sharing level
+      const agentConfig = this.subAgentManager.getAgentConfig(params.agentType);
+      if (!agentConfig) {
+        throw new AgentConfigurationError(
+          `agent-type:${params.agentType}`,
+          [`Agent configuration not found for type: ${params.agentType}`],
+          `Agent configuration not found for type: ${params.agentType}`
+        );
+      }
+
+      // Prepare and set shared context based on sharing level
+      const mainConversationHistory: Content[] = this.geminiClient.getHistory();
+      const contextResult = await this.contextManager.prepareContextForSubAgent(
+        mainConversationHistory,
+        agentConfig.contextSharing,
+        params.agentType
+      );
+      
+      // Set the prepared context to the sub-agent
+      subAgent.setSharedContext(contextResult.context);
+
+      if (updateOutput) {
+        updateOutput(`✅ Sub-agent created successfully (ID: ${subAgent.getId()})\n`);
+        updateOutput(`📊 Context shared: ${contextResult.metadata.finalSize} messages (${agentConfig.contextSharing} mode)\n`);
+        updateOutput(`🚀 Executing task: "${params.task}"\n\n`);
+      }
+
+      // Execute the task with timeout
+      const timeoutMs = params.timeoutMs || 300000; // Default 5 minutes
+      const subAgentResult = await this.executeWithTimeout(
+        () => subAgent.executeTask(
+          params.task,
+          signal,
+          (agentOutput: string) => {
+            if (updateOutput) {
+              updateOutput(`📝 ${agentOutput}\n`);
+            }
+          }
+        ),
+        timeoutMs,
+        signal,
+        updateOutput
+      );
+
+      // Clean up the sub-agent
+      await this.subAgentManager.cleanupSubAgent(subAgent.getId());
+
+      if (updateOutput) {
+        updateOutput(`\n✅ Task completed by ${params.agentType} sub-agent\n`);
+      }
+
+      // Format the result
+      return this.formatSubAgentResult(subAgentResult, params);
+
+    } catch (error) {
+      return this.handleError(error, params);
+    }
+  }
+
+  /**
+   * Formats the sub-agent result for return to the main agent
+   */
+  private formatSubAgentResult(result: SubAgentResult, params: AgentToolParams): ToolResult {
+    const agentConfig = this.subAgentManager.getAgentConfig(params.agentType);
+    const displayName = agentConfig?.displayName || params.agentType;
+
+    let summary = `${displayName} completed task`;
+    if (result.status === 'completed') {
+      summary += ' successfully';
+    } else {
+      summary += ` with status: ${result.status}`;
+    }
+
+    // Create detailed markdown output for user display
+    const returnDisplay = this.createDetailedMarkdownOutput(result, displayName);
+
+    // LLM content should be the summary and key results
+    let llmContent = `Sub-agent execution result:
+Status: ${result.status}
+Task: ${result.task}
+Summary: ${result.summary}`;
+
+    if (result.artifacts) {
+      if (result.artifacts.filesCreated.length > 0) {
+        llmContent += `\nFiles created: ${result.artifacts.filesCreated.join(', ')}`;
+      }
+      if (result.artifacts.filesModified.length > 0) {
+        llmContent += `\nFiles modified: ${result.artifacts.filesModified.join(', ')}`;
+      }
+      if (result.artifacts.commandsExecuted.length > 0) {
+        llmContent += `\nCommands executed: ${result.artifacts.commandsExecuted.join(', ')}`;
+      }
+    }
+
+    if (result.error) {
+      llmContent += `\nError: ${result.error.message}`;
+    }
+
+    return {
+      summary,
+      llmContent,
+      returnDisplay
+    };
+  }
+
+  /**
+   * Creates detailed markdown output for user display
+   */
+  private createDetailedMarkdownOutput(result: SubAgentResult, displayName: string): string {
+    let markdown = `# ${displayName} Execution Report\n\n`;
+
+    // Status and basic info
+    markdown += `**Status:** ${result.status}\n`;
+    markdown += `**Task:** ${result.task}\n`;
+    markdown += `**Sub-Agent ID:** ${result.subAgentId}\n\n`;
+
+    // Summary
+    markdown += `## Summary\n\n${result.summary}\n\n`;
+
+    // Performance metrics
+    if (result.detailedResults.performance) {
+      const perf = result.detailedResults.performance;
+      markdown += `## Performance Metrics\n\n`;
+      markdown += `- **Turns used:** ${perf.turnsUsed}\n`;
+      markdown += `- **Time elapsed:** ${Math.round(perf.timeElapsed / 1000)}s\n`;
+      markdown += `- **Tokens used:** ${perf.tokensUsed}\n`;
+      markdown += `- **Memory used:** ${perf.memoryUsed}MB\n\n`;
+    }
+
+    // Artifacts
+    if (result.artifacts) {
+      markdown += `## Artifacts Created\n\n`;
+      
+      if (result.artifacts.filesCreated.length > 0) {
+        markdown += `**Files Created:**\n`;
+        result.artifacts.filesCreated.forEach(file => {
+          markdown += `- ${file}\n`;
+        });
+        markdown += `\n`;
+      }
+
+      if (result.artifacts.filesModified.length > 0) {
+        markdown += `**Files Modified:**\n`;
+        result.artifacts.filesModified.forEach(file => {
+          markdown += `- ${file}\n`;
+        });
+        markdown += `\n`;
+      }
+
+      if (result.artifacts.commandsExecuted.length > 0) {
+        markdown += `**Commands Executed:**\n`;
+        result.artifacts.commandsExecuted.forEach(cmd => {
+          markdown += `- \`${cmd}\`\n`;
+        });
+        markdown += `\n`;
+      }
+
+      if (result.artifacts.dataGathered.length > 0) {
+        markdown += `**Data Gathered:** ${result.artifacts.dataGathered.length} items\n\n`;
+      }
+    }
+
+    // Tool executions
+    if (result.detailedResults.toolExecutions.length > 0) {
+      markdown += `## Tools Used\n\n`;
+      const toolCounts = new Map<string, number>();
+      result.detailedResults.toolExecutions.forEach(exec => {
+        toolCounts.set(exec.toolName, (toolCounts.get(exec.toolName) || 0) + 1);
+      });
+
+      for (const [toolName, count] of toolCounts.entries()) {
+        markdown += `- **${toolName}:** ${count} time${count > 1 ? 's' : ''}\n`;
+      }
+      markdown += `\n`;
+    }
+
+    // Error information
+    if (result.error) {
+      markdown += `## Error Details\n\n`;
+      markdown += `**Type:** ${result.error.type}\n`;
+      markdown += `**Message:** ${result.error.message}\n`;
+      if (result.error.stack) {
+        markdown += `\n**Stack Trace:**\n\`\`\`\n${result.error.stack}\n\`\`\`\n`;
+      }
+    }
+
+    return markdown;
+  }
+
+  /**
+   * Handles errors that occur during AgentTool execution
+   */
+  private handleError(error: unknown, params: AgentToolParams): ToolResult {
+    let errorMessage: string;
+    let errorType: string;
+    let summary: string;
+
+    if (error instanceof SubAgentExecutionError) {
+      errorType = 'SubAgentExecutionError';
+      errorMessage = `Sub-agent ${error.subAgentId} execution failed: ${error.originalError.message}`;
+      summary = `Sub-agent execution failed`;
+    } else if (error instanceof ResourceLimitExceededError) {
+      errorType = 'ResourceLimitExceededError';
+      errorMessage = `Resource limit exceeded: ${error.limitType} (${error.currentValue}/${error.maxValue})`;
+      summary = `Cannot create sub-agent: resource limit exceeded`;
+    } else if (error instanceof AgentConfigurationError) {
+      errorType = 'AgentConfigurationError';
+      errorMessage = `Invalid agent configuration: ${error.validationErrors.join(', ')}`;
+      summary = `Agent configuration error`;
+    } else if (error instanceof Error) {
+      errorType = 'Error';
+      errorMessage = error.message;
+      summary = `AgentTool execution failed`;
+    } else {
+      errorType = 'UnknownError';
+      errorMessage = String(error);
+      summary = `Unknown error occurred`;
+    }
+
+    // Log the error for debugging
+    console.error(`[AgentTool] Error executing ${params.agentType} agent:`, error);
+
+    const returnDisplay = `# AgentTool Execution Error
+
+**Agent Type:** ${params.agentType}
+**Task:** ${params.task}
+**Error Type:** ${errorType}
+**Error Message:** ${errorMessage}
+
+The sub-agent could not be created or executed successfully. Please check the error details above and try again.`;
+
+    return {
+      summary,
+      llmContent: `Error: ${errorMessage}`,
+      returnDisplay
+    };
+  }
+
+  /**
+   * Execute a function with timeout and proper cancellation
+   */
+  private async executeWithTimeout<T>(
+    executor: () => Promise<T>,
+    timeoutMs: number,
+    signal: AbortSignal,
+    updateOutput?: (output: string) => void
+  ): Promise<T> {
+    // Create timeout signal
+    const timeoutController = new AbortController();
+    
+    // Combine original signal with timeout signal
+    const combinedController = new AbortController();
+    
+    const abortHandler = () => {
+      combinedController.abort();
+    };
+    
+    signal.addEventListener('abort', abortHandler);
+    timeoutController.signal.addEventListener('abort', abortHandler);
+    
+    // Set up timeout
+    const timeoutId = setTimeout(() => {
+      if (updateOutput) {
+        updateOutput(`⏰ Task timed out after ${Math.round(timeoutMs / 1000)} seconds\n`);
+      }
+      timeoutController.abort();
+    }, timeoutMs);
+    
+    try {
+      // Execute with combined signal
+      const result = await executor();
+      clearTimeout(timeoutId);
+      return result;
+    } catch (error) {
+      clearTimeout(timeoutId);
+      
+      if (timeoutController.signal.aborted && !signal.aborted) {
+        // This was a timeout, not a user cancellation
+        throw new Error(`Sub-agent execution timed out after ${Math.round(timeoutMs / 1000)} seconds`);
+      }
+      
+      throw error;
+    } finally {
+      signal.removeEventListener('abort', abortHandler);
+      timeoutController.signal.removeEventListener('abort', abortHandler);
+    }
+  }
+
+  /**
+   * Execute sub-agent in YOLO mode - autonomous execution until completion
+   */
+  private async executeYOLOMode(
+    params: AgentToolParams,
+    signal: AbortSignal,
+    updateOutput?: (output: string) => void
+  ): Promise<ToolResult> {
+    try {
+      // Get agent configuration
+      const agentConfig = this.subAgentManager.getAgentConfig(params.agentType);
+      if (!agentConfig) {
+        throw new AgentConfigurationError(
+          `agent-type:${params.agentType}`,
+          [`Agent configuration not found for type: ${params.agentType}`],
+          `Agent configuration not found for type: ${params.agentType}`
+        );
+      }
+
+      // Create YOLO-specific configuration
+      const yoloConfig: SubAgentConfig = {
+        ...agentConfig,
+        maxTurns: params.maxTurns || agentConfig.maxTurns || 20,
+        allowedTools: agentConfig.allowedTools || [],
+        type: params.agentType
+      };
+
+      // Initialize safety guards
+      const safetyConfig = {
+        ...DEFAULT_YOLO_SAFETY_CONFIG,
+        maxTurns: yoloConfig.maxTurns,
+        maxExecutionTime: params.timeoutMs || DEFAULT_YOLO_SAFETY_CONFIG.maxExecutionTime
+      };
+
+      if (updateOutput) {
+        updateOutput(`🛡️ YOLO safety guards initialized\n`);
+        updateOutput(`⚙️ Max turns: ${safetyConfig.maxTurns}, Timeout: ${Math.round(safetyConfig.maxExecutionTime / 1000)}s\n`);
+      }
+
+      // Create Simple YOLO Agent - uses existing stable infrastructure 
+      const yoloAgent = new SimpleYoloAgent(
+        yoloConfig,
+        this.config,
+        this.toolRegistry
+      );
+
+      if (updateOutput) {
+        updateOutput(`✅ YOLO Sub-agent created successfully\n`);
+        updateOutput(`🚀 Starting autonomous execution...\n\n`);
+      }
+
+      // Execute the task autonomously
+      const result = await yoloAgent.execute(
+        params.task,
+        signal,
+        updateOutput
+      );
+
+      // Format result for main agent
+      const isSuccess = result.status === 'completed';
+      const metadata = {
+        subAgentId: result.subAgentId,
+        agentType: result.agentType,
+        status: result.status,
+        turnsUsed: result.detailedResults?.performance?.turnsUsed || 0,
+        timeElapsed: result.detailedResults?.performance?.timeElapsed || 0,
+        tokensUsed: result.detailedResults?.performance?.tokensUsed || 0,
+        mode: 'yolo'
+      };
+
+      return {
+        summary: `YOLO Sub-agent ${isSuccess ? 'completed' : 'failed'} task in ${metadata.turnsUsed} turns`,
+        llmContent: [{ text: result.summary }],
+        returnDisplay: `## YOLO Sub-Agent Result\n\n**Status:** ${result.status}\n**Agent Type:** ${result.agentType}\n**Turns Used:** ${metadata.turnsUsed}\n**Time Elapsed:** ${Math.round(metadata.timeElapsed / 1000)}s\n\n### Result:\n${result.summary}\n\n### Metadata:\n\`\`\`json\n${JSON.stringify(metadata, null, 2)}\n\`\`\``
+      };
+
+    } catch (error) {
+      console.error('[AgentTool] YOLO mode execution failed:', error);
+
+      if (updateOutput) {
+        updateOutput(`❌ YOLO execution failed: ${error instanceof Error ? error.message : 'Unknown error'}\n`);
+      }
+
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred during YOLO execution';
+
+      return {
+        summary: `YOLO Sub-agent execution failed: ${errorMessage}`,
+        llmContent: [{ text: `YOLO execution failed: ${errorMessage}` }],
+        returnDisplay: `## YOLO Sub-Agent Execution Failed\n\n**Error:** ${errorMessage}\n\n**Mode:** YOLO\n\nThe autonomous sub-agent execution encountered an error and could not complete the task.`
+      };
+    }
+  }
+}
