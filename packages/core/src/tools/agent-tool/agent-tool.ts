@@ -253,18 +253,17 @@ The sub-agent will work independently with restricted tool access and return sum
       // Execute the task with timeout
       const timeoutMs = params.timeoutMs || 300000; // Default 5 minutes
       const subAgentResult = await this.executeWithTimeout(
-        () => subAgent.executeTask(
+        async (timeoutSignal) => subAgent.executeTask(
           params.task,
-          signal,
+          timeoutSignal,
           (agentOutput: string) => {
             if (updateOutput) {
               updateOutput(`📝 ${agentOutput}\n`);
             }
           }
         ),
-        timeoutMs,
-        signal,
-        updateOutput
+        // pass timeout via options so this class's override can pick it up
+        { timeoutMs, signal, updateOutput },
       );
 
       // Clean up the sub-agent
@@ -464,49 +463,61 @@ The sub-agent could not be created or executed successfully. Please check the er
   /**
    * Execute a function with timeout and proper cancellation
    */
-  private async executeWithTimeout<T>(
-    executor: () => Promise<T>,
-    timeoutMs: number,
-    signal: AbortSignal,
-    updateOutput?: (output: string) => void
+  // Override executeWithTimeout to preserve AgentTool's hard timeout behavior
+  protected async executeWithTimeout<T>(
+    operation: (signal: AbortSignal) => Promise<T>,
+    options: {
+      toolName?: string;
+      operationDescription?: string;
+      timeoutConfig?: Partial<import('../timeout-monitor.js').TimeoutMonitorConfig>;
+      userInteractionHandler?: import('../timeout-monitor.js').UserInteractionHandler;
+      signal?: AbortSignal;
+      updateOutput?: (output: string) => void;
+      // AgentTool-specific extra: allow passing a hard timeout (ms)
+      // NOTE: typed as any here to avoid widening the BaseTool contract.
+      timeoutMs?: number;
+    } = {},
   ): Promise<T> {
-    // Create timeout signal
+    const { signal, updateOutput } = options as any;
+    const timeoutMs: number = (options as any).timeoutMs ?? 300000; // default 5 minutes
+
+    // Create timeout controller
     const timeoutController = new AbortController();
-    
+
     // Combine original signal with timeout signal
     const combinedController = new AbortController();
-    
-    const abortHandler = () => {
-      combinedController.abort();
-    };
-    
-    signal.addEventListener('abort', abortHandler);
+    const abortHandler = () => combinedController.abort();
+
+    if (signal) signal.addEventListener('abort', abortHandler);
     timeoutController.signal.addEventListener('abort', abortHandler);
-    
-    // Set up timeout
+
     const timeoutId = setTimeout(() => {
       if (updateOutput) {
-        updateOutput(`⏰ Task timed out after ${Math.round(timeoutMs / 1000)} seconds\n`);
+        updateOutput(`\u23f0 Task timed out after ${Math.round(timeoutMs / 1000)} seconds\\n`);
       }
       timeoutController.abort();
     }, timeoutMs);
-    
+
     try {
-      // Execute with combined signal
-      const result = await executor();
+      // Delegate to BaseTool's implementation but use the combined signal so
+      // both user cancellation and hard timeout are respected.
+      const result = await super.executeWithTimeout(
+        async (combinedSignal) => operation(combinedSignal),
+        { ...options, signal: combinedController.signal } as any,
+      );
+
       clearTimeout(timeoutId);
       return result;
     } catch (error) {
       clearTimeout(timeoutId);
-      
-      if (timeoutController.signal.aborted && !signal.aborted) {
-        // This was a timeout, not a user cancellation
+
+      if (timeoutController.signal.aborted && !(signal && signal.aborted)) {
         throw new Error(`Sub-agent execution timed out after ${Math.round(timeoutMs / 1000)} seconds`);
       }
-      
+
       throw error;
     } finally {
-      signal.removeEventListener('abort', abortHandler);
+      if (signal) signal.removeEventListener('abort', abortHandler);
       timeoutController.signal.removeEventListener('abort', abortHandler);
     }
   }
