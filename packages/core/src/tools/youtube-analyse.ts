@@ -12,12 +12,12 @@ import { getErrorMessage } from '../utils/errors.js';
 import { SchemaValidator } from '../utils/schemaValidator.js';
 import { DAIRClient } from './dair-client.js';
 import {
-  BaseTool,
-  Icon,
-  ToolCallConfirmationDetails,
-  ToolConfirmationOutcome,
-  ToolInfoConfirmationDetails,
-  ToolResult
+    BaseTool,
+    Icon,
+    ToolCallConfirmationDetails,
+    ToolConfirmationOutcome,
+    ToolInfoConfirmationDetails,
+    ToolResult
 } from './tools.js';
 
 /**

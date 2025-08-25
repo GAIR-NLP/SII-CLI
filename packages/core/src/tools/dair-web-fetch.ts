@@ -10,11 +10,11 @@ import { getErrorMessage } from '../utils/errors.js';
 import { SchemaValidator } from '../utils/schemaValidator.js';
 import { DAIRClient } from './dair-client.js';
 import {
-  BaseTool,
-  Icon,
-  ToolCallConfirmationDetails,
-  ToolConfirmationOutcome,
-  ToolResult,
+    BaseTool,
+    Icon,
+    ToolCallConfirmationDetails,
+    ToolConfirmationOutcome,
+    ToolResult,
 } from './tools.js';
 
 // Helper function to extract URLs from a string
