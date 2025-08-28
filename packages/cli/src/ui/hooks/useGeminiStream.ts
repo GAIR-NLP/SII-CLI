@@ -14,6 +14,7 @@ import {
     GeminiClient,
     ServerGeminiStreamEvent as GeminiEvent,
     getErrorMessage,
+    getCoreSystemPrompt,
     GitService,
     isNodeError,
     logUserPrompt,
@@ -73,6 +74,103 @@ enum StreamProcessingStatus {
   Completed,
   UserCancelled,
   Error,
+}
+
+/**
+ * Ensures a conversation logging session exists with complete information
+ * This function creates the session with the actual system prompt, tools, and initial context
+ * that were sent to the model, ensuring perfect consistency in training data
+ */
+async function ensureConversationSession(config: Config, geminiClient: GeminiClient): Promise<void> {
+  const currentSession = conversationLogger.getCurrentSession();
+  
+  if (currentSession) {
+    // Session exists, check if it has initial context
+    const hasInitialContext = currentSession.messages.some(msg => 
+      msg.role === 'user' && 
+      msg.content?.includes('This is the SII Cli')
+    );
+    
+    if (!hasInitialContext) {
+      // Add missing initial context from cache
+      const cachedContext = geminiClient.getCachedInitialContext();
+      if (cachedContext) {
+        // Insert initial context at the beginning
+        conversationLogger.addMessage('user', cachedContext.userMessage, { is_internal: false });
+        conversationLogger.addMessage('assistant', cachedContext.assistantMessage, { is_internal: false });
+        console.debug('[ensureConversationSession] Added missing initial context to existing session');
+      }
+    }
+    return;
+  }
+
+  // No session exists, create one with complete information
+  const authType = config.getContentGeneratorConfig()?.authType;
+  if (!authType) {
+    console.warn('[ensureConversationSession] Cannot create session: no auth type available');
+    return;
+  }
+
+  const sessionId = config.getSessionId();
+  const model = config.getModel();
+
+  try {
+    // Get the actual system instruction that was sent to the model
+    const userMemory = config.getUserMemory();
+    const systemInstruction = await getCoreSystemPrompt(userMemory);
+
+    // Get all available tools that were sent to the model
+    const toolRegistry = await config.getToolRegistry();
+    const tools = toolRegistry.getAllTools().map(tool => ({
+      name: tool.name,
+      description: tool.description,
+      parameters: tool.schema.parameters,
+    }));
+
+    // Start the session with complete information
+    conversationLogger.startSession(
+      sessionId,
+      model,
+      authType.toString(),
+      systemInstruction,
+      tools,
+    );
+
+    // Add initial context messages that were sent to the model
+    const cachedContext = geminiClient.getCachedInitialContext();
+    if (cachedContext) {
+      conversationLogger.addMessage('user', cachedContext.userMessage, { is_internal: false });
+      conversationLogger.addMessage('assistant', cachedContext.assistantMessage, { is_internal: false });
+    }
+
+    console.debug('[ensureConversationSession] Created complete session with system prompt, tools, and initial context');
+  } catch (error) {
+    // Fallback: create session without tools if tool registry fails
+    console.warn('[ensureConversationSession] Failed to get tools, creating session without them:', error);
+    
+    try {
+      const userMemory = config.getUserMemory();
+      const systemInstruction = await getCoreSystemPrompt(userMemory);
+      
+      conversationLogger.startSession(
+        sessionId,
+        model,
+        authType.toString(),
+        systemInstruction,
+      );
+
+      // Still add initial context
+      const cachedContext = geminiClient.getCachedInitialContext();
+      if (cachedContext) {
+        conversationLogger.addMessage('user', cachedContext.userMessage, { is_internal: false });
+        conversationLogger.addMessage('assistant', cachedContext.assistantMessage, { is_internal: false });
+      }
+
+      console.debug('[ensureConversationSession] Created session with system prompt and initial context (no tools)');
+    } catch (fallbackError) {
+      console.error('[ensureConversationSession] Failed to create conversation session:', fallbackError);
+    }
+  }
 }
 
 /**
@@ -674,30 +772,10 @@ export const useGeminiStream = (
             : query.text || '[non-text content]';
 
         try {
-          // Ensure conversation logging session is started before recording user message
-          if (!conversationLogger.getCurrentSession()) {
-            console.debug('[useGeminiStream] No active conversation session, attempting to start one');
-            const authType = config.getContentGeneratorConfig()?.authType;
-            if (authType) {
-              const model = config.getModel();
-              const sessionId = config.getSessionId();
+          // Ensure conversation logging session is properly initialized with complete information
+          await ensureConversationSession(config, geminiClient);
 
-              // Get system instruction from prompts
-              const systemPromptMappings = config.getSystemPromptMappings();
-              const systemInstruction = systemPromptMappings?.[0]?.template || undefined;
-
-              conversationLogger.startSession(
-                sessionId,
-                model,
-                authType.toString(),
-                systemInstruction,
-              );
-              console.debug('[useGeminiStream] Started conversation session:', sessionId);
-            } else {
-              console.warn('[useGeminiStream] Cannot start conversation session: no auth type available');
-            }
-          }
-
+          // Log user message to the session
           conversationLogger.addMessage('user', queryText, {
             is_internal: false,
           });
@@ -997,7 +1075,7 @@ export const useGeminiStream = (
             const toolName = toolCall.request.name;
             const fileName = path.basename(filePath);
             const toolCallWithSnapshotFileName = `${timestamp}-${fileName}-${toolName}.json`;
-            const clientHistory = await geminiClient?.getHistory();
+            const clientHistory = geminiClient?.getHistory();
             const toolCallWithSnapshotFilePath = path.join(
               checkpointDir,
               toolCallWithSnapshotFileName,

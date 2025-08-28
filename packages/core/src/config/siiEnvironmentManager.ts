@@ -19,6 +19,10 @@ export interface SIIEnvironmentConfig {
   baseUrl?: string;
   /** OpenAI 模型名称 */
   model?: string;
+  /** Azure OpenAI API 版本 */
+  azureApiVersion?: string;
+  /** 是否使用 Azure OpenAI 模式 */
+  azureMode?: boolean;
 }
 
 /**
@@ -79,6 +83,8 @@ export class SIIEnvironmentManager {
     apiKey: 'SII_OPENAI_API_KEY',
     baseUrl: 'SII_OPENAI_BASE_URL',
     model: 'SII_OPENAI_MODEL',
+    azureApiVersion: 'SII_AZURE_API_VERSION',
+    azureMode: 'SII_AZURE_MODE',
   } as const;
 
   /** 传统环境变量映射 */
@@ -92,10 +98,15 @@ export class SIIEnvironmentManager {
    * 获取 SII 环境变量配置
    */
   static getSIIEnvironmentConfig(): SIIEnvironmentConfig {
+    const azureModeValue = process.env[this.SII_ENV_MAPPING.azureMode];
+    const azureMode = azureModeValue ? azureModeValue.toLowerCase() === 'true' : undefined;
+
     return {
       apiKey: process.env[this.SII_ENV_MAPPING.apiKey],
       baseUrl: process.env[this.SII_ENV_MAPPING.baseUrl],
       model: process.env[this.SII_ENV_MAPPING.model],
+      azureApiVersion: process.env[this.SII_ENV_MAPPING.azureApiVersion],
+      azureMode,
     };
   }
 

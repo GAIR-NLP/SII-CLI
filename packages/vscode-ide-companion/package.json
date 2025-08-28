@@ -2,7 +2,7 @@
   "name": "sii-cli-vscode-ide-companion",
   "displayName": "SII Cli Companion",
   "description": "Enable SII Cli with direct access to your VS Code workspace.",
-  "version": "0.0.15",
+  "version": "0.0.16",
   "publisher": "GAIR-NLP",
   "icon": "assets/icon.png",
   "repository": {
@@ -25,7 +25,10 @@
     "sii code",
     "cli",
     "ide integration",
-    "ide companion"
+    "ide companion",
+    "file watcher",
+    "diff viewer",
+    "file changes"
   ],
   "activationEvents": [
     "onStartupFinished"
@@ -35,8 +38,300 @@
       {
         "command": "sii-cli.runSIICli",
         "title": "SII Cli: Run"
+      },
+      {
+        "command": "sii-cli.test-diff",
+        "title": "Test Diff",
+        "category": "SII CLI"
+      },
+      {
+        "command": "sii-cli.diagnose",
+        "title": "Diagnose",
+        "category": "SII CLI"
+      },
+      {
+        "command": "sii-cli.fileWatcher.showChanges",
+        "title": "Show File Changes",
+        "category": "SII CLI",
+        "icon": "$(diff)"
+      },
+      {
+        "command": "sii-cli.fileWatcher.clearHistory",
+        "title": "Clear Change History",
+        "category": "SII CLI"
+      },
+      {
+        "command": "sii-cli.fileWatcher.toggleWatcher",
+        "title": "Toggle File Watcher",
+        "category": "SII CLI",
+        "icon": "$(eye)"
+      },
+      {
+        "command": "sii-cli.fileWatcher.openDiff",
+        "title": "Open Diff",
+        "category": "SII CLI"
+      },
+      {
+        "command": "sii-cli.fileWatcher.refresh",
+        "title": "Refresh",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "sii-cli.fileWatcher.toggleGrouping",
+        "title": "Toggle Grouping",
+        "icon": "$(list-tree)"
+      },
+      {
+        "command": "sii-cli.fileWatcher.exportHistory",
+        "title": "Export History",
+        "category": "SII CLI"
+      },
+      {
+        "command": "sii-cli.sessionFilter.showQuickPick",
+        "title": "Select Session Filter",
+        "category": "SII CLI",
+        "icon": "$(filter)"
       }
-    ]
+    ],
+    "views": {
+      "siiCliPanel": [
+        {
+          "id": "siiCliFileChanges",
+          "name": "File Changes",
+          "when": "siiCli.fileWatcher.enabled",
+          "icon": "$(diff)"
+        },
+        {
+          "id": "siiCliSessions",
+          "name": "Active Sessions",
+          "when": "siiCli.fileWatcher.enabled",
+          "icon": "$(pulse)"
+        },
+        {
+          "id": "siiCliCommands",
+          "name": "Command History",
+          "when": "siiCli.fileWatcher.enabled",
+          "icon": "$(history)"
+        }
+      ],
+      "explorer": [
+        {
+          "id": "siiCliFileChangesLegacy",
+          "name": "SII CLI File Changes (Legacy)",
+          "when": "siiCli.fileWatcher.enabled && siiCli.ui.showInExplorer",
+          "icon": "$(diff)"
+        }
+      ]
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "siiCliPanel",
+          "title": "SII CLI",
+          "icon": "$(terminal)"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "siiCliFileChanges",
+        "contents": "No file changes detected yet.\n[Toggle File Watcher](command:sii-cli.fileWatcher.toggleWatcher)\nFile monitoring will show changes made by SII CLI and other tools.",
+        "when": "!siiCli.fileWatcher.active"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "sii-cli.fileWatcher.refresh",
+          "when": "view == siiCliFileChanges",
+          "group": "navigation@1"
+        },
+        {
+          "command": "sii-cli.fileWatcher.toggleGrouping",
+          "when": "view == siiCliFileChanges",
+          "group": "navigation@2"
+        },
+        {
+          "command": "sii-cli.fileWatcher.toggleWatcher",
+          "when": "view == siiCliFileChanges",
+          "group": "navigation@3"
+        },
+        {
+          "command": "sii-cli.fileWatcher.clearHistory",
+          "when": "view == siiCliFileChanges",
+          "group": "1_history@1"
+        },
+        {
+          "command": "sii-cli.fileWatcher.exportHistory",
+          "when": "view == siiCliFileChanges",
+          "group": "1_history@2"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "sii-cli.fileWatcher.openDiff",
+          "when": "view == siiCliFileChanges && viewItem == fileChange",
+          "group": "1_diff@1"
+        },
+        {
+          "command": "sii-cli.fileWatcher.openDiff",
+          "when": "view == siiCliFileChanges && viewItem == fileGroup",
+          "group": "1_diff@1"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "sii-cli.fileWatcher.refresh",
+          "when": "false"
+        },
+        {
+          "command": "sii-cli.fileWatcher.toggleGrouping",
+          "when": "false"
+        },
+        {
+          "command": "sii-cli.fileWatcher.openDiff",
+          "when": "false"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "SII CLI File Watcher",
+      "properties": {
+        "siiCli.fileWatcher.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable file watcher functionality"
+        },
+        "siiCli.fileWatcher.excludePatterns": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "**/node_modules/**",
+            "**/.*/**",
+            "**/*.log",
+            "**/tmp/**",
+            "**/temp/**",
+            "**/dist/**",
+            "**/out/**"
+          ],
+          "description": "File patterns to exclude from watching"
+        },
+        "siiCli.fileWatcher.autoOpenDiff": {
+          "type": "boolean",
+          "default": false,
+          "description": "Automatically open diff view when files change"
+        },
+        "siiCli.fileWatcher.maxHistoryEntries": {
+          "type": "number",
+          "default": 100,
+          "minimum": 10,
+          "maximum": 1000,
+          "description": "Maximum number of change history entries to keep"
+        },
+        "siiCli.fileWatcher.debounceMs": {
+          "type": "number",
+          "default": 500,
+          "minimum": 100,
+          "maximum": 5000,
+          "description": "Debounce time in milliseconds for file change events"
+        },
+        "siiCli.fileWatcher.trackingSources": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "sii-cli",
+              "user",
+              "external"
+            ]
+          },
+          "default": [
+            "sii-cli",
+            "user",
+            "external"
+          ],
+          "description": "Which change sources to track and display"
+        },
+        "siiCli.fileWatcher.groupByFile": {
+          "type": "boolean",
+          "default": true,
+          "description": "Group changes by file in the tree view"
+        },
+        "siiCli.fileWatcher.maxDisplayItems": {
+          "type": "number",
+          "default": 50,
+          "minimum": 10,
+          "maximum": 200,
+          "description": "Maximum number of items to display in the tree view"
+        },
+        "siiCli.fileWatcher.showNotifications": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show notifications when files are changed by SII CLI"
+        },
+        "siiCli.fileWatcher.autoOpenImportantDiffs": {
+          "type": "boolean",
+          "default": false,
+          "description": "Automatically open diff view for important file changes (file watcher)"
+        },
+        "siiCli.diff.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable CLI diff functionality (shows diff when CLI tools modify files)"
+        },
+        "siiCli.diff.disableFileWatcherDiff": {
+          "type": "boolean",
+          "default": true,
+          "description": "Disable file watcher auto-diff to avoid conflicts with CLI diff"
+        },
+        "siiCli.diff.disableDocumentSaveWatcher": {
+          "type": "boolean",
+          "default": true,
+          "description": "Disable document save watcher to prevent manual saves from triggering diff"
+        },
+        "siiCli.ui.showInExplorer": {
+          "type": "boolean",
+          "default": false,
+          "description": "Show SII CLI file changes in Explorer panel (legacy mode)"
+        },
+        "siiCli.ui.enableIndependentPanel": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable independent SII CLI sidebar panel"
+        },
+        "siiCli.fileWatcher.importantFilePatterns": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "**/*.ts",
+            "**/*.js",
+            "**/*.py",
+            "**/*.md",
+            "**/package.json",
+            "**/README.md"
+          ],
+          "description": "Glob patterns for files that should be considered important"
+        },
+        "siiCli.fileWatcher.dedupeWindowMs": {
+          "type": "number",
+          "default": 300000,
+          "minimum": 10000,
+          "maximum": 3600000,
+          "description": "Time window (ms) to consider processed content hashes for cross-channel deduplication (default 5min)"
+        },
+        "siiCli.fileWatcher.processedOperationIdTTLMs": {
+          "type": "number",
+          "default": 3600000,
+          "minimum": 60000,
+          "maximum": 86400000,
+          "description": "TTL (ms) for retaining processed operationIds for deduplication (default 1h)"
+        }
+      }
+    }
   },
   "main": "./dist/extension.js",
   "scripts": {

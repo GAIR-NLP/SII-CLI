@@ -20,6 +20,7 @@ import { Config } from '../config/config.js';
 import { DEFAULT_GEMINI_FLASH_MODEL } from '../config/models.js';
 import { ideContext } from '../ide/ideContext.js';
 import { LoopDetectionService } from '../services/loopDetectionService.js';
+import { conversationLogger } from '../telemetry/conversationLogger.js';
 import { logFlashDecidedToContinue } from '../telemetry/loggers.js';
 import { FlashDecidedToContinueEvent } from '../telemetry/types.js';
 import { ReadManyFilesTool } from '../tools/read-many-files.js';
@@ -94,6 +95,13 @@ export class GeminiClient {
   };
   private sessionTurnCount = 0;
   private readonly MAX_TURNS = 100;
+  
+  // Cache for initial context messages sent to model
+  // This ensures conversation logger records exactly what was sent
+  private cachedInitialContext: {
+    userMessage: string;
+    assistantMessage: string;
+  } | null = null;
   /**
    * Threshold for compression token count as a fraction of the model's token limit.
    * If the chat history exceeds this threshold, it will be compressed.
@@ -172,7 +180,22 @@ export class GeminiClient {
   }
 
   async resetChat(): Promise<void> {
+    // End current conversation logging session before starting a new chat
+    // This ensures /clear creates a truly fresh session with updated context
+    if (conversationLogger.getCurrentSession()) {
+      conversationLogger.endSession();
+      console.debug('📝 Client: Ended conversation session for chat reset');
+    }
+    
     this.chat = await this.startChat();
+  }
+
+  /**
+   * Get the cached initial context messages that were sent to the model
+   * This ensures conversation logger records exactly what was sent
+   */
+  getCachedInitialContext(): { userMessage: string; assistantMessage: string } | null {
+    return this.cachedInitialContext;
   }
 
   private async getEnvironment(): Promise<Part[]> {
@@ -269,7 +292,18 @@ export class GeminiClient {
             },
           }
         : this.generateContentConfig;
-      return new GeminiChat(
+      // Cache the initial context messages that will be sent to the model
+      // This ensures conversation logger can record exactly what was sent
+      const contextText = envParts
+        .map((part) => part.text || '[non-text content]')
+        .join('');
+      
+      this.cachedInitialContext = {
+        userMessage: contextText,
+        assistantMessage: 'Got it. Thanks for the context!',
+      };
+
+      const chat = new GeminiChat(
         this.config,
         this.getContentGenerator(),
         {
@@ -279,6 +313,12 @@ export class GeminiClient {
         },
         history,
       );
+
+      console.debug('📝 Client: Cached initial context messages for conversation logging');
+      console.debug('📝 Client: Context length:', contextText.length, 'characters');
+      console.debug('📝 Client: Context preview:', contextText.substring(0, 100) + '...');
+
+      return chat;
     } catch (error) {
       await reportError(
         error,

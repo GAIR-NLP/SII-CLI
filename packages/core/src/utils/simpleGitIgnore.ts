@@ -41,7 +41,7 @@ export class SimpleGitIgnore {
       fs.writeFileSync(this.gitignoreFile, gitignoreContent, 'utf-8');
 
       console.log(
-        `[OK] 已配置 ${GEMINI_DIR}/.gitignore 文件，对话记录将被自动从git中忽略`,
+        `[OK] ${GEMINI_DIR}/.gitignore configured — conversation records will be automatically ignored by Git.`,
       );
     } catch (error) {
       // 静默处理错误，不影响主程序运行

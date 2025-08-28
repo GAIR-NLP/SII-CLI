@@ -4,29 +4,31 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { Type } from '@google/genai';
+import { randomUUID } from 'crypto';
+import * as Diff from 'diff';
 import * as fs from 'fs';
 import * as path from 'path';
-import * as Diff from 'diff';
-import {
-  BaseTool,
-  Icon,
-  ToolCallConfirmationDetails,
-  ToolConfirmationOutcome,
-  ToolEditConfirmationDetails,
-  ToolLocation,
-  ToolResult,
-  ToolResultDisplay,
-} from './tools.js';
-import { Type } from '@google/genai';
-import { SchemaValidator } from '../utils/schemaValidator.js';
-import { makeRelative, shortenPath } from '../utils/paths.js';
-import { isNodeError } from '../utils/errors.js';
-import { Config, ApprovalMode } from '../config/config.js';
+import { ApprovalMode, Config } from '../config/config.js';
+import { vscodeDiffClient } from '../ide/vscode-diff-client.js';
 import { ensureCorrectEdit } from '../utils/editCorrector.js';
-import { DEFAULT_DIFF_OPTIONS } from './diffOptions.js';
-import { ReadFileTool } from './read-file.js';
-import { ModifiableTool, ModifyContext } from './modifiable-tool.js';
+import { isNodeError } from '../utils/errors.js';
 import { isWithinRoot } from '../utils/fileUtils.js';
+import { makeRelative, shortenPath } from '../utils/paths.js';
+import { SchemaValidator } from '../utils/schemaValidator.js';
+import { DEFAULT_DIFF_OPTIONS } from './diffOptions.js';
+import { ModifiableTool, ModifyContext } from './modifiable-tool.js';
+import { ReadFileTool } from './read-file.js';
+import {
+    BaseTool,
+    Icon,
+    ToolCallConfirmationDetails,
+    ToolConfirmationOutcome,
+    ToolEditConfirmationDetails,
+    ToolLocation,
+    ToolResult,
+    ToolResultDisplay,
+} from './tools.js';
 
 /**
  * Parameters for the Edit tool
@@ -310,6 +312,43 @@ Expectation for required parameters:
     }
 
     const fileName = path.basename(params.file_path);
+
+    // 在IDE模式下显示VSCode diff弹窗
+    console.log(`[EditTool] Checking IDE mode...`);
+    console.log(`[EditTool] Debug info:`, vscodeDiffClient.getDebugInfo());
+
+    if (vscodeDiffClient.isIdeMode()) {
+      try {
+        const diffTitle = `${fileName} (SII CLI Edited)`;
+
+        // 生成唯一的操作ID用于幂等性控制
+        const operationId = randomUUID();
+        console.log(`[EditTool] Attempting to show diff for ${editData.isNewFile ? 'new' : 'existing'} file: ${params.file_path} (operationId: ${operationId})`);
+
+        if (editData.isNewFile) {
+          await vscodeDiffClient.showFileCreation(params.file_path, editData.newContent, diffTitle, operationId);
+        } else {
+          await vscodeDiffClient.showFileDiff(
+            params.file_path,
+            editData.currentContent ?? '',
+            editData.newContent,
+            diffTitle,
+            operationId
+          );
+        }
+
+        console.log(`[EditTool] Successfully triggered VSCode diff for: ${params.file_path}`);
+      } catch (error) {
+        // 如果diff显示失败，记录错误但继续执行
+        console.error(`[EditTool] Failed to show VSCode diff: ${error}`);
+        if (error instanceof Error) {
+          console.error(`[EditTool] Error details:`, error.stack);
+        }
+      }
+    } else {
+      console.log(`[EditTool] IDE mode not detected, skipping diff display`);
+    }
+
     const fileDiff = Diff.createPatch(
       fileName,
       editData.currentContent ?? '',
@@ -431,6 +470,31 @@ Expectation for required parameters:
           `User modified the \`new_string\` content to be: ${params.new_string}.`,
         );
       }
+
+      // 暂时禁用MCP通知路径，使用HTTP API统一处理
+      // TODO: 重新启用MCP通知或完全移除，取决于架构决策
+      /*
+      if (editData.isNewFile) {
+        fileChangeNotifier.notifyFileCreated(
+          params.file_path,
+          EditTool.Name,
+          editData.newContent,
+          { occurrences: editData.occurrences }
+        );
+      } else {
+        const fileDiff = typeof displayResult === 'object' && 'fileDiff' in displayResult
+          ? displayResult.fileDiff
+          : undefined;
+        fileChangeNotifier.notifyFileModified(
+          params.file_path,
+          EditTool.Name,
+          editData.currentContent ?? undefined,
+          editData.newContent,
+          fileDiff,
+          { occurrences: editData.occurrences }
+        );
+      }
+      */
 
       return {
         llmContent: llmSuccessMessageParts.join(' '),

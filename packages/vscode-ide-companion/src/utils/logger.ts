@@ -11,8 +11,12 @@ export function createLogger(
   logger: vscode.OutputChannel,
 ) {
   return (message: string) => {
+    // 总是记录日志，无论什么模式
+    logger.appendLine(`[${new Date().toLocaleTimeString()}] ${message}`);
+    
+    // 在开发模式下也输出到控制台
     if (context.extensionMode === vscode.ExtensionMode.Development) {
-      logger.appendLine(message);
+      console.log(`SII CLI IDE Companion: ${message}`);
     }
   };
 }

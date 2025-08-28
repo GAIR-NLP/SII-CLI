@@ -1,0 +1,183 @@
+/**
+ * VSCode Diff 服务
+ * 封装 vscode.diff 命令，提供简洁的API给SII CLI工具调用
+ */
+
+import * as path from 'path';
+import * as vscode from 'vscode';
+import { SIIDiffProvider } from './sii-diff-provider';
+
+export interface DiffOptions {
+  /** diff窗口标题 */
+  title?: string;
+  /** 是否在新列中打开 */
+  viewColumn?: vscode.ViewColumn;
+  /** 是否以预览模式打开 */
+  preview?: boolean;
+}
+
+export class VSCodeDiffService {
+  private diffProvider: SIIDiffProvider;
+  private logger: (message: string) => void;
+
+  constructor(logger: (message: string) => void) {
+    this.logger = logger;
+    this.diffProvider = new SIIDiffProvider();
+    
+    // 注册虚拟文档提供器
+    vscode.workspace.registerTextDocumentContentProvider(
+      SIIDiffProvider.getScheme(),
+      this.diffProvider
+    );
+    
+    this.logger(`VSCode Diff Service initialized with scheme: ${SIIDiffProvider.getScheme()}`);
+  }
+
+  /**
+   * 显示文件修改的diff
+   * @param filePath 文件路径
+   * @param originalContent 修改前的内容
+   * @param newContent 修改后的内容（可选，默认使用当前文件内容）
+   * @param options diff显示选项
+   */
+  async showFileDiff(
+    filePath: string,
+    originalContent: string,
+    newContent?: string,
+    options?: DiffOptions
+  ): Promise<void> {
+    try {
+      // 存储原始内容到虚拟文档
+      const originalUri = this.diffProvider.storeOriginalContent(filePath, originalContent);
+      
+      // 目标文件URI（修改后的内容）
+      let targetUri: vscode.Uri;
+      if (newContent) {
+        // 如果提供了新内容，创建临时虚拟文档
+        targetUri = this.createTempContentUri(filePath, newContent);
+      } else {
+        // 使用物理文件（适用于已经写入磁盘的情况）
+        targetUri = vscode.Uri.file(filePath);
+      }
+
+      // 生成diff标题
+      const fileName = path.basename(filePath);
+      const title = options?.title || `${fileName} (SII CLI Modified)`;
+
+      // 调用VSCode的diff命令
+      await vscode.commands.executeCommand(
+        'vscode.diff',
+        originalUri,    // 左侧：原始内容
+        targetUri,      // 右侧：修改后内容
+        title,          // diff窗口标题
+        {
+          preview: options?.preview ?? true,
+          viewColumn: options?.viewColumn ?? vscode.ViewColumn.Active
+        }
+      );
+
+      this.logger(`Diff displayed for file: ${filePath}`);
+      
+    } catch (error) {
+      const errorMsg = error instanceof Error ? error.message : String(error);
+      this.logger(`Failed to show diff for ${filePath}: ${errorMsg}`);
+      
+      // 发生错误时显示通知
+      vscode.window.showErrorMessage(`Failed to show diff: ${errorMsg}`);
+    }
+  }
+
+  /**
+   * 为新内容创建临时虚拟文档URI
+   */
+  private createTempContentUri(filePath: string, content: string): vscode.Uri {
+    // 使用SIIDiffProvider来存储新内容，创建虚拟文档
+    return this.diffProvider.storeNewContent(filePath, content);
+  }
+
+  /**
+   * 显示文件创建的diff（与空文件对比）
+   */
+  async showFileCreation(
+    filePath: string,
+    newContent: string,
+    options?: DiffOptions
+  ): Promise<void> {
+    await this.showFileDiff(filePath, '', newContent, {
+      ...options,
+      title: options?.title || `${path.basename(filePath)} (Created by AI)`
+    });
+  }
+
+  /**
+   * 显示文件删除的diff（与空文件对比）
+   */
+  async showFileDeletion(
+    filePath: string,
+    originalContent: string,
+    options?: DiffOptions
+  ): Promise<void> {
+    // 创建空的目标URI
+    const emptyUri = vscode.Uri.parse(`${SIIDiffProvider.getScheme()}:empty`);
+    const originalUri = this.diffProvider.storeOriginalContent(filePath, originalContent);
+    
+    const fileName = path.basename(filePath);
+    const title = options?.title || `${fileName} (Deleted by AI)`;
+
+    await vscode.commands.executeCommand(
+      'vscode.diff',
+      originalUri,
+      emptyUri,
+      title,
+      {
+        preview: options?.preview ?? true,
+        viewColumn: options?.viewColumn ?? vscode.ViewColumn.Active
+      }
+    );
+
+    this.logger(`Deletion diff displayed for file: ${filePath}`);
+  }
+
+  /**
+   * 批量显示多个文件的diff
+   */
+  async showMultipleFileDiffs(
+    diffs: Array<{
+      filePath: string;
+      originalContent: string;
+      newContent?: string;
+      operation: 'create' | 'modify' | 'delete';
+    }>,
+    options?: DiffOptions
+  ): Promise<void> {
+    for (const diff of diffs) {
+      try {
+        switch (diff.operation) {
+          case 'create':
+            await this.showFileCreation(diff.filePath, diff.newContent || '', options);
+            break;
+          case 'modify':
+            await this.showFileDiff(diff.filePath, diff.originalContent, diff.newContent, options);
+            break;
+          case 'delete':
+            await this.showFileDeletion(diff.filePath, diff.originalContent, options);
+            break;
+        }
+        
+        // 添加小延迟避免同时打开太多diff窗口
+        await new Promise(resolve => setTimeout(resolve, 500));
+        
+      } catch (error) {
+        this.logger(`Failed to show diff for ${diff.filePath}: ${error}`);
+      }
+    }
+  }
+
+  /**
+   * 清理服务资源
+   */
+  dispose(): void {
+    this.diffProvider.dispose();
+    this.logger('VSCode Diff Service disposed');
+  }
+}

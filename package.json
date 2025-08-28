@@ -1,6 +1,6 @@
 {
   "name": "@gair/sii-cli",
-  "version": "0.0.15",
+  "version": "0.0.16",
   "engines": {
     "node": ">=20.0.0"
   },
@@ -13,7 +13,7 @@
     "url": "git+https://github.com/GAIR-NLP/sii-cli.git"
   },
   "config": {
-    "sandboxImageUri": "ghcr.io/GAIR-NLP/sii-cli:0.0.15"
+    "sandboxImageUri": "ghcr.io/GAIR-NLP/sii-cli:0.0.16"
   },
   "scripts": {
     "start": "node scripts/start.js",
@@ -55,6 +55,7 @@
     "release:git": "git add . && git commit -m \"chore: release v$(node -p \"require('./package.json').version\")\" && git tag \"v$(node -p \"require('./package.json').version\")\" && git push && git push --tags",
     "release:full": "npm run preflight && npm run release:patch && npm run release:git",
     "telemetry": "node scripts/telemetry.js",
+    "bench": "node packages/core/scripts/bench-runner.js",
     "clean": "node scripts/clean.js"
   },
   "bin": {

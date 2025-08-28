@@ -5,17 +5,19 @@
  */
 
 import { Type } from '@google/genai';
+import { randomUUID } from 'crypto';
 import * as Diff from 'diff';
 import fs from 'fs';
 import path from 'path';
 import { ApprovalMode, Config } from '../config/config.js';
+import { vscodeDiffClient } from '../ide/vscode-diff-client.js';
 import {
-    FileOperation,
-    recordFileOperationMetric,
+  FileOperation,
+  recordFileOperationMetric,
 } from '../telemetry/metrics.js';
 import {
-    ensureCorrectEdit,
-    ensureCorrectFileContent,
+  ensureCorrectEdit,
+  ensureCorrectFileContent,
 } from '../utils/editCorrector.js';
 import { getErrorMessage, isNodeError } from '../utils/errors.js';
 import { getSpecificMimeType, isWithinRoot } from '../utils/fileUtils.js';
@@ -24,14 +26,15 @@ import { SchemaValidator } from '../utils/schemaValidator.js';
 import { DEFAULT_DIFF_OPTIONS } from './diffOptions.js';
 import { ModifiableTool, ModifyContext } from './modifiable-tool.js';
 import {
-    BaseTool,
-    FileDiff,
-    Icon,
-    ToolCallConfirmationDetails,
-    ToolConfirmationOutcome,
-    ToolEditConfirmationDetails,
-    ToolResult,
+  BaseTool,
+  FileDiff,
+  Icon,
+  ToolCallConfirmationDetails,
+  ToolConfirmationOutcome,
+  ToolEditConfirmationDetails,
+  ToolResult,
 } from './tools.js';
+
 
 /**
  * Parameters for the WriteFile tool
@@ -172,6 +175,39 @@ export class WriteFileTool
     );
     const fileName = path.basename(params.file_path);
 
+    // 在IDE模式下显示VSCode diff弹窗（在用户确认之前）
+    console.log(`[WriteFile] Checking IDE mode...`);
+    console.log(`[WriteFile] Debug info:`, vscodeDiffClient.getDebugInfo());
+
+    if (vscodeDiffClient.isIdeMode()) {
+      try {
+        // 生成唯一的操作ID用于幂等性控制
+        const operationId = randomUUID();
+        const isNewFile = !correctedContentResult.fileExists;
+        const diffTitle = `${fileName} (SII CLI ${isNewFile ? 'Created' : 'Modified'})`;
+
+        console.log(`[WriteFile] Showing CLI diff for ${isNewFile ? 'new' : 'existing'} file: ${params.file_path} (operationId: ${operationId})`);
+
+        if (isNewFile) {
+          // 对于新文件，使用专门的文件创建方法
+          await vscodeDiffClient.showFileCreation(params.file_path, correctedContent, diffTitle, operationId);
+        } else {
+          // 对于现有文件，显示原始内容 vs 修改后内容
+          await vscodeDiffClient.showFileDiff(params.file_path, originalContent, correctedContent, diffTitle, operationId);
+        }
+
+        console.log(`[WriteFile] Successfully triggered CLI diff for: ${params.file_path} (operationId: ${operationId})`);
+      } catch (error) {
+        // 如果diff显示失败，记录错误但继续执行
+        console.error(`[WriteFile] Failed to show CLI diff: ${error}`);
+        if (error instanceof Error) {
+          console.error(`[WriteFile] Error details:`, error.stack);
+        }
+      }
+    } else {
+      console.log(`[WriteFile] IDE mode not detected, skipping diff display`);
+    }
+
     const fileDiff = Diff.createPatch(
       fileName,
       originalContent, // Original content (empty if new file or unreadable)
@@ -305,6 +341,16 @@ export class WriteFileTool
           mimetype,
           extension,
         );
+        // 暂时禁用MCP通知路径，使用HTTP API统一处理
+        // TODO: 重新启用MCP通知或完全移除，取决于架构决策
+        /*
+        fileChangeNotifier.notifyFileCreated(
+          params.file_path,
+          WriteFileTool.Name,
+          fileContent,
+          { lines, mimetype, extension }
+        );
+        */
       } else {
         recordFileOperationMetric(
           this.config,
@@ -313,6 +359,18 @@ export class WriteFileTool
           mimetype,
           extension,
         );
+        // 暂时禁用MCP通知路径，使用HTTP API统一处理
+        // TODO: 重新启用MCP通知或完全移除，取决于架构决策
+        /*
+        fileChangeNotifier.notifyFileModified(
+          params.file_path,
+          WriteFileTool.Name,
+          correctedContentResult.originalContent,
+          correctedContentResult.correctedContent,
+          fileDiff,
+          { lines, mimetype, extension }
+        );
+        */
       }
 
       return {

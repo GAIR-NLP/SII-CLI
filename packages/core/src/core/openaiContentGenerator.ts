@@ -123,20 +123,80 @@ export class OpenAIContentGenerator
 
     // Check if using OpenRouter and add required headers
     const isOpenRouter = baseURL.includes('openrouter.ai');
-    const defaultHeaders = isOpenRouter
-      ? {
-          'HTTP-Referer': 'https://github.com/GAIR-NLP/sii-cli.git',
-          'X-Title': 'SII Cli',
-        }
-      : undefined;
+
+    // Check if using Azure OpenAI and configure accordingly
+    // Support multiple detection methods:
+    // 1. Explicit environment variable SII_AZURE_MODE=true
+    // 2. URL contains Azure-related keywords
+    // 3. URL contains .openai.azure.com (official Azure OpenAI)
+    const isAzureOpenAI = siiConfig.azureMode === true ||
+                         baseURL.includes('.openai.azure.com') ||
+                         baseURL.includes('azure') ||
+                         baseURL.includes('yunstorm.com') || // Support the example Azure endpoint
+                         baseURL.includes('gpt.yunstorm.com');
+
+    // Configure headers based on provider
+    let defaultHeaders: Record<string, string> | undefined;
+    let defaultQuery: Record<string, string> | undefined;
+
+    if (isOpenRouter) {
+      defaultHeaders = {
+        'HTTP-Referer': 'https://github.com/GAIR-NLP/sii-cli.git',
+        'X-Title': 'SII Cli',
+      };
+    } else if (isAzureOpenAI) {
+      // Azure OpenAI uses api-key header instead of Authorization Bearer
+      defaultHeaders = {
+        'api-key': apiKey,
+      };
+
+      // Azure OpenAI requires api-version parameter
+      // Default to a stable version, can be overridden via environment config
+      const azureApiVersion = siiConfig.azureApiVersion || '2025-04-01-preview';
+      defaultQuery = {
+        'api-version': azureApiVersion,
+      };
+    }
+
+    // Adjust baseURL for Azure OpenAI format if needed
+    let finalBaseURL = baseURL;
+    if (isAzureOpenAI && baseURL) {
+      finalBaseURL = this.adjustAzureBaseURL(baseURL, this.model);
+    }
 
     this.client = new OpenAI({
       apiKey,
-      baseURL,
+      baseURL: finalBaseURL,
       timeout: timeoutConfig.timeout,
       maxRetries: timeoutConfig.maxRetries,
       defaultHeaders,
+      defaultQuery,
     });
+  }
+
+  /**
+   * Adjust baseURL for Azure OpenAI format
+   * Azure OpenAI uses a different URL structure: /openai/deployments/{model}/
+   */
+  private adjustAzureBaseURL(baseURL: string, model: string): string {
+    try {
+      // Remove trailing slash if present
+      const cleanBaseURL = baseURL.replace(/\/$/, '');
+
+      // If the URL already contains the Azure OpenAI path structure, return as-is
+      if (cleanBaseURL.includes('/openai/deployments/')) {
+        return cleanBaseURL;
+      }
+
+      // If the URL ends with /v1, remove it (standard OpenAI format)
+      const urlWithoutV1 = cleanBaseURL.replace(/\/v1$/, '');
+
+      // Construct Azure OpenAI URL format
+      return `${urlWithoutV1}/openai/deployments/${model}`;
+    } catch (error) {
+      console.warn('Failed to adjust Azure baseURL, using original:', error);
+      return baseURL;
+    }
   }
 
   // Implementation of AuthStatusProvider interface
@@ -271,9 +331,34 @@ export class OpenAIContentGenerator
         );
       }
       // console.log('createParams', createParams);
-      const completion = (await this.client.chat.completions.create(
-        createParams,
-      )) as OpenAI.Chat.ChatCompletion;
+      const rawCompletion = await this.client.chat.completions.create(createParams);
+
+      // Debug: Log the actual type and structure of the response
+      console.debug('Raw completion type:', typeof rawCompletion);
+      console.debug('Raw completion is string:', typeof rawCompletion === 'string');
+      console.debug('Raw completion constructor:', rawCompletion?.constructor?.name);
+
+      // Handle string responses (might happen with some Azure OpenAI configurations)
+      let completion: OpenAI.Chat.ChatCompletion;
+      if (typeof rawCompletion === 'string') {
+        try {
+          completion = JSON.parse(rawCompletion);
+          console.debug('Parsed string response to object');
+        } catch (parseError) {
+          console.error('Failed to parse string response:', parseError);
+          throw new Error(`OpenAI API returned unparseable string response: ${rawCompletion}`);
+        }
+      } else {
+        completion = rawCompletion as OpenAI.Chat.ChatCompletion;
+      }
+
+      // Check for error responses that don't follow OpenAI format
+      // This can happen with Azure OpenAI when parameters are not supported
+      if (completion && typeof completion === 'object' && 'data' in completion && completion.data === 'request_error') {
+        const errorMsg = (completion as any).message || 'Unknown API error';
+        console.error('OpenAI API error response:', completion);
+        throw new Error(`OpenAI API error: ${errorMsg}`);
+      }
 
       const response = this.convertToGeminiFormat(completion);
       const durationMs = Date.now() - startTime;
@@ -455,6 +540,14 @@ export class OpenAIContentGenerator
             .reverse()
             .find((r) => r.usageMetadata)?.usageMetadata;
 
+          // Extract response text from combined response for logging
+          const combinedResponse = this.combineStreamResponsesForLogging(responses);
+          const responseText =
+            combinedResponse.candidates?.[0]?.content?.parts
+              ?.filter((part) => 'text' in part && part.text)
+              .map((part) => ('text' in part ? part.text : ''))
+              .join('') || '';
+
           // Log API response event for UI telemetry
           const responseEvent = new ApiResponseEvent(
             this.model,
@@ -462,6 +555,7 @@ export class OpenAIContentGenerator
             `openai-stream-${Date.now()}`, // Generate a prompt ID
             this.config.getContentGeneratorConfig()?.authType,
             finalUsageMetadata,
+            responseText || undefined, // Include response text for tool call logging
           );
 
           logApiResponse(this.config, responseEvent);
@@ -1228,6 +1322,12 @@ export class OpenAIContentGenerator
   private convertToGeminiFormat(
     openaiResponse: OpenAI.Chat.ChatCompletion,
   ): GenerateContentResponse {
+    // Add error handling for missing or empty choices
+    if (!openaiResponse.choices || openaiResponse.choices.length === 0) {
+      console.error('OpenAI response missing choices:', JSON.stringify(openaiResponse, null, 2));
+      throw new Error(`OpenAI API returned invalid response: missing or empty choices array. Response: ${JSON.stringify(openaiResponse)}`);
+    }
+
     const choice = openaiResponse.choices[0];
     const response = new GenerateContentResponse();
 
@@ -1445,12 +1545,17 @@ export class OpenAIContentGenerator
    * 1. Config-level sampling parameters (highest priority)
    * 2. Request-level parameters (medium priority)
    * 3. Default values (lowest priority)
+   *
+   * Special handling for gpt-5: This model has limited parameter support
    */
   private buildSamplingParameters(
     request: GenerateContentParameters,
   ): Record<string, unknown> {
     const configSamplingParams =
       this.config.getContentGeneratorConfig()?.samplingParams;
+
+    // Check if this is gpt-5 which has limited parameter support
+    const isGpt5 = this.model.toLowerCase().includes('gpt-5');
 
     const params = {
       // Temperature: config > request > default
@@ -1497,7 +1602,38 @@ export class OpenAIContentGenerator
         : {}),
     };
 
+    // Filter out unsupported parameters for gpt-5
+    if (isGpt5) {
+      return this.filterParametersForGpt5(params);
+    }
+
     return params;
+  }
+
+  /**
+   * Filter out parameters that gpt-5 doesn't support
+   * gpt-5 only supports minimal parameters and fails with 400 error on others
+   */
+  private filterParametersForGpt5(params: Record<string, unknown>): Record<string, unknown> {
+    const filtered: Record<string, unknown> = {};
+
+    // Only include parameters that are explicitly set (not defaults)
+    // and are known to work with gpt-5
+
+    // Skip temperature if it's the default value (0.0)
+    if (params.temperature !== undefined && params.temperature !== 0.0) {
+      // Only include temperature if it's explicitly set to a non-default value
+      // But based on testing, gpt-5 might not support temperature at all
+      // filtered.temperature = params.temperature;
+    }
+
+    // Skip max_tokens as gpt-5 doesn't support it
+    // Skip top_p as gpt-5 doesn't support it
+    // Skip all other parameters as gpt-5 doesn't support them
+
+    console.warn(`gpt-5 detected: Using minimal parameters to avoid 400 errors. Original params:`, params);
+
+    return filtered; // Return empty object for minimal request
   }
 
   private mapFinishReason(openaiReason: string | null): FinishReason {

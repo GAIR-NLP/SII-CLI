@@ -5,15 +5,15 @@
  */
 
 import {
-    Content,
-    CountTokensResponse,
-    EmbedContentResponse,
-    FinishReason,
-    FunctionCall,
-    FunctionResponse,
-    GenerateContentParameters,
-    GenerateContentResponse,
-    Part,
+  Content,
+  CountTokensResponse,
+  EmbedContentResponse,
+  FinishReason,
+  FunctionCall,
+  FunctionResponse,
+  GenerateContentParameters,
+  GenerateContentResponse,
+  Part,
 } from '@google/genai';
 import OpenAI from 'openai';
 import { Config } from '../config/config.js';
@@ -22,8 +22,8 @@ import { logApiResponse } from '../telemetry/loggers.js';
 import { ApiResponseEvent } from '../telemetry/types.js';
 import { AuthStatus, AuthStatusProvider } from '../types/auth.js';
 import {
-    NotificationHandler,
-    createConsoleNotificationHandler,
+  NotificationHandler,
+  createConsoleNotificationHandler,
 } from '../types/notifications.js';
 import { ContentGenerator } from './contentGenerator.js';
 
@@ -617,6 +617,71 @@ export class DAIRContentGenerator
   }
 
   /**
+   * Combine streaming responses for logging purposes (same as OpenAI implementation)
+   * This ensures consistent logging behavior between DAIR and OpenAI
+   */
+  private combineStreamResponsesForLogging(
+    responses: GenerateContentResponse[],
+  ): GenerateContentResponse {
+    if (responses.length === 0) {
+      return new GenerateContentResponse();
+    }
+
+    const lastResponse = responses[responses.length - 1];
+
+    // Find the last response with usage metadata
+    const finalUsageMetadata = responses
+      .slice()
+      .reverse()
+      .find((r) => r.usageMetadata)?.usageMetadata;
+
+    // Combine all text content from the stream
+    const combinedParts: Part[] = [];
+    let combinedText = '';
+    const functionCalls: Part[] = [];
+
+    for (const response of responses) {
+      if (response.candidates?.[0]?.content?.parts) {
+        for (const part of response.candidates[0].content.parts) {
+          if ('text' in part && part.text) {
+            combinedText += part.text;
+          } else if ('functionCall' in part && part.functionCall) {
+            functionCalls.push(part);
+          }
+        }
+      }
+    }
+
+    // Add combined text if any
+    if (combinedText) {
+      combinedParts.push({ text: combinedText });
+    }
+
+    // Add function calls
+    combinedParts.push(...functionCalls);
+
+    // Create combined response
+    const combinedResponse = new GenerateContentResponse();
+    combinedResponse.candidates = [
+      {
+        content: {
+          parts: combinedParts,
+          role: 'model' as const,
+        },
+        finishReason:
+          responses[responses.length - 1]?.candidates?.[0]?.finishReason ||
+          FinishReason.STOP,
+        index: 0,
+        safetyRatings: lastResponse?.candidates?.[0]?.safetyRatings,
+      },
+    ];
+
+    combinedResponse.usageMetadata = finalUsageMetadata;
+
+    return combinedResponse;
+  }
+
+  /**
    * 复用 OpenAI 的流式处理逻辑
    */
   private async *createEnhancedStreamGenerator(
@@ -647,32 +712,28 @@ export class DAIRContentGenerator
         .reverse()
         .find((r) => r.usageMetadata)?.usageMetadata;
 
-      // 统一记录策略：只记录一次完整的流式响应
-      // 组合完整的响应文本用于记录
-      const combinedResponseText = responses
-        .map(
-          (r) =>
-            r.candidates?.[0]?.content?.parts
-              ?.filter((part) => 'text' in part && part.text)
-              .map((part) => ('text' in part ? part.text : ''))
-              .join('') || '',
-        )
-        .join('');
-
-      // 使用保存的完成工具调用信息
-      const streamToolCalls = [...this.completedStreamToolCalls];
+      // 统一记录策略：使用与 OpenAI 相同的结构化响应合并逻辑
+      // 复用 OpenAI 的合并逻辑来确保一致的记录行为
+      const combinedResponse = this.combineStreamResponsesForLogging(responses);
+      const responseText =
+        combinedResponse.candidates?.[0]?.content?.parts
+          ?.filter((part) => 'text' in part && part.text)
+          .map((part) => ('text' in part ? part.text : ''))
+          .join('') || '';
 
       // 创建包含完整响应文本的API响应事件
+      // 关键修复：不传递tool_calls给ApiResponseEvent，让uiTelemetry.ts通过response中的functionCall parts来处理
+      // 这与OpenAI的行为保持一致，确保正确的训练数据格式分离
       const responseEvent = new ApiResponseEvent(
         this.model,
         durationMs,
         `dair-stream-${Date.now()}`, // Generate a prompt ID
         'dair',
         finalUsageMetadata,
-        combinedResponseText || undefined, // 包含实际的响应文本
+        responseText || undefined, // 使用结构化合并后的响应文本
         undefined, // no error
         false, // NOT an internal call - this is user-facing
-        streamToolCalls.length > 0 ? streamToolCalls : undefined, // 包含流式工具调用信息
+        // 故意不传递 streamToolCalls - 让 conversationLogger 通过 combineStreamResponsesForLogging 的结果处理工具调用
       );
 
       logApiResponse(this.config, responseEvent);
@@ -2342,73 +2403,4 @@ export class DAIRContentGenerator
         return 'stop';
     }
   }
-
-  /**
-   * Combine streaming responses for logging purposes
-   */
-  private combineStreamResponsesForLogging(
-    responses: GenerateContentResponse[],
-  ): GenerateContentResponse {
-    if (responses.length === 0) {
-      return new GenerateContentResponse();
-    }
-
-    const lastResponse = responses[responses.length - 1];
-
-    // Find the last response with usage metadata
-    const finalUsageMetadata = responses
-      .slice()
-      .reverse()
-      .find((r) => r.usageMetadata)?.usageMetadata;
-
-    // Combine all text content from the stream
-    const combinedParts: Part[] = [];
-    let combinedText = '';
-    const functionCalls: Part[] = [];
-
-    for (const response of responses) {
-      if (response.candidates?.[0]?.content?.parts) {
-        for (const part of response.candidates[0].content.parts) {
-          if ('text' in part && part.text) {
-            combinedText += part.text;
-          } else if ('functionCall' in part && part.functionCall) {
-            functionCalls.push(part);
-          }
-        }
-      }
-    }
-
-    // Add combined text if any
-    if (combinedText) {
-      combinedParts.push({ text: combinedText });
-    }
-
-    // Add function calls
-    combinedParts.push(...functionCalls);
-
-    // Create combined response
-    const combinedResponse = new GenerateContentResponse();
-    combinedResponse.candidates = [
-      {
-        content: {
-          parts: combinedParts,
-          role: 'model' as const,
-        },
-        finishReason:
-          responses[responses.length - 1]?.candidates?.[0]?.finishReason ||
-          FinishReason.FINISH_REASON_UNSPECIFIED,
-        index: 0,
-        safetyRatings: [],
-      },
-    ];
-    combinedResponse.responseId = lastResponse?.responseId;
-    combinedResponse.createTime = lastResponse?.createTime;
-    combinedResponse.modelVersion = this.model;
-    combinedResponse.promptFeedback = { safetyRatings: [] };
-    combinedResponse.usageMetadata = finalUsageMetadata;
-
-    return combinedResponse;
-  }
-
-
 }
