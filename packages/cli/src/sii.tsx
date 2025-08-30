@@ -5,16 +5,16 @@
  */
 
 import {
-    ApprovalMode,
-    AuthType,
-    Config,
-    EditTool,
-    getOauthClient,
-    initializeTelemetry,
-    logUserPrompt,
-    sessionId,
-    ShellTool,
-    WriteFileTool,
+  ApprovalMode,
+  AuthType,
+  Config,
+  EditTool,
+  getOauthClient,
+  initializeTelemetry,
+  logUserPrompt,
+  sessionId,
+  ShellTool,
+  WriteFileTool,
 } from '@gair/sii-cli-core';
 import { render } from 'ink';
 import { spawn } from 'node:child_process';
@@ -27,9 +27,9 @@ import { validateAuthMethod } from './config/auth.js';
 import { CliArgs, loadCliConfig, parseArguments } from './config/config.js';
 import { Extension, loadExtensions } from './config/extension.js';
 import {
-    LoadedSettings,
-    loadSettings,
-    SettingScope,
+  LoadedSettings,
+  loadSettings,
+  SettingScope,
 } from './config/settings.js';
 import { runNonInteractive } from './nonInteractiveCli.js';
 import { AppWrapper } from './ui/App.js';
@@ -37,6 +37,7 @@ import { setMaxSizedBoxDebugging } from './ui/components/shared/MaxSizedBox.js';
 import { themeManager } from './ui/themes/theme-manager.js';
 import { cleanupCheckpoints, registerCleanup } from './utils/cleanup.js';
 import { AppEvent, appEvents } from './utils/events.js';
+import { notifySessionEnd, notifySessionStart } from './utils/ideNotification.js';
 import { readStdin } from './utils/readStdin.js';
 import { start_sandbox } from './utils/sandbox.js';
 import { getStartupWarnings } from './utils/startupWarnings.js';
@@ -286,6 +287,34 @@ export async function main() {
   const shouldBeInteractive =
     !!argv.promptInteractive || (process.stdin.isTTY && input?.length === 0);
 
+  // 通知插件CLI会话启动
+  try {
+    // console.log(`📤 Sending session start notification for ${sessionId}`);
+    await notifySessionStart({
+      sessionId,
+      workingDirectory: workspaceRoot,
+      sessionType: shouldBeInteractive ? 'terminal' : 'chat'
+    });
+    // console.log(`✅ Session start notification sent for ${sessionId}`);
+  } catch (error) {
+    console.log(`⚠️  Failed to send session start notification: ${error}`);
+  }
+
+  // 注册会话结束通知 - 支持异步清理
+  registerCleanup(async () => {
+    try {
+      console.log(`📤 Sending session end notification for ${sessionId}`);
+      await notifySessionEnd({
+        sessionId,
+        workingDirectory: workspaceRoot,
+        exitCode: (typeof process.exitCode === 'number' ? process.exitCode : 0)
+      });
+      console.log(`✅ Session end notification sent for ${sessionId}`);
+    } catch (error) {
+      console.log(`⚠️  Failed to send session end notification: ${error}`);
+    }
+  });
+
   // Render UI, passing necessary config values. Check that there is no command line question.
   if (shouldBeInteractive) {
     const version = await getCliVersion();
@@ -334,6 +363,18 @@ export async function main() {
   );
 
   await runNonInteractive(nonInteractiveConfig, input, prompt_id);
+
+  // 确保在非交互模式退出时也发送会话结束通知
+  try {
+    await notifySessionEnd({
+      sessionId,
+      workingDirectory: workspaceRoot,
+      exitCode: 0
+    });
+  } catch (error) {
+    // 静默失败
+  }
+
   process.exit(0);
 }
 

@@ -34,9 +34,28 @@ export interface GrepToolParams {
   path?: string;
 
   /**
-   * File pattern to include in the search (e.g. "*.js", "*.{ts,tsx}")
+   * File patterns to include in the search (e.g. ["*.js", "*.ts"], ["*.{ts,tsx}", "*.jsx"])
+   * Each pattern will be searched separately and results will be merged
    */
-  include?: string;
+  include?: string[];
+
+  /**
+   * Maximum number of results to return per file pattern (default: 20)
+   * Helps prevent overwhelming results for broad searches
+   */
+  limit?: number;
+
+  /**
+   * Maximum total number of results across all patterns (default: 100)
+   * Provides overall result limit regardless of pattern count
+   */
+  totalLimit?: number;
+
+  /**
+   * Number of results to skip (for pagination, default: 0)
+   * Use with limit to implement pagination: offset=0,limit=20 for page 1, offset=20,limit=20 for page 2
+   */
+  offset?: number;
 }
 
 /**
@@ -46,6 +65,21 @@ interface GrepMatch {
   filePath: string;
   lineNumber: number;
   line: string;
+}
+
+/**
+ * Enhanced grep result with pagination metadata
+ */
+interface GrepResult {
+  matches: GrepMatch[];
+  metadata: {
+    totalMatches: number;
+    returnedMatches: number;
+    hasMore: boolean;
+    currentOffset: number;
+    patternsSearched: string[];
+    searchSummary: string;
+  };
 }
 
 interface SearchResults {
@@ -84,8 +118,24 @@ export class GrepTool extends BaseTool<GrepToolParams, ToolResult> {
           },
           include: {
             description:
-              "Optional: A glob pattern to filter which files are searched (e.g., '*.js', '*.{ts,tsx}', 'src/**'). If omitted, searches all files (respecting potential global ignores).",
-            type: Type.STRING,
+              "Optional: Array of glob patterns to filter which files are searched (e.g., ['*.js', '*.ts'], ['*.{ts,tsx}', 'src/**']). Each pattern is searched separately and results are merged. If omitted, searches all files (respecting potential global ignores).",
+            type: Type.ARRAY,
+            items: { type: Type.STRING, minLength: '1' },
+          },
+          limit: {
+            description:
+              'Optional: Maximum number of results to return per file pattern (default: 20). Helps prevent overwhelming results for broad searches.',
+            type: Type.NUMBER,
+          },
+          totalLimit: {
+            description:
+              'Optional: Maximum total number of results across all patterns (default: 100). Provides overall result limit regardless of pattern count.',
+            type: Type.NUMBER,
+          },
+          offset: {
+            description:
+              'Optional: Number of results to skip for pagination (default: 0). Use with limit to implement pagination: offset=0,limit=20 for page 1, offset=20,limit=20 for page 2.',
+            type: Type.NUMBER,
           },
         },
         required: ['pattern'],
@@ -125,12 +175,10 @@ export class GrepTool extends BaseTool<GrepToolParams, ToolResult> {
         throw new Error(`Path is not a directory: ${targetPath}`);
       }
     } catch (error: unknown) {
-      if (isNodeError(error) && error.code !== 'ENOENT') {
+      if (isNodeError(error) && error.code === 'ENOENT') {
         throw new Error(`Path does not exist: ${targetPath}`);
       }
-      throw new Error(
-        `Failed to access path stats for ${targetPath}: ${error}`,
-      );
+      throw new Error(`Failed to access path stats for ${targetPath}: ${getErrorMessage(error)}`);
     }
 
     return targetPath;
@@ -187,14 +235,12 @@ export class GrepTool extends BaseTool<GrepToolParams, ToolResult> {
       searchDirAbs = this.resolveAndValidatePath(params.path);
       const searchDirDisplay = params.path || '.';
 
-      // 使用超时监控执行搜索操作
-      const matches: GrepMatch[] = await this.executeWithTimeout(
+      // 使用增强搜索功能，支持多模式和分页
+      const searchResult: GrepResult = await this.executeWithTimeout(
         async (timeoutSignal) => {
-          return await this.performGrepSearch({
-            pattern: params.pattern,
-            path: searchDirAbs,
-            include: params.include,
-            signal: timeoutSignal,
+          return await this.performEnhancedSearch({
+            ...params,
+            path: searchDirAbs
           });
         },
         {
@@ -211,13 +257,15 @@ export class GrepTool extends BaseTool<GrepToolParams, ToolResult> {
         },
       );
 
+      const { matches, metadata } = searchResult;
+
       if (matches.length === 0) {
-        const noMatchMsg = `No matches found for pattern "${params.pattern}" in path "${searchDirDisplay}"${params.include ? ` (filter: "${params.include}")` : ''}.`;
+        const noMatchMsg = `No matches found for pattern "${params.pattern}" in path "${searchDirDisplay}"${params.include ? ` (filter: [${params.include.join(', ')}])` : ''}.`;
         return { llmContent: noMatchMsg, returnDisplay: `No matches found` };
       }
 
       const matchesByFile = matches.reduce(
-        (acc, match) => {
+        (acc: Record<string, GrepMatch[]>, match) => {
           const relativeFilePath =
             path.relative(
               searchDirAbs,
@@ -236,7 +284,8 @@ export class GrepTool extends BaseTool<GrepToolParams, ToolResult> {
       const matchCount = matches.length;
       const matchTerm = matchCount === 1 ? 'match' : 'matches';
 
-      let llmContent = `Found ${matchCount} ${matchTerm} for pattern "${params.pattern}" in path "${searchDirDisplay}"${params.include ? ` (filter: "${params.include}")` : ''}:\n---\n`;
+      // 构建包含分页信息的内容
+      let llmContent = `${metadata.searchSummary}\n---\n`;
 
       for (const filePath in matchesByFile) {
         llmContent += `File: ${filePath}\n`;
@@ -247,9 +296,15 @@ export class GrepTool extends BaseTool<GrepToolParams, ToolResult> {
         llmContent += '---\n';
       }
 
+      // 添加分页提示
+      if (metadata.hasMore) {
+        const nextOffset = metadata.currentOffset + matchCount;
+        llmContent += `\nMore results available. To see next batch, use: offset=${nextOffset}, limit=${params.limit || 20}`;
+      }
+
       return {
         llmContent: llmContent.trim(),
-        returnDisplay: `Found ${matchCount} ${matchTerm}`,
+        returnDisplay: `Found ${metadata.totalMatches} total ${metadata.totalMatches === 1 ? 'match' : 'matches'} (showing ${matchCount})`,
       };
     } catch (error) {
       console.error(`Error during GrepLogic execution: ${error}`);
@@ -722,6 +777,141 @@ export class GrepTool extends BaseTool<GrepToolParams, ToolResult> {
   }
 
   /**
+   * 执行增强的搜索，支持多模式、分页和结果限制
+   */
+  private async performEnhancedSearch(params: GrepToolParams & { path: string }): Promise<GrepResult> {
+    const {
+      pattern,
+      path: searchDirAbs,
+      include = [],
+      limit = 20,
+      totalLimit = 100,
+      offset = 0
+    } = params;
+
+    // 执行搜索（按模式分别执行以便做每模式限制）
+    const patternsToUse = include.length > 0 ? include : ['**/*'];
+    const controller = new AbortController();
+    const signal = controller.signal;
+
+    const perPatternMatches: GrepMatch[][] = [];
+    for (const pat of patternsToUse) {
+      const matches = await this.performSinglePatternSearch({
+        pattern,
+        path: searchDirAbs,
+        include: pat === '**/*' ? undefined : pat,
+        signal,
+      });
+      // 每个模式内做稳定排序：按 filePath、lineNumber，保证分页稳定
+      matches.sort((a, b) =>
+        a.filePath === b.filePath
+          ? a.lineNumber - b.lineNumber
+          : a.filePath.localeCompare(b.filePath),
+      );
+      perPatternMatches.push(matches);
+    }
+
+    // 计算总匹配数（合并去重）
+    const seen = new Set<string>();
+    let totalMatches = 0;
+    for (const list of perPatternMatches) {
+      for (const m of list) {
+        const key = `${m.filePath}:${m.lineNumber}:${m.line}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          totalMatches++;
+        }
+      }
+    }
+
+    // 依据 offset 做跳过，并用“轮询合并”保证各模式公平，同时执行每模式 limit 与 totalLimit
+    const results: GrepMatch[] = [];
+    const perPatternIndex = new Array(perPatternMatches.length).fill(0);
+    const perPatternCount = new Array(perPatternMatches.length).fill(0);
+    const maxPerPattern = limit > 0 ? limit : Number.POSITIVE_INFINITY;
+    const maxTotal = totalLimit > 0 ? totalLimit : Number.POSITIVE_INFINITY;
+
+    // 为了高效跳过 offset，先顺序遍历并丢弃 offset 条（按照轮询顺序）
+    let skipped = 0;
+    const used = new Set<string>();
+    while (skipped < offset) {
+      let progressed = false;
+      for (let i = 0; i < perPatternMatches.length && skipped < offset; i++) {
+        // 若已达到每模式上限，只用于跳过阶段仍需推进索引
+        const idx = perPatternIndex[i];
+        const list = perPatternMatches[i];
+        if (idx >= list.length) continue;
+        perPatternIndex[i] = idx + 1;
+        skipped++;
+        progressed = true;
+      }
+      if (!progressed) break; // 所有用尽
+    }
+
+    // 重复去重集合与返回阶段的公平轮询
+    const emittedKeys = new Set<string>();
+    while (results.length < maxTotal) {
+      let anyAdded = false;
+      for (let i = 0; i < perPatternMatches.length; i++) {
+        if (results.length >= maxTotal) break;
+        if (perPatternCount[i] >= maxPerPattern) continue; // 达到该模式的上限
+        const idx = perPatternIndex[i];
+        const list = perPatternMatches[i];
+        if (idx >= list.length) continue;
+        const candidate = list[idx];
+        const key = `${candidate.filePath}:${candidate.lineNumber}:${candidate.line}`;
+        perPatternIndex[i] = idx + 1;
+        if (!emittedKeys.has(key)) {
+          emittedKeys.add(key);
+          results.push(candidate);
+          perPatternCount[i]++;
+          anyAdded = true;
+        }
+      }
+      if (!anyAdded) break; // 所有列表都耗尽或达上限
+    }
+
+    const hasMore = perPatternMatches.some((list, i) => perPatternIndex[i] < list.length);
+    const returned = results.length;
+
+    return {
+      matches: results,
+      metadata: {
+        totalMatches,
+        returnedMatches: returned,
+        hasMore,
+        currentOffset: offset,
+        patternsSearched: patternsToUse,
+        searchSummary: this.generateSearchSummary(pattern, patternsToUse, totalMatches, returned, offset),
+      },
+    };
+  }
+
+  /**
+   * 生成搜索摘要信息
+   */
+  private generateSearchSummary(
+    pattern: string,
+    patterns: string[],
+    total: number,
+    returned: number,
+    offset: number
+  ): string {
+    const patternDesc = patterns.length > 0
+      ? `in files matching [${patterns.join(', ')}]`
+      : 'in all files';
+
+    const paginationDesc = offset > 0
+      ? ` (showing results ${offset + 1}-${offset + returned} of ${total})`
+      : returned < total
+        ? ` (showing first ${returned} of ${total} results)`
+        : '';
+
+  const matchWord = total === 1 ? 'match' : 'matches';
+  return `Found ${total} ${matchWord} for pattern "${pattern}" ${patternDesc}${paginationDesc}`;
+  }
+
+  /**
    * Gets a description of the grep operation
    * @param params Parameters for the grep operation
    * @returns A string describing the grep
@@ -729,7 +919,7 @@ export class GrepTool extends BaseTool<GrepToolParams, ToolResult> {
   getDescription(params: GrepToolParams): string {
     let description = `'${params.pattern}'`;
     if (params.include) {
-      description += ` in ${params.include}`;
+      description += ` in [${params.include.join(', ')}]`;
     }
     if (params.path) {
       const resolvedPath = path.resolve(
@@ -749,12 +939,14 @@ export class GrepTool extends BaseTool<GrepToolParams, ToolResult> {
     return description;
   }
 
+
+
   /**
-   * Performs the actual search using the prioritized strategies.
-   * @param options Search options including pattern, absolute path, and include glob.
+   * Performs search for a single include pattern using prioritized strategies.
+   * @param options Search options including pattern, absolute path, and single include pattern.
    * @returns A promise resolving to an array of match objects.
    */
-  private async performGrepSearch(options: {
+  private async performSinglePatternSearch(options: {
     pattern: string;
     path: string; // Expects absolute path
     include?: string;
@@ -917,7 +1109,15 @@ export class GrepTool extends BaseTool<GrepToolParams, ToolResult> {
         'GrepLogic: Falling back to JavaScript grep implementation.',
       );
       strategyUsed = 'javascript fallback';
-      const globPattern = include ? include : '**/*';
+      // 构建正确的 glob 模式
+      let globPattern: string;
+      if (include) {
+        // 如果有 include 模式，构建递归搜索模式
+        globPattern = `**/${include}`;
+      } else {
+        // 默认搜索所有文件
+        globPattern = '**/*';
+      }
       const ignorePatterns = [
         '.git/**',
         'node_modules/**',

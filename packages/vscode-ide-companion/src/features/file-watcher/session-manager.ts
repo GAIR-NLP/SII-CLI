@@ -4,7 +4,7 @@
  */
 
 import * as vscode from 'vscode';
-import { Session, Command, IActivityStore } from './activity-store-types';
+import { Command, IActivityStore, Session } from './activity-store-types';
 
 export interface SessionCreationOptions {
   /** 会话名称 */
@@ -20,49 +20,64 @@ export interface SessionCreationOptions {
 export interface ISessionManager {
   /** 创建新的终端会话 */
   createTerminalSession(options?: SessionCreationOptions): Promise<Session>;
-  
+
   /** 创建新的聊天会话 */
   createChatSession(options?: SessionCreationOptions): Promise<Session>;
-  
-  /** 获取当前活跃的会话 */
-  getCurrentSession(): Session | undefined;
-  
-  /** 设置当前会话 */
-  setCurrentSession(sessionId: string): void;
-  
+
+  /** 创建来自CLI的会话（使用CLI提供的sessionId） */
+  createCliSession(cliSessionId: string, workingDirectory: string, sessionType?: 'terminal' | 'chat'): Promise<Session>;
+
+  /**
+   * 仅用于UI筛选：获取用户当前选中的会话
+   * 不影响数据关联逻辑，仅用于UI显示
+   */
+  getSelectedSessionForUI(): Session | undefined;
+
+  /**
+   * 纯数据查找：根据ID获取会话
+   * 用于数据关联验证，与UI状态无关
+   */
+  getSessionById(sessionId: string): Session | undefined;
+
+  /**
+   * 仅影响UI状态：设置用户选中的会话
+   * 不影响数据收集和关联逻辑
+   */
+  setUISelectedSession(sessionId: string): void;
+
   /** 关闭会话 */
   closeSession(sessionId: string): void;
-  
+
   /** 获取所有会话 */
   getAllSessions(): Session[];
-  
+
   /** 获取活跃会话列表 */
   getActiveSessions(): Session[];
-  
+
   /** 监控终端会话状态 */
   startTerminalMonitoring(): void;
-  
+
   /** 停止监控 */
   stopMonitoring(): void;
-  
+
   /** 根据工作目录查找或创建会话 */
   getOrCreateSessionForWorkspace(workspaceUri: vscode.Uri, sessionType?: 'terminal' | 'chat'): Promise<Session>;
-  
+
   /** 开始跟踪命令执行 */
   startCommand(sessionId: string, commandText: string, correlationKey?: string): Command | undefined;
-  
+
   /** 结束命令跟踪 */
   endCommand(commandId: string, success: boolean, exitCode?: number, error?: string): void;
-  
+
   /** 释放资源 */
   dispose(): void;
-  
+
   /** 启用/禁用命令生命周期自动管理 */
   setAutoCommandManagement(enabled: boolean): void;
-  
+
   /** 手动触发命令检测（用于测试） */
   triggerCommandDetection(): void;
-  
+
   /** 事件：会话变化 */
   onSessionChanged: vscode.Event<{ session: Session; action: 'created' | 'activated' | 'closed' }>;
 }
@@ -103,17 +118,53 @@ export class SessionManager implements ISessionManager {
   }
 
   async createTerminalSession(options: SessionCreationOptions = {}): Promise<Session> {
-    const sessionId = this.generateSessionId();
     const workspaceUri = options.workspaceUri || this.getDefaultWorkspaceUri();
     
+    // 如果是来自CLI的会话，立即创建并记录
+    if (options.metadata?.startedFromCLI) {
+      return this.createActualSession(options, 'terminal');
+    }
+    
+    // 如果是用户手动创建的终端，只准备环境，不记录会话
+    const sessionName = options.name || `Terminal ${new Date().toLocaleTimeString()}`;
+    
+    // 创建终端准备环境
+    await this.createTerminalForUser(sessionName, workspaceUri.fsPath);
+    
+    this.logger(`Terminal prepared: ${sessionName} at ${workspaceUri.fsPath}`);
+    
+    // 返回临时会话对象，但不存储到 ActivityStore
+    return {
+      id: `temp-terminal-${Date.now()}`,
+      rootUri: workspaceUri,
+      type: 'terminal',
+      status: 'preparing',
+      createdAt: Date.now(),
+      metadata: {
+        name: sessionName,
+        lastActiveAt: Date.now(),
+        commandCount: 0,
+        fileChangeCount: 0,
+        isTemporary: true
+      }
+    };
+  }
+
+  /**
+   * 创建实际的会话记录（来自CLI或系统内部调用）
+   */
+  private createActualSession(options: SessionCreationOptions, type: 'terminal' | 'chat'): Session {
+    const sessionId = options.metadata?.cliSessionId || this.generateSessionId();
+    const workspaceUri = options.workspaceUri || this.getDefaultWorkspaceUri();
+
     const session: Session = {
       id: sessionId,
       rootUri: workspaceUri,
-      type: 'terminal',
+      type,
       status: 'active',
       createdAt: Date.now(),
       metadata: {
-        name: options.name || `Terminal Session ${new Date().toLocaleTimeString()}`,
+        name: options.name || `${type === 'terminal' ? 'Terminal' : 'Chat'} Session ${new Date().toLocaleTimeString()}`,
         lastActiveAt: Date.now(),
         commandCount: 0,
         fileChangeCount: 0,
@@ -121,47 +172,175 @@ export class SessionManager implements ISessionManager {
       }
     };
 
-    // 创建终端并获取 terminalId
-    const terminal = await this.createVSCodeTerminal(session);
-    session.metadata.terminalId = terminal.name; // 或使用其他标识符
-    
     this.activityStore.upsertSession(session);
-    
+
     if (options.activate !== false) {
       this.setCurrentSession(sessionId);
     }
+
+    this.logger(`${type} session created: ${sessionId} at ${workspaceUri.fsPath}${options.metadata?.startedFromCLI ? ' (from CLI)' : ''}`);
+    return session;
+  }
+
+  /**
+   * 为用户创建终端（不记录会话）
+   */
+  private async createTerminalForUser(sessionName: string, workspaceRoot: string): Promise<void> {
+    try {
+      // 创建终端，为命令执行做准备
+      const terminal = vscode.window.createTerminal({
+        name: `${sessionName}`,
+        cwd: workspaceRoot,
+        iconPath: new vscode.ThemeIcon('terminal')
+      });
+      
+      // 显示终端
+      terminal.show(true);
+      
+      // 显示指导信息
+      const instructions = [
+        `echo "Terminal Ready: ${sessionName}"`,
+        `echo "Workspace: ${workspaceRoot}"`,
+        `echo ""`,
+        `echo "To start a session, run: sii"`,
+        `echo "The SII CLI will automatically track your commands"`
+      ].join(' && ');
+      
+      terminal.sendText(instructions);
+      
+      this.logger(`Terminal created: ${sessionName}`);
+      
+    } catch (error) {
+      this.logger(`Failed to create terminal: ${error}`);
+      vscode.window.showErrorMessage(`Failed to create terminal: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  /**
+   * 创建来自CLI的会话（使用CLI提供的sessionId）
+   */
+  async createCliSession(cliSessionId: string, workingDirectory: string, sessionType: 'terminal' | 'chat' = 'terminal'): Promise<Session> {
+    this.logger(`[CREATE-CLI-SESSION] Starting creation: ${cliSessionId}`);
+    this.logger(`  - Working Directory: ${workingDirectory}`);
+    this.logger(`  - Session Type: ${sessionType}`);
+
+    // 检查是否已存在相同ID的活跃会话
+    const existingSession = this.activityStore.getSession(cliSessionId);
+    if (existingSession) {
+      this.logger(`[CREATE-CLI-SESSION] Found existing session: ${cliSessionId} (status: ${existingSession.status})`);
+      
+      if (existingSession.status === 'active') {
+        this.logger(`[CREATE-CLI-SESSION] ⚠️ Existing active session found, will reactivate: ${cliSessionId}`);
+        // 重新激活现有会话而不是创建新的
+        this.setCurrentSession(cliSessionId);
+        return existingSession;
+      } else if (existingSession.status === 'closed') {
+        this.logger(`[CREATE-CLI-SESSION] Found closed session, will create new session with new ID`);
+        // 如果找到已关闭的会话，创建一个新的会话ID避免冲突
+        const newSessionId = `${cliSessionId}-${Date.now()}`;
+        this.logger(`[CREATE-CLI-SESSION] New session ID: ${newSessionId}`);
+        return this.createNewCliSession(newSessionId, workingDirectory, sessionType);
+      }
+    }
+
+    // 创建全新会话
+    this.logger(`[CREATE-CLI-SESSION] Creating new session: ${cliSessionId}`);
+    return this.createNewCliSession(cliSessionId, workingDirectory, sessionType);
+  }
+
+  /**
+   * 创建新的CLI会话记录
+   */
+  private createNewCliSession(sessionId: string, workingDirectory: string, sessionType: 'terminal' | 'chat' = 'terminal'): Session {
+    const workspaceUri = vscode.Uri.file(workingDirectory);
+
+    const options: SessionCreationOptions = {
+      workspaceUri,
+      name: `CLI Session ${sessionId.slice(-8)}`,
+      activate: true,
+      metadata: {
+        cliSessionId: sessionId,
+        startedFromCLI: true,
+        sessionType,
+        workingDirectory
+      }
+    };
+
+    // CLI会话直接创建实际会话记录
+    const session = this.createActualSession(options, sessionType);
     
-    this.logger(`Terminal session created: ${sessionId} at ${workspaceUri.fsPath}`);
+    this.logger(`[CREATE-CLI-SESSION] ✅ Successfully created: ${sessionId}`);
+    this.logger(`  - Session Record ID: ${session.id}`);
+    this.logger(`  - Type: ${session.type}`);
+    this.logger(`  - Status: ${session.status}`);
+    
+    // 同步状态，确保UI组件能及时更新
+    this.synchronizeSessionStates();
+    
     return session;
   }
 
   async createChatSession(options: SessionCreationOptions = {}): Promise<Session> {
-    const sessionId = this.generateSessionId();
+    // 聊天会话实际上只是准备环境，不立即创建会话记录
+    // 只有当 CLI 真正启动时才会创建实际的 Session
     const workspaceUri = options.workspaceUri || this.getDefaultWorkspaceUri();
+    const sessionName = options.name || `Chat ${new Date().toLocaleTimeString()}`;
     
-    const session: Session = {
-      id: sessionId,
+    // 创建聊天准备终端
+    await this.createChatTerminal(sessionName, workspaceUri.fsPath);
+    
+    this.logger(`Chat terminal prepared: ${sessionName} at ${workspaceUri.fsPath}`);
+    
+    // 返回一个临时的会话对象，但不存储到 ActivityStore
+    // 实际的会话会在 CLI 启动时通过 IDE Server 事件创建
+    return {
+      id: `temp-chat-${Date.now()}`,
       rootUri: workspaceUri,
       type: 'chat',
-      status: 'active',
+      status: 'preparing',
       createdAt: Date.now(),
       metadata: {
-        name: options.name || `Chat Session ${new Date().toLocaleTimeString()}`,
+        name: sessionName,
         lastActiveAt: Date.now(),
         commandCount: 0,
         fileChangeCount: 0,
-        ...options.metadata
+        isTemporary: true
       }
     };
-    
-    this.activityStore.upsertSession(session);
-    
-    if (options.activate !== false) {
-      this.setCurrentSession(sessionId);
+  }
+
+  /**
+   * 创建聊天准备终端
+   */
+  private async createChatTerminal(sessionName: string, workspaceRoot: string): Promise<void> {
+    try {
+      // 创建终端，为聊天做准备
+      const terminal = vscode.window.createTerminal({
+        name: `${sessionName}`,
+        cwd: workspaceRoot,
+        iconPath: new vscode.ThemeIcon('comment-discussion')
+      });
+      
+      // 显示终端
+      terminal.show(true);
+      
+      // 显示指导信息，而不是自动运行命令
+      const instructions = [
+        `echo "Chat Terminal Ready: ${sessionName}"`,
+        `echo "Workspace: ${workspaceRoot}"`,
+        `echo ""`,
+        `echo "To start chatting, run: sii"`,
+        `echo "The SII CLI will detect this is a chat-focused session"`
+      ].join(' && ');
+      
+      terminal.sendText(instructions);
+      
+      this.logger(`Chat terminal created: ${sessionName}`);
+      
+    } catch (error) {
+      this.logger(`Failed to create chat terminal: ${error}`);
+      vscode.window.showErrorMessage(`Failed to create chat terminal: ${error instanceof Error ? error.message : String(error)}`);
     }
-    
-    this.logger(`Chat session created: ${sessionId} at ${workspaceUri.fsPath}`);
-    return session;
   }
 
   getCurrentSession(): Session | undefined {
@@ -199,6 +378,8 @@ export class SessionManager implements ISessionManager {
       return;
     }
 
+    this.logger(`[CLOSE-SESSION] Closing session: ${sessionId}`);
+
     // 关闭关联的终端（如果是终端会话）
     if (session.type === 'terminal' && session.metadata.terminalId) {
       const terminal = vscode.window.terminals.find(t => 
@@ -206,11 +387,15 @@ export class SessionManager implements ISessionManager {
       );
       if (terminal) {
         terminal.dispose();
+        this.logger(`[CLOSE-SESSION] Disposed terminal: ${session.metadata.terminalId}`);
       }
     }
 
+    // 结束会话并同步状态
     this.activityStore.endSession(sessionId);
-    this.logger(`Session closed: ${sessionId}`);
+    this.synchronizeSessionStates(); // 确保状态同步
+    
+    this.logger(`[CLOSE-SESSION] ✅ Session closed and states synchronized: ${sessionId}`);
   }
 
   getAllSessions(): Session[] {
@@ -386,18 +571,34 @@ export class SessionManager implements ISessionManager {
   }
 
   private handleTerminalClosed(terminal: vscode.Terminal): void {
-    this.logger(`Terminal closed: ${terminal.name}`);
+    this.logger(`[TERMINAL-CLOSED] Terminal closed: ${terminal.name}`);
     
-    // 查找关联的会话并关闭
-    const sessions = this.getAllSessions().filter(session => 
+    // 不再自动关闭会话 - 允许终端重用
+    // 会话的生命周期应该由CLI控制，而不是终端生命周期
+    const relatedSessions = this.getAllSessions().filter(session => 
       session.type === 'terminal' && 
       session.metadata.terminalId === terminal.name &&
       session.status === 'active'
     );
 
-    sessions.forEach(session => {
-      this.closeSession(session.id);
-    });
+    this.logger(`[TERMINAL-CLOSED] Found ${relatedSessions.length} related sessions, but NOT auto-closing them`);
+    this.logger(`[TERMINAL-CLOSED] Sessions will be closed by CLI end events or manual closure`);
+    
+    // 如果当前会话关联到这个终端，可以考虑切换到其他活跃会话
+    const currentSession = this.getCurrentSession();
+    if (currentSession && currentSession.metadata.terminalId === terminal.name) {
+      // 寻找其他活跃会话
+      const otherActiveSessions = this.getActiveSessions().filter(s => 
+        s.id !== currentSession.id && s.metadata.terminalId !== terminal.name
+      );
+      
+      if (otherActiveSessions.length > 0) {
+        this.setCurrentSession(otherActiveSessions[0].id);
+        this.logger(`[TERMINAL-CLOSED] Switched current session to: ${otherActiveSessions[0].id}`);
+      } else {
+        this.logger(`[TERMINAL-CLOSED] No other active sessions to switch to`);
+      }
+    }
   }
 
   private handleActiveTerminalChanged(terminal: vscode.Terminal): void {
@@ -420,9 +621,28 @@ export class SessionManager implements ISessionManager {
   }
 
   private associateTerminalWithSession(terminal: vscode.Terminal): void {
-    // 尝试根据终端的工作目录和名称关联到现有会话
-    // 这里可以实现更复杂的关联逻辑
-    this.logger(`Associating terminal ${terminal.name} with session (not implemented yet)`);
+    this.logger(`[TERMINAL-ASSOCIATE] Attempting to associate terminal: ${terminal.name}`);
+    
+    // 寻找最近创建的未关联终端的活跃会话
+    const unassociatedSessions = this.getActiveSessions().filter(session => 
+      session.type === 'terminal' && 
+      !session.metadata.terminalId && 
+      session.status === 'active'
+    );
+    
+    if (unassociatedSessions.length > 0) {
+      // 选择最近创建的会话
+      const targetSession = unassociatedSessions.sort((a, b) => b.createdAt - a.createdAt)[0];
+      
+      // 关联终端到会话
+      targetSession.metadata.terminalId = terminal.name;
+      this.activityStore.upsertSession(targetSession);
+      
+      this.logger(`[TERMINAL-ASSOCIATE] ✅ Associated terminal '${terminal.name}' with session: ${targetSession.id}`);
+    } else {
+      this.logger(`[TERMINAL-ASSOCIATE] No unassociated active sessions found for terminal: ${terminal.name}`);
+      this.logger(`[TERMINAL-ASSOCIATE] This terminal is available for future CLI session creation`);
+    }
   }
 
   private autoSwitchToActiveSession(): void {
@@ -613,6 +833,59 @@ export class SessionManager implements ISessionManager {
   
   private generateId(prefix: string): string {
     return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
+  }
+
+  /**
+   * 同步ActivityStore和SessionManager的状态
+   * 确保两个组件的会话状态一致
+   */
+  private synchronizeSessionStates(): void {
+    try {
+      this.logger('[SYNC-STATES] Starting session state synchronization...');
+      
+      // 获取ActivityStore中的所有会话
+      const activitySessions = this.activityStore.getSessions();
+      const currentSessionFromManager = this.getCurrentSession();
+      
+      this.logger(`[SYNC-STATES] ActivityStore sessions: ${activitySessions.length}`);
+      this.logger(`[SYNC-STATES] Current session: ${currentSessionFromManager ? currentSessionFromManager.id : 'None'}`);
+      
+      // 检查状态一致性
+      let inconsistenciesFound = false;
+      
+      // 检查ActivityStore中closed状态的会话，确保它们不再是当前会话
+      for (const session of activitySessions) {
+        if (session.status === 'closed' && this.currentSessionId === session.id) {
+          this.logger(`[SYNC-STATES] ⚠️ Found closed session as current: ${session.id}, will clear`);
+          this.currentSessionId = undefined;
+          inconsistenciesFound = true;
+        }
+      }
+      
+      // 如果当前会话被清空，尝试设置最近活跃的会话
+      if (!this.currentSessionId) {
+        const activeSessions = activitySessions.filter(s => s.status === 'active');
+        if (activeSessions.length > 0) {
+          const mostRecent = activeSessions.sort((a, b) => 
+            (b.metadata.lastActiveAt || b.createdAt) - (a.metadata.lastActiveAt || a.createdAt)
+          )[0];
+          this.setCurrentSession(mostRecent.id);
+          this.logger(`[SYNC-STATES] Auto-selected most recent active session: ${mostRecent.id}`);
+        }
+      }
+      
+      // 更新上下文变量
+      this.updateContextVariables();
+      
+      if (inconsistenciesFound) {
+        this.logger('[SYNC-STATES] ✅ Fixed state inconsistencies and updated context');
+      } else {
+        this.logger('[SYNC-STATES] ✅ Session states are consistent');
+      }
+      
+    } catch (error) {
+      this.logger(`[SYNC-STATES] ❌ Error during synchronization: ${error}`);
+    }
   }
 
   // =============================

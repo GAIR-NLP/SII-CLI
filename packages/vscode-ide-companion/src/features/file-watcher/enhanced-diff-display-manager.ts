@@ -147,13 +147,15 @@ export class EnhancedDiffDisplayManager implements IDiffDisplayManager {
       currentUri,
       title,
       {
-        viewColumn,
-        preview: options?.preview ?? true
+        viewColumn: viewColumn || vscode.ViewColumn.Beside,  // 默认在侧边打开
+        preview: options?.preview ?? true,
+        preserveFocus: true  // 保持当前焦点，不跳转到diff窗口
       }
     );
 
-    // 如果设置了自动聚焦，聚焦到diff视图
-    if (options?.autoFocus !== false) {
+    // 只有明确设置了autoFocus为true时才聚焦到diff视图
+    // 默认情况下保持当前焦点（通常是CLI终端）
+    if (options?.autoFocus === true) {
       await this.focusOnDiffEditor();
     }
 
@@ -278,8 +280,9 @@ export class EnhancedDiffDisplayManager implements IDiffDisplayManager {
       currentUri,
       title,
       {
-        viewColumn: options?.split || this.getOptimalViewColumn(),
-        preview: true
+        viewColumn: options?.split || vscode.ViewColumn.Beside,  // 默认在侧边打开
+        preview: true,
+        preserveFocus: true  // 保持当前焦点，不跳转到diff窗口
       }
     );
   }
@@ -316,8 +319,9 @@ export class EnhancedDiffDisplayManager implements IDiffDisplayManager {
       emptyUri,
       title,
       {
-        viewColumn: options?.split || this.getOptimalViewColumn(),
-        preview: true
+        viewColumn: options?.split || vscode.ViewColumn.Beside,  // 默认在侧边打开
+        preview: true,
+        preserveFocus: true  // 保持当前焦点，不跳转到diff窗口
       }
     );
   }
@@ -344,7 +348,8 @@ export class EnhancedDiffDisplayManager implements IDiffDisplayManager {
     const document = await vscode.workspace.openTextDocument(summaryUri);
     await vscode.window.showTextDocument(document, {
       viewColumn: vscode.ViewColumn.Beside,
-      preview: false
+      preview: false,
+      preserveFocus: true  // 保持当前焦点，不跳转到摘要窗口
     });
   }
 

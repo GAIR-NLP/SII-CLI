@@ -14,6 +14,8 @@ export interface DiffOptions {
   viewColumn?: vscode.ViewColumn;
   /** 是否以预览模式打开 */
   preview?: boolean;
+  /** 是否保持当前焦点（不跳转到diff窗口） */
+  preserveFocus?: boolean;
 }
 
 export class VSCodeDiffService {
@@ -64,6 +66,11 @@ export class VSCodeDiffService {
       const fileName = path.basename(filePath);
       const title = options?.title || `${fileName} (SII CLI Modified)`;
 
+      // 检查配置决定是否保持焦点
+      const config = vscode.workspace.getConfiguration('siiCli');
+      const preserveFocusConfig = config.get<boolean>('fileWatcher.preserveFocusOnDiff', true);
+      const shouldPreserveFocus = options?.preserveFocus ?? preserveFocusConfig;
+
       // 调用VSCode的diff命令
       await vscode.commands.executeCommand(
         'vscode.diff',
@@ -72,7 +79,8 @@ export class VSCodeDiffService {
         title,          // diff窗口标题
         {
           preview: options?.preview ?? true,
-          viewColumn: options?.viewColumn ?? vscode.ViewColumn.Active
+          viewColumn: options?.viewColumn ?? vscode.ViewColumn.Beside,  // 默认在侧边打开，避免抢夺主编辑器焦点
+          preserveFocus: shouldPreserveFocus  // 根据配置和选项决定是否保持当前焦点
         }
       );
 
@@ -124,6 +132,11 @@ export class VSCodeDiffService {
     const fileName = path.basename(filePath);
     const title = options?.title || `${fileName} (Deleted by AI)`;
 
+    // 检查配置决定是否保持焦点
+    const config = vscode.workspace.getConfiguration('siiCli');
+    const preserveFocusConfig = config.get<boolean>('fileWatcher.preserveFocusOnDiff', true);
+    const shouldPreserveFocus = options?.preserveFocus ?? preserveFocusConfig;
+
     await vscode.commands.executeCommand(
       'vscode.diff',
       originalUri,
@@ -131,7 +144,8 @@ export class VSCodeDiffService {
       title,
       {
         preview: options?.preview ?? true,
-        viewColumn: options?.viewColumn ?? vscode.ViewColumn.Active
+        viewColumn: options?.viewColumn ?? vscode.ViewColumn.Beside,  // 默认在侧边打开
+        preserveFocus: shouldPreserveFocus  // 根据配置和选项决定是否保持当前焦点
       }
     );
 

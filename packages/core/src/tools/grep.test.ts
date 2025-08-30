@@ -4,12 +4,12 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { GrepTool, GrepToolParams } from './grep.js';
-import path from 'path';
 import fs from 'fs/promises';
 import os from 'os';
+import path from 'path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Config } from '../config/config.js';
+import { GrepTool, GrepToolParams } from './grep.js';
 
 // Mock the child_process module to control grep/git grep behavior
 vi.mock('child_process', () => ({
@@ -78,7 +78,7 @@ describe('GrepTool', () => {
       const params: GrepToolParams = {
         pattern: 'hello',
         path: '.',
-        include: '*.txt',
+        include: ['*.txt'],
       };
       expect(grepTool.validateToolParams(params)).toBeNull();
     });
@@ -144,10 +144,10 @@ describe('GrepTool', () => {
     });
 
     it('should find matches with an include glob', async () => {
-      const params: GrepToolParams = { pattern: 'hello', include: '*.js' };
+      const params: GrepToolParams = { pattern: 'hello', include: ['*.js'] };
       const result = await grepTool.execute(params, abortSignal);
       expect(result.llmContent).toContain(
-        'Found 1 match for pattern "hello" in path "." (filter: "*.js")',
+        'Found 1 match for pattern "hello" in files matching [*.js]',
       );
       expect(result.llmContent).toContain('File: fileB.js');
       expect(result.llmContent).toContain(
@@ -164,11 +164,11 @@ describe('GrepTool', () => {
       const params: GrepToolParams = {
         pattern: 'hello',
         path: 'sub',
-        include: '*.js',
+        include: ['*.js'],
       };
       const result = await grepTool.execute(params, abortSignal);
       expect(result.llmContent).toContain(
-        'Found 1 match for pattern "hello" in path "sub" (filter: "*.js")',
+        'Found 1 match for pattern "hello" in files matching [*.js] (showing first 1 of 1 results)',
       );
       expect(result.llmContent).toContain('File: another.js');
       expect(result.llmContent).toContain('L1: const greeting = "hello";');
@@ -229,9 +229,9 @@ describe('GrepTool', () => {
     it('should generate correct description with pattern and include', () => {
       const params: GrepToolParams = {
         pattern: 'testPattern',
-        include: '*.ts',
+        include: ['*.ts'],
       };
-      expect(grepTool.getDescription(params)).toBe("'testPattern' in *.ts");
+  expect(grepTool.getDescription(params)).toBe("'testPattern' in [*.ts]");
     });
 
     it('should generate correct description with pattern and path', () => {
@@ -249,11 +249,11 @@ describe('GrepTool', () => {
     it('should generate correct description with pattern, include, and path', () => {
       const params: GrepToolParams = {
         pattern: 'testPattern',
-        include: '*.ts',
+        include: ['*.ts'],
         path: path.join('src', 'app'),
       };
       expect(grepTool.getDescription(params)).toContain(
-        "'testPattern' in *.ts within",
+        "'testPattern' in [*.ts] within",
       );
       expect(grepTool.getDescription(params)).toContain(
         path.join('src', 'app'),

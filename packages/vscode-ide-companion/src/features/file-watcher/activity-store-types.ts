@@ -13,7 +13,7 @@ export interface Session {
   /** 会话类型 */
   type: 'terminal' | 'chat';
   /** 会话状态 */
-  status: 'active' | 'closed';
+  status: 'active' | 'closed' | 'preparing';
   /** 创建时间 */
   createdAt: number;
   /** 结束时间 */
@@ -30,6 +30,22 @@ export interface Session {
     commandCount: number;
     /** 关联的文件变更数量 */
     fileChangeCount: number;
+    /** 是否是临时会话（仅用于返回值） */
+    isTemporary?: boolean;
+    /** 聊天启动命令（仅chat类型） */
+    chatStartCommand?: string;
+    /** 关闭时间（仅closed状态） */
+    closedAt?: number;
+    /** 会话结束时间（用于CLI会话） */
+    endedAt?: number;
+    /** 退出码（用于CLI会话） */
+    exitCode?: number;
+    /** 是否从CLI启动 */
+    startedFromCLI?: boolean;
+    /** CLI会话ID（如果从CLI启动） */
+    cliSessionId?: string;
+    /** 会话类型（terminal/chat） */
+    sessionType?: 'terminal' | 'chat';
   };
 }
 
@@ -74,6 +90,8 @@ export interface FileChange {
   timestamp: number;
   /** 变更源 */
   source: 'CLI' | 'USER';
+  /** 数据可信度级别 */
+  trustLevel: 'CLI_CONFIRMED' | 'USER_MANUAL' | 'REJECTED';
   /** 所属会话ID（可选） */
   sessionId?: string;
   /** 所属命令ID（可选） */
@@ -100,6 +118,8 @@ export interface FileChange {
     /** 目标文件URI */
     toUri: vscode.Uri;
   };
+  /** 拒绝原因（仅当trustLevel为REJECTED时） */
+  rejectionReason?: string;
 }
 
 export interface Snapshot {

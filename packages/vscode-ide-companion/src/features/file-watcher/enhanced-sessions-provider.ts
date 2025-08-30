@@ -3,10 +3,11 @@
  * 支持完整的会话生命周期管理、状态显示和操作
  */
 
-import * as vscode from 'vscode';
 import * as path from 'path';
+import * as vscode from 'vscode';
 import { IActivityStore, Session } from './activity-store-types';
 import { ISessionManager, SessionCreationOptions } from './session-manager';
+import { GlobalSessionFilter } from './global-session-filter';
 
 export enum SessionsViewMode {
   ALL = 'all',                 // 显示所有会话（活跃+历史）
@@ -32,7 +33,8 @@ export class EnhancedSessionsProvider implements vscode.TreeDataProvider<Session
   constructor(
     private readonly activityStore: IActivityStore,
     private readonly sessionManager: ISessionManager,
-    private readonly logger: (message: string) => void
+    private readonly logger: (message: string) => void,
+    private readonly globalFilter?: GlobalSessionFilter
   ) {
     // 监听会话变化
     this.sessionManager.onSessionChanged(({ action, session }) => {
@@ -46,6 +48,13 @@ export class EnhancedSessionsProvider implements vscode.TreeDataProvider<Session
         this.refresh();
       }
     });
+
+    // 监听全局会话筛选器变化
+    if (this.globalFilter) {
+      this.globalFilter.onFilterChanged(() => {
+        this.refresh();
+      });
+    }
   }
 
   refresh(): void {
@@ -138,7 +147,7 @@ export class EnhancedSessionsProvider implements vscode.TreeDataProvider<Session
         itemType: 'action',
         actionType: 'createChat',
         command: {
-          command: 'sii-cli.session.createChat',
+          command: 'sii-cli.sessions.createChat',
           title: 'Create Chat Session'
         }
       } as SessionTreeItem,
@@ -269,6 +278,7 @@ export class EnhancedSessionsProvider implements vscode.TreeDataProvider<Session
   private createSessionItem(session: Session): SessionTreeItem {
     const currentSession = this.sessionManager.getCurrentSession();
     const isCurrent = currentSession?.id === session.id;
+    const isFiltered = this.globalFilter ? this.globalFilter.shouldShowSession(session.id) : true;
     
     // 构建描述信息
     const parts: string[] = [];
@@ -277,7 +287,25 @@ export class EnhancedSessionsProvider implements vscode.TreeDataProvider<Session
       parts.push('(current)');
     }
     
-    parts.push(session.status);
+    // 添加全局筛选状态
+    if (this.globalFilter && !isFiltered) {
+      parts.push('(filtered out)');
+    }
+    
+    // 为聊天会话添加特殊状态信息
+    if (session.type === 'chat') {
+      parts.push(session.status);
+      const terminalId = session.metadata.terminalId;
+      if (terminalId && session.status === 'active') {
+        parts.push('Chat active');
+      } else if (session.status === 'closed') {
+        parts.push('Chat ended');
+      } else {
+        parts.push('Ready');
+      }
+    } else {
+      parts.push(session.status);
+    }
     
     if (session.metadata.commandCount > 0) {
       parts.push(`${session.metadata.commandCount} cmds`);
@@ -297,8 +325,8 @@ export class EnhancedSessionsProvider implements vscode.TreeDataProvider<Session
       itemType: 'session',
       session,
       command: isCurrent ? undefined : {
-        command: 'sii-cli.session.setActive',
-        title: 'Set as Active Session',
+        command: 'sii-cli.sessions.switch',
+        title: 'Switch to Session',
         arguments: [session.id]
       }
     } as SessionTreeItem;
@@ -494,6 +522,85 @@ export class EnhancedSessionsProvider implements vscode.TreeDataProvider<Session
       }
     } catch (error) {
       vscode.window.showErrorMessage(`Failed to rename session: ${error}`);
+    }
+  }
+
+  /**
+   * 复制会话
+   */
+  async duplicateSession(sessionId: string): Promise<void> {
+    try {
+      const originalSession = this.activityStore.getSession(sessionId);
+      if (!originalSession) {
+        vscode.window.showErrorMessage('Session not found');
+        return;
+      }
+
+      const newName = await vscode.window.showInputBox({
+        prompt: 'Enter name for duplicated session',
+        value: `${originalSession.metadata.name || 'Session'} (Copy)`,
+        validateInput: (value) => {
+          if (!value.trim()) {
+            return 'Session name cannot be empty';
+          }
+          return null;
+        }
+      });
+
+      if (!newName) {
+        return;
+      }
+
+      // 创建新会话（使用相同的类型和工作目录）
+      const sessionOptions: SessionCreationOptions = {
+        name: newName.trim(),
+        workspaceUri: originalSession.rootUri
+      };
+
+      let newSession: Session;
+      if (originalSession.type === 'terminal') {
+        newSession = await this.sessionManager.createTerminalSession(sessionOptions);
+      } else {
+        newSession = await this.sessionManager.createChatSession(sessionOptions);
+      }
+
+      // 显示成功消息并提供切换选项
+      const result = await vscode.window.showInformationMessage(
+        `✨ Created duplicate session: ${newName}`,
+        'Switch to New Session',
+        'Keep Current'
+      );
+
+      if (result === 'Switch to New Session') {
+        await this.sessionManager.setCurrentSession(newSession.id);
+      }
+
+      this.logger(`Duplicated session ${originalSession.id} to ${newSession.id}`);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      vscode.window.showErrorMessage(`Failed to duplicate session: ${message}`);
+      this.logger(`Error duplicating session: ${message}`);
+    }
+  }
+
+  /**
+   * 切换到指定会话
+   */
+  async switchToSession(sessionId: string): Promise<void> {
+    try {
+      const session = this.activityStore.getSession(sessionId);
+      if (!session) {
+        vscode.window.showErrorMessage('Session not found');
+        return;
+      }
+
+      await this.sessionManager.setCurrentSession(sessionId);
+      vscode.window.showInformationMessage(`🔄 Switched to session: ${session.metadata.name || sessionId}`);
+      this.logger(`Switched to session: ${sessionId}`);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      vscode.window.showErrorMessage(`Failed to switch session: ${message}`);
+      this.logger(`Error switching session: ${message}`);
     }
   }
 

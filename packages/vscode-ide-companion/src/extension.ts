@@ -6,8 +6,8 @@
 
 import * as vscode from 'vscode';
 import { FeatureManager } from './features/feature-manager';
-import { FileWatcherManager } from './features/file-watcher/file-watcher-manager';
 import { EnhancedFileWatcherManager } from './features/file-watcher/enhanced-file-watcher-manager';
+import { FileWatcherManager } from './features/file-watcher/file-watcher-manager';
 import { IDEServer } from './ide-server';
 import { VSCodeDiffService } from './services/vscode-diff-service';
 import { createLogger } from './utils/logger';
@@ -47,10 +47,12 @@ export async function activate(context: vscode.ExtensionContext) {
   }
 
   // 注册文件监控功能（传递IDE服务器用于SII CLI通信）
-  // 检查是否启用新架构
+  // 检查是否启用新架构 - 默认启用增强架构
   const config = vscode.workspace.getConfiguration('siiCli');
-  const useEnhancedArchitecture = config.get<boolean>('experimental.enhancedArchitecture', false);
-  
+  const useEnhancedArchitecture = config.get<boolean>('experimental.enhancedArchitecture', true);
+
+  log(`Configuration check: useEnhancedArchitecture = ${useEnhancedArchitecture}`);
+
   let fileWatcherManager;
   if (useEnhancedArchitecture) {
     log('Using Enhanced File Watcher Manager (new architecture)');
@@ -59,20 +61,44 @@ export async function activate(context: vscode.ExtensionContext) {
     log('Using Legacy File Watcher Manager (current architecture)');
     fileWatcherManager = new FileWatcherManager(log, context, ideServer);
   }
-  
+
   featureManager.registerFeature(fileWatcherManager);
 
   // 激活所有功能
   try {
     await featureManager.activateAllFeatures();
     log('All features activated successfully');
+
+    // 额外验证：检查关键命令是否已注册
+    const commands = await vscode.commands.getCommands();
+    const siiCommands = commands.filter(cmd => cmd.startsWith('sii-cli.'));
+    log(`Registered SII CLI commands: ${siiCommands.length}`);
+    log(`Commands: ${siiCommands.slice(0, 10).join(', ')}${siiCommands.length > 10 ? '...' : ''}`);
+
+    // 特别检查关键命令
+    const keyCommands = [
+      'sii-cli.sessionFilter.showQuickPick',
+      'sii-cli.sessions.createTerminal',
+      'sii-cli.sessions.createChat'
+    ];
+
+    for (const cmd of keyCommands) {
+      if (commands.includes(cmd)) {
+        log(`✅ Command registered: ${cmd}`);
+      } else {
+        log(`❌ Command NOT registered: ${cmd}`);
+      }
+    }
+
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     log(`Failed to activate some features: ${message}`);
   }
 
-  // 注册测试命令
+  // 注册核心命令（只保留不冲突的命令）
   context.subscriptions.push(
+
+    // 测试命令
     vscode.commands.registerCommand('sii-cli.test', () => {
       log('🧪 Test command executed!');
       vscode.window.showInformationMessage('SII CLI test command works!');
@@ -134,21 +160,15 @@ export async function activate(context: vscode.ExtensionContext) {
           diagnostics.push('❌ Port file not found');
         }
 
-        // 检查环境变量
-        const portFromEnv = process.env['GEMINI_CLI_IDE_SERVER_PORT'];
-        if (portFromEnv) {
-          diagnostics.push(`✅ Environment variable set: ${portFromEnv}`);
-        } else {
-          diagnostics.push('❌ Environment variable not set');
-        }
-
-        // 检查端口一致性
-        if (portFromFile && portFromEnv) {
-          if (portFromFile === portFromEnv) {
-            diagnostics.push('✅ Ports are consistent');
+        // 检查端口范围安全性
+        if (portFromFile) {
+          const port = parseInt(portFromFile, 10);
+          if (port >= 30000 && port <= 39999) {
+            diagnostics.push('🔒 Using safe port range (30000-39999)');
+          } else if (port >= 1024 && port <= 65535) {
+            diagnostics.push(`⚠️  Using system-assigned port: ${port} (outside safe range)`);
           } else {
-            diagnostics.push(`⚠️  Port mismatch! File: ${portFromFile}, Env: ${portFromEnv}`);
-            diagnostics.push('💡 CLI will use file port (recommended)');
+            diagnostics.push(`❌ Invalid port: ${port}`);
           }
         }
 
@@ -170,7 +190,7 @@ export async function activate(context: vscode.ExtensionContext) {
         }
 
         // 测试连通性
-        const testPort = portFromFile || portFromEnv;
+        const testPort = portFromFile;
         if (testPort) {
           try {
             const response = await fetch(`http://localhost:${testPort}/health`);

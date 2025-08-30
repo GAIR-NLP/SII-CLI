@@ -800,8 +800,22 @@ const AppInner = ({
         if (timerRef.current) {
           clearTimeout(timerRef.current);
         }
-        // Directly invoke the central command handler.
-        handleSlashCommand('/quit');
+        // 在退出前触发清理函数
+        console.log('🚪 User requested exit, triggering cleanup...');
+
+        // 导入并调用清理函数
+        import('../utils/cleanup.js').then(({ runExitCleanup }) => {
+          runExitCleanup().then(() => {
+            // 清理完成后退出
+            process.exit(0);
+          }).catch((error) => {
+            console.error('Cleanup error:', error);
+            process.exit(1);
+          });
+        }).catch((error) => {
+          console.error('Failed to import cleanup:', error);
+          process.exit(1);
+        });
       } else {
         setPressedOnce(true);
         timerRef.current = setTimeout(() => {

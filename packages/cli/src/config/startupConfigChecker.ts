@@ -9,12 +9,12 @@
  */
 
 import {
-  ConfigStatus,
-  ConfigStatusChecker,
-  ConfigStatusResult,
-  FirstTimeSetupGuide,
-  getGlobalConfigAdapter,
-  SetupResult,
+    ConfigStatus,
+    ConfigStatusChecker,
+    ConfigStatusResult,
+    FirstTimeSetupGuide,
+    getGlobalConfigAdapter,
+    SetupResult,
 } from '@gair/sii-cli-core';
 
 /**
@@ -162,7 +162,7 @@ export class StartupConfigChecker {
         if (result.setupResult.success) {
           result.messages.push('[OK] 自动配置完成！');
           result.messages.push(
-            `📁 配置文件已创建: ${result.setupResult.configPath}`,
+            `配置文件已创建: ${result.setupResult.configPath}`,
           );
 
           // 检查是否需要用户手动配置 API 密钥

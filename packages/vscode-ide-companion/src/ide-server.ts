@@ -7,26 +7,27 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import {
-  isInitializeRequest,
-  type JSONRPCNotification,
+    isInitializeRequest,
+    type JSONRPCNotification,
 } from '@modelcontextprotocol/sdk/types.js';
 import express, { Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
 import { Server as HTTPServer } from 'node:http';
+import * as net from 'node:net';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
+import { OperationDeduplicator } from './features/file-watcher/operation-deduplicator.js';
 import {
-  SIIEnhancedFileChange,
-  SIIFileChangeNotification,
-  SIIFileChangeRequest,
-  SIIFileChangeResponse
+    SIIEnhancedFileChange,
+    SIIFileChangeNotification,
+    SIIFileChangeRequest,
+    SIIFileChangeResponse
 } from './features/file-watcher/sii-cli-types.js';
 import { ChangeSource } from './features/file-watcher/types.js';
 import { RecentFilesManager } from './recent-files-manager.js';
 import { VSCodeDiffService } from './services/vscode-diff-service.js';
-import { OperationDeduplicator } from './features/file-watcher/operation-deduplicator.js';
 
 // 文件变化事件类型定义
 interface FileChangeEvent {
@@ -44,6 +45,38 @@ interface FileChangeEvent {
 const MCP_SESSION_ID_HEADER = 'mcp-session-id';
 const IDE_SERVER_PORT_ENV_VAR = 'GEMINI_CLI_IDE_SERVER_PORT';
 const MAX_SELECTED_TEXT_LENGTH = 16384; // 16 KiB limit
+
+// 安全端口范围：30000-39999
+const PORT_RANGE_START = 30000;
+const PORT_RANGE_END = 39999;
+
+/**
+ * 检测指定端口是否可用
+ */
+function isPortAvailable(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const server = net.createServer();
+    
+    server.listen(port, () => {
+      server.once('close', () => resolve(true));
+      server.close();
+    });
+    
+    server.on('error', () => resolve(false));
+  });
+}
+
+/**
+ * 在指定范围内查找可用端口
+ */
+async function findAvailablePort(startPort = PORT_RANGE_START, endPort = PORT_RANGE_END): Promise<number> {
+  for (let port = startPort; port <= endPort; port++) {
+    if (await isPortAvailable(port)) {
+      return port;
+    }
+  }
+  throw new Error(`No available port found in range ${startPort}-${endPort}`);
+}
 
 function sendOpenFilesChangedNotification(
   transport: StreamableHTTPServerTransport,
@@ -109,6 +142,34 @@ export class IDEServer {
   constructor(log: (message: string) => void) {
     this.log = log;
     this.operationDeduplicator = new OperationDeduplicator(log);
+  }
+
+  /**
+   * 获取当前IDE服务器端口
+   */
+  getPort(): number | undefined {
+    if (this.server) {
+      const address = this.server.address();
+      if (address && typeof address !== 'string') {
+        return address.port;
+      }
+    }
+    
+    // 如果服务器未运行，尝试从文件读取
+    try {
+      const portFile = path.join(os.tmpdir(), 'sii-cli-ide-port');
+      if (fs.existsSync(portFile)) {
+        const portStr = fs.readFileSync(portFile, 'utf8').trim();
+        const port = parseInt(portStr, 10);
+        if (!isNaN(port)) {
+          return port;
+        }
+      }
+    } catch (error) {
+      this.log(`Failed to read port from file: ${error}`);
+    }
+    
+    return undefined;
   }
 
   async start(context: vscode.ExtensionContext, diffService?: VSCodeDiffService) {
@@ -506,10 +567,64 @@ export class IDEServer {
       }
     });
 
+    // CLI会话管理端点
+    app.post('/api/session/start', (req: Request, res: Response) => {
+      try {
+        const sessionData = req.body;
+        this.log(`[SESSION] CLI session start notification received:`);
+        this.log(`   - Session ID: ${sessionData.sessionId}`);
+        this.log(`   - Working Directory: ${sessionData.workingDirectory}`);
+        this.log(`   - Session Type: ${sessionData.sessionType || 'terminal'}`);
+
+        // 通知SessionManager创建会话
+        this.handleCliSessionStart(sessionData);
+
+        res.json({
+          success: true,
+          message: 'Session start notification processed successfully',
+          sessionId: sessionData.sessionId
+        });
+        this.log(`[SESSION] ✅ Session start processed: ${sessionData.sessionId}`);
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+        this.log(`[SESSION] ❌ Session start failed: ${errorMessage}`);
+        res.status(500).json({
+          success: false,
+          message: errorMessage
+        });
+      }
+    });
+
+    app.post('/api/session/end', (req: Request, res: Response) => {
+      try {
+        const sessionData = req.body;
+        this.log(`[SESSION] CLI session end notification received:`);
+        this.log(`   - Session ID: ${sessionData.sessionId}`);
+        this.log(`   - Exit Code: ${sessionData.exitCode || 0}`);
+
+        // 通知SessionManager结束会话
+        this.handleCliSessionEnd(sessionData);
+
+        res.json({
+          success: true,
+          message: 'Session end notification processed successfully',
+          sessionId: sessionData.sessionId
+        });
+        this.log(`[SESSION] ✅ Session end processed: ${sessionData.sessionId}`);
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+        this.log(`[SESSION] ❌ Session end failed: ${errorMessage}`);
+        res.status(500).json({
+          success: false,
+          message: errorMessage
+        });
+      }
+    });
+
     // SII CLI通信测试端点
     app.post('/api/test-sii-communication', (_req: Request, res: Response) => {
       this.log(`[TEST] SII CLI communication test received`);
-      
+
       // 模拟一个文件变化通知
       const testNotification: SIIFileChangeNotification = {
         type: 'sii-cli-file-change',
@@ -539,8 +654,8 @@ export class IDEServer {
 
       try {
         this.handleSIIFileChangeNotification(testNotification);
-        res.json({ 
-          success: true, 
+        res.json({
+          success: true,
           message: 'Test notification processed successfully',
           testData: testNotification
         });
@@ -555,39 +670,86 @@ export class IDEServer {
       }
     });
 
-    this.server = app.listen(0, () => {
+    // 动态查找安全端口范围内的可用端口
+    let selectedPort: number;
+    try {
+      selectedPort = await findAvailablePort();
+      this.log(`Found available port: ${selectedPort} in safe range ${PORT_RANGE_START}-${PORT_RANGE_END}`);
+    } catch (error) {
+      this.log(`Failed to find available port in safe range: ${error}`);
+      this.log('Falling back to system-assigned port (0)');
+      selectedPort = 0; // 系统自动分配
+    }
+
+    this.server = app.listen(selectedPort, () => {
       const address = (this.server as HTTPServer).address();
       if (address && typeof address !== 'string') {
-        const port = address.port;
+        const actualPort = address.port;
 
-        // 设置环境变量（用于当前进程）
-        context.environmentVariableCollection.replace(
-          IDE_SERVER_PORT_ENV_VAR,
-          port.toString(),
-        );
-
-        // 写入端口信息到临时文件（用于CLI工具读取）
+        // 只写入端口信息到临时文件（CLI工具读取）
         try {
           const portFile = path.join(os.tmpdir(), 'sii-cli-ide-port');
-          fs.writeFileSync(portFile, port.toString(), 'utf8');
-          this.log(`IDE server port ${port} written to ${portFile}`);
+          fs.writeFileSync(portFile, actualPort.toString(), 'utf8');
+          this.log(`✅ IDE server listening on port ${actualPort}, written to ${portFile}`);
+          
+          // 如果使用了安全端口范围，记录成功信息
+          if (actualPort >= PORT_RANGE_START && actualPort <= PORT_RANGE_END) {
+            this.log(`🔒 Using safe port range: ${actualPort}`);
+          }
         } catch (error) {
           this.log(`Failed to write port file: ${error}`);
         }
-
-        this.log(`IDE server listening on port ${port}`);
       }
     });
+  }
+
+  /**
+   * 处理CLI会话启动通知
+   */
+  private handleCliSessionStart(sessionData: any): void {
+    this.log(`[SESSION] Processing CLI session start: ${sessionData.sessionId}`);
+
+    // 发射会话启动事件给文件监控器
+    this.fileChangeEmitter.fire({
+      type: 'cli-session-start',
+      sessionId: sessionData.sessionId,
+      workingDirectory: sessionData.workingDirectory,
+      sessionType: sessionData.sessionType || 'terminal',
+      timestamp: Date.now()
+    } as any);
+  }
+
+  /**
+   * 处理CLI会话结束通知
+   */
+  private handleCliSessionEnd(sessionData: any): void {
+    this.log(`[SESSION] Processing CLI session end: ${sessionData.sessionId}`);
+
+    // 发射会话结束事件给文件监控器
+    this.fileChangeEmitter.fire({
+      type: 'cli-session-end',
+      sessionId: sessionData.sessionId,
+      exitCode: sessionData.exitCode || 0,
+      timestamp: Date.now()
+    } as any);
   }
 
   /**
    * 处理来自SII CLI的文件变化通知
    */
   private handleSIIFileChangeNotification(notification: SIIFileChangeNotification): void {
-    this.log(`Received SII CLI file change notification: session=${notification.sessionId}, status=${notification.status}, changes=${notification.changes.length}`);
+    this.log(`🔥 Received SII CLI file change notification:`);
+    this.log(`   - Session: ${notification.sessionId}`);
+    this.log(`   - Status: ${notification.status}`);
+    this.log(`   - Command: ${notification.command.full}`);
+    this.log(`   - Operation: ${notification.command.operation}`);
+    this.log(`   - Changes: ${notification.changes.length}`);
     
     // 转换为增强的文件变化事件并发射
-    for (const change of notification.changes) {
+    for (let i = 0; i < notification.changes.length; i++) {
+      const change = notification.changes[i];
+      this.log(`   - Change ${i + 1}: ${change.filePath} (${change.type})`);
+      
       const enhancedChange: SIIEnhancedFileChange = {
         base: {
           filePath: change.filePath,
@@ -605,6 +767,7 @@ export class IDEServer {
       };
       
       // 发射文件变化事件
+      this.log(`📨 Firing enhanced file change event for: ${change.filePath}`);
       this.fileChangeEmitter.fire(enhancedChange);
     }
     

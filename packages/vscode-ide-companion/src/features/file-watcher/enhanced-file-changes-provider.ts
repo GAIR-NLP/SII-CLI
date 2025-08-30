@@ -7,6 +7,7 @@ import * as vscode from 'vscode';
 import * as path from 'path';
 import { IActivityStore, FileChange, Session, Command } from './activity-store-types';
 import { ISessionManager } from './session-manager';
+import { GlobalSessionFilter } from './global-session-filter';
 
 export enum FileChangesViewMode {
   BY_TIME = 'byTime',           // 按时间排序
@@ -47,7 +48,8 @@ export class EnhancedFileChangesProvider implements vscode.TreeDataProvider<File
   constructor(
     private readonly activityStore: IActivityStore,
     private readonly sessionManager: ISessionManager,
-    private readonly logger: (message: string) => void
+    private readonly logger: (message: string) => void,
+    private readonly globalFilter?: GlobalSessionFilter
   ) {
     // 监听数据变化
     this.activityStore.on('dataChanged', ({ type }) => {
@@ -62,6 +64,13 @@ export class EnhancedFileChangesProvider implements vscode.TreeDataProvider<File
         this.refresh();
       }
     });
+
+    // 监听全局会话筛选器变化
+    if (this.globalFilter) {
+      this.globalFilter.onFilterChanged(() => {
+        this.refresh();
+      });
+    }
   }
 
   refresh(): void {
@@ -153,26 +162,46 @@ export class EnhancedFileChangesProvider implements vscode.TreeDataProvider<File
   }
 
   private getFilteredFileChanges(): FileChange[] {
-    let filter: any = { limit: this.maxDisplayItems };
+    let baseChanges: FileChange[];
+    
+    // 首先应用全局会话筛选器（最重要的筛选）
+    if (this.globalFilter) {
+      baseChanges = this.globalFilter.getFilteredFileChanges();
+      this.logger(`[FILE-CHANGES] Global filter applied, ${baseChanges.length} changes`);
+    } else {
+      // 回退到本地筛选逻辑
+      let filter: any = { limit: this.maxDisplayItems };
 
-    // 应用会话筛选
-    if (this.filter === FileChangesFilter.CURRENT_SESSION) {
-      const currentSession = this.sessionManager.getCurrentSession();
-      if (currentSession) {
-        filter.sessionId = currentSession.id;
-      } else {
-        return []; // 没有当前会话时返回空
+      // 应用会话筛选
+      if (this.filter === FileChangesFilter.CURRENT_SESSION) {
+        const currentSession = this.sessionManager.getCurrentSession();
+        if (currentSession) {
+          filter.sessionId = currentSession.id;
+        } else {
+          return []; // 没有当前会话时返回空
+        }
       }
+      
+      baseChanges = this.activityStore.getFileChanges(filter);
     }
 
-    // 应用源筛选
+    // 然后应用本地源筛选（在全局筛选的基础上进一步筛选）
     if (this.filter === FileChangesFilter.CLI_ONLY) {
-      filter.source = 'CLI';
+      baseChanges = baseChanges.filter(change => change.source === 'CLI');
     } else if (this.filter === FileChangesFilter.USER_ONLY) {
-      filter.source = 'USER';
+      baseChanges = baseChanges.filter(change => change.source === 'USER');
     }
 
-    return this.activityStore.getFileChanges(filter);
+    // 最终限制数量
+    const limitedChanges = baseChanges.slice(0, this.maxDisplayItems);
+    
+    this.logger(`[FILE-CHANGES] Final filtered result: ${limitedChanges.length} changes`);
+    if (this.globalFilter) {
+      const filterSummary = this.globalFilter.getFilterSummary();
+      this.logger(`[FILE-CHANGES] Filter summary: ${filterSummary.description}`);
+    }
+    
+    return limitedChanges;
   }
 
   // === 不同视图模式的实现 ===

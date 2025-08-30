@@ -6,6 +6,7 @@
 import * as vscode from 'vscode';
 import { IActivityStore, Command, Session, FileChange } from './activity-store-types';
 import { ISessionManager } from './session-manager';
+import { GlobalSessionFilter } from './global-session-filter';
 
 export enum CommandsViewMode {
   BY_SESSION = 'bySession',     // 按会话分组显示（默认）
@@ -42,7 +43,8 @@ export class EnhancedCommandsProvider implements vscode.TreeDataProvider<Command
   constructor(
     private readonly activityStore: IActivityStore,
     private readonly sessionManager: ISessionManager,
-    private readonly logger: (message: string) => void
+    private readonly logger: (message: string) => void,
+    private readonly globalFilter?: GlobalSessionFilter
   ) {
     // 监听会话变化
     this.sessionManager.onSessionChanged(({ action, session }) => {
@@ -64,6 +66,13 @@ export class EnhancedCommandsProvider implements vscode.TreeDataProvider<Command
 
     // 获取当前会话
     this.currentSessionId = this.sessionManager.getCurrentSession()?.id;
+
+    // 监听全局会话筛选器变化
+    if (this.globalFilter) {
+      this.globalFilter.onFilterChanged(() => {
+        this.refresh();
+      });
+    }
   }
 
   getTreeItem(element: CommandTreeItem): vscode.TreeItem {
@@ -123,30 +132,41 @@ export class EnhancedCommandsProvider implements vscode.TreeDataProvider<Command
   }
 
   private getFilteredCommands(): Command[] {
-    const filter: any = {};
+    let baseCommands: Command[];
+    
+    // 首先应用全局会话筛选器（最重要的筛选）
+    if (this.globalFilter) {
+      baseCommands = this.globalFilter.getFilteredCommands();
+      this.logger(`[COMMANDS] Global filter applied, ${baseCommands.length} commands`);
+    } else {
+      // 回退到本地筛选逻辑
+      const filter: any = {};
+      
+      // 如果是当前会话模式，添加会话ID筛选
+      if (this.viewMode === CommandsViewMode.CURRENT_SESSION_ONLY && this.currentSessionId) {
+        filter.sessionId = this.currentSessionId;
+      }
+      
+      baseCommands = this.activityStore.getCommands(filter);
+    }
 
-    // 根据筛选模式设置状态过滤
+    // 然后应用本地状态筛选（在全局筛选的基础上进一步筛选）
     switch (this.filterMode) {
       case CommandsFilterMode.RUNNING:
-        filter.status = 'running';
+        baseCommands = baseCommands.filter(cmd => cmd.status === 'running');
         break;
       case CommandsFilterMode.SUCCESS_ONLY:
-        filter.status = 'success';
+        baseCommands = baseCommands.filter(cmd => cmd.status === 'success');
         break;
       case CommandsFilterMode.FAILED_ONLY:
-        filter.status = 'failed';
+        baseCommands = baseCommands.filter(cmd => cmd.status === 'failed');
         break;
       case CommandsFilterMode.COMPLETED:
-        // 需要自定义筛选逻辑，success 或 failed
+        baseCommands = baseCommands.filter(cmd => cmd.status === 'success' || cmd.status === 'failed');
         break;
     }
 
-    // 如果是当前会话模式，添加会话ID筛选
-    if (this.viewMode === CommandsViewMode.CURRENT_SESSION_ONLY && this.currentSessionId) {
-      filter.sessionId = this.currentSessionId;
-    }
-
-    let commands = this.activityStore.getCommands(filter);
+    let commands = baseCommands;
 
     // 对于 COMPLETED 模式，需要手动筛选
     if (this.filterMode === CommandsFilterMode.COMPLETED) {

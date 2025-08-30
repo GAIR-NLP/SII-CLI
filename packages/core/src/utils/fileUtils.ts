@@ -4,14 +4,16 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import fs from 'node:fs';
-import path from 'node:path';
 import { PartUnion } from '@google/genai';
 import mime from 'mime-types';
+import fs from 'node:fs';
+import path from 'node:path';
 
 // Constants for text file processing
 const DEFAULT_MAX_LINES_TEXT_FILE = 2000;
 const MAX_LINE_LENGTH_TEXT_FILE = 2000;
+// Maximum total content length to prevent API issues
+const MAX_TOTAL_CONTENT_LENGTH = 100000; // 100KB limit for tool responses
 
 // Default values for encoding and separator format
 export const DEFAULT_ENCODING: BufferEncoding = 'utf-8';
@@ -209,6 +211,7 @@ export interface ProcessedFileReadResult {
  * @param rootDirectory Absolute path to the project root for relative path display.
  * @param offset Optional offset for text files (0-based line number).
  * @param limit Optional limit for text files (number of lines to read).
+ * @param fileReadingConfig Optional configuration for file reading limits.
  * @returns ProcessedFileReadResult object.
  */
 export async function processSingleFileContent(
@@ -216,7 +219,19 @@ export async function processSingleFileContent(
   rootDirectory: string,
   offset?: number,
   limit?: number,
+  fileReadingConfig?: {
+    maxContentLength: number;
+    maxLineLength: number;
+    maxLines: number;
+  },
 ): Promise<ProcessedFileReadResult> {
+  // Use provided config or fall back to defaults
+  const config = fileReadingConfig || {
+    maxContentLength: MAX_TOTAL_CONTENT_LENGTH,
+    maxLineLength: MAX_LINE_LENGTH_TEXT_FILE,
+    maxLines: DEFAULT_MAX_LINES_TEXT_FILE,
+  };
+
   try {
     if (!fs.existsSync(filePath)) {
       // Sync check is acceptable before async read
@@ -281,7 +296,7 @@ export async function processSingleFileContent(
 
         const startLine = offset || 0;
         const effectiveLimit =
-          limit === undefined ? DEFAULT_MAX_LINES_TEXT_FILE : limit;
+          limit === undefined ? config.maxLines : limit;
         // Ensure endLine does not exceed originalLineCount
         const endLine = Math.min(startLine + effectiveLimit, originalLineCount);
         // Ensure selectedLines doesn't try to slice beyond array bounds if startLine is too high
@@ -290,10 +305,10 @@ export async function processSingleFileContent(
 
         let linesWereTruncatedInLength = false;
         const formattedLines = selectedLines.map((line) => {
-          if (line.length > MAX_LINE_LENGTH_TEXT_FILE) {
+          if (line.length > config.maxLineLength) {
             linesWereTruncatedInLength = true;
             return (
-              line.substring(0, MAX_LINE_LENGTH_TEXT_FILE) + '... [truncated]'
+              line.substring(0, config.maxLineLength) + '... [truncated]'
             );
           }
           return line;
@@ -306,9 +321,22 @@ export async function processSingleFileContent(
         if (contentRangeTruncated) {
           llmTextContent += `[File content truncated: showing lines ${actualStartLine + 1}-${endLine} of ${originalLineCount} total lines. Use offset/limit parameters to view more.]\n`;
         } else if (linesWereTruncatedInLength) {
-          llmTextContent += `[File content partially truncated: some lines exceeded maximum length of ${MAX_LINE_LENGTH_TEXT_FILE} characters.]\n`;
+          llmTextContent += `[File content partially truncated: some lines exceeded maximum length of ${config.maxLineLength} characters.]\n`;
         }
         llmTextContent += formattedLines.join('\n');
+
+        // Additional safety check: ensure total content doesn't exceed API limits
+        if (llmTextContent.length > config.maxContentLength) {
+          const truncatedContent = llmTextContent.substring(0, config.maxContentLength);
+          const lastNewlineIndex = truncatedContent.lastIndexOf('\n');
+          const finalContent = lastNewlineIndex > 0
+            ? truncatedContent.substring(0, lastNewlineIndex)
+            : truncatedContent;
+
+          llmTextContent = `[File content truncated due to size limit: showing first ${finalContent.length} characters of ${llmTextContent.length} total. Content may be incomplete to prevent API errors.]\n${finalContent}`;
+
+          console.warn(`File content truncated for API safety: ${filePath} (${llmTextContent.length} -> ${finalContent.length} chars)`);
+        }
 
         return {
           llmContent: llmTextContent,

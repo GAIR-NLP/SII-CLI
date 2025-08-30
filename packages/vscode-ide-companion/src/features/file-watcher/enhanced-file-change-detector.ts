@@ -201,15 +201,24 @@ export class EnhancedFileChangeDetector implements IFileChangeDetector {
    * 设置SII CLI监控器
    */
   private setupSIICliWatcher(): void {
-    if (!this.ideServer?.onSIIFileChange) {
-      this.logger('No SII CLI file change event source available');
+    this.logger('🔍 Setting up SII CLI file change watcher...');
+    
+    if (!this.ideServer) {
+      this.logger('❌ IDE Server is not available - SII CLI events will not be monitored');
+      return;
+    }
+    
+    if (!this.ideServer.onSIIFileChange) {
+      this.logger('❌ IDE Server onSIIFileChange event is not available');
       return;
     }
 
-    this.logger('Setting up SII CLI file change watcher');
+    this.logger('✅ SII CLI file change event source is available');
     this.siiCliWatcher = this.ideServer.onSIIFileChange(siiChange => {
+      this.logger('📨 SII CLI file change event received!');
       this.handleSIICliFileChange(siiChange);
     });
+    this.logger('✅ SII CLI file change watcher setup complete');
   }
 
   /**

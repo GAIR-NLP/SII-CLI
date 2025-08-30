@@ -192,6 +192,11 @@ export interface ConfigParameters {
     respectGeminiIgnore?: boolean;
     enableRecursiveFileSearch?: boolean;
   };
+  fileReading?: {
+    maxContentLength?: number;
+    maxLineLength?: number;
+    maxLines?: number;
+  };
   checkpointing?: boolean;
   agentTool?: {
     enabled?: boolean;
@@ -347,6 +352,11 @@ export class Config {
   private readonly contentGenerator?: {
     timeout?: number;
     maxRetries?: number;
+  };
+  private readonly fileReadingConfig: {
+    maxContentLength: number;
+    maxLineLength: number;
+    maxLines: number;
   };
   constructor(params: ConfigParameters) {
     this.sessionId = params.sessionId;
@@ -532,6 +542,13 @@ export class Config {
     this.enableOpenAILogging = params.enableOpenAILogging ?? false;
     this.sampling_params = params.sampling_params;
     this.contentGenerator = params.contentGenerator;
+
+    // Initialize file reading configuration with defaults
+    this.fileReadingConfig = {
+      maxContentLength: params.fileReading?.maxContentLength ?? 100000, // 100KB default
+      maxLineLength: params.fileReading?.maxLineLength ?? 2000,
+      maxLines: params.fileReading?.maxLines ?? 2000,
+    };
 
     if (params.contextFileName) {
       setGeminiMdFilename(params.contextFileName);
@@ -728,6 +745,14 @@ export class Config {
 
   getSessionTokenLimit(): number {
     return this.sessionTokenLimit;
+  }
+
+  getFileReadingConfig(): {
+    maxContentLength: number;
+    maxLineLength: number;
+    maxLines: number;
+  } {
+    return this.fileReadingConfig;
   }
 
   getMaxFolderItems(): number {

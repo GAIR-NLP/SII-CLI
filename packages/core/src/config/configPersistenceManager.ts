@@ -456,7 +456,7 @@ export class ConfigPersistenceManager {
 
     if (configFile) {
       guide += `SII CLI 将尝试将环境变量写入到：\n`;
-      guide += `📁 ${configFile.path}\n\n`;
+      guide += `${configFile.path}\n\n`;
 
       if (isWindows) {
         guide += '如果自动写入失败，请手动执行以下步骤：\n';

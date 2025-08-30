@@ -5,7 +5,7 @@
  */
 
 import { Box, Text } from 'ink';
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Colors } from '../colors.js';
 import { Key, useKeypress } from '../hooks/useKeypress.js';
 
@@ -34,6 +34,88 @@ export function DAIRLoginPrompt({
   >('username');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Per-field cursor positions for richer editing (left/right/home/end/delete)
+  const [usernameCursor, setUsernameCursor] = useState(0);
+  const [passwordCursor, setPasswordCursor] = useState(0);
+  const [baseUrlCursor, setBaseUrlCursor] = useState(0);
+  const [modelCursor, setModelCursor] = useState(0);
+
+  type Field = 'username' | 'password' | 'baseUrl' | 'model';
+
+  // Initialize baseUrl cursor to end on mount (since baseUrl has a default)
+  useEffect(() => {
+    setBaseUrlCursor(baseUrl.length);
+  }, []);
+
+  const getValueForField = (field: Field): string => {
+    switch (field) {
+      case 'username':
+        return username;
+      case 'password':
+        return password;
+      case 'baseUrl':
+        return baseUrl;
+      case 'model':
+        return model;
+    }
+  };
+
+  const setValueForField = (field: Field, value: string) => {
+    switch (field) {
+      case 'username':
+        setUsername(value);
+        break;
+      case 'password':
+        setPassword(value);
+        break;
+      case 'baseUrl':
+        setBaseUrl(value);
+        break;
+      case 'model':
+        setModel(value);
+        break;
+    }
+  };
+
+  const getCursorForField = (field: Field): number => {
+    switch (field) {
+      case 'username':
+        return usernameCursor;
+      case 'password':
+        return passwordCursor;
+      case 'baseUrl':
+        return baseUrlCursor;
+      case 'model':
+        return modelCursor;
+    }
+  };
+
+  const setCursorForField = (field: Field, pos: number) => {
+    const len = getValueForField(field).length;
+    const clamped = Math.max(0, Math.min(pos, len));
+    switch (field) {
+      case 'username':
+        setUsernameCursor(clamped);
+        break;
+      case 'password':
+        setPasswordCursor(clamped);
+        break;
+      case 'baseUrl':
+        setBaseUrlCursor(clamped);
+        break;
+      case 'model':
+        setModelCursor(clamped);
+        break;
+    }
+  };
+
+  const moveFocusTo = (field: Field) => {
+    setCurrentField(field);
+    // Place cursor at the end of the target field for convenience
+    const len = getValueForField(field).length;
+    setCursorForField(field, len);
+  };
+
   const handleKeypress = useCallback(
     async (key: Key) => {
       // Filter out focus change sequences
@@ -48,6 +130,7 @@ export function DAIRLoginPrompt({
           'left',
           'right',
           'tab',
+          'delete',
           'home',
           'end',
           'pageup',
@@ -88,13 +171,12 @@ export function DAIRLoginPrompt({
           console.log(
             `[DEBUG] DAIRLoginPrompt handling paste: ${cleanInput.length} characters`,
           );
-          if (currentField === 'username') {
-            setUsername((prev) => prev + cleanInput);
-          } else if (currentField === 'password') {
-            setPassword((prev) => prev + cleanInput);
-          } else if (currentField === 'baseUrl') {
-            setBaseUrl((prev) => prev + cleanInput);
-          }
+          const field = currentField;
+          const value = getValueForField(field);
+          const cursor = getCursorForField(field);
+          const next = value.slice(0, cursor) + cleanInput + value.slice(cursor);
+          setValueForField(field, next);
+          setCursorForField(field, cursor + cleanInput.length);
         }
         return;
       }
@@ -110,7 +192,7 @@ export function DAIRLoginPrompt({
         return;
       }
 
-      // Handle special keys
+  // Handle special keys
       if (key.name === 'return') {
         // 防止在提交过程中重复处理Enter键
         if (isSubmitting) {
@@ -118,13 +200,13 @@ export function DAIRLoginPrompt({
         }
 
         if (currentField === 'username') {
-          setCurrentField('password');
+          moveFocusTo('password');
           return;
         } else if (currentField === 'password') {
-          setCurrentField('baseUrl');
+          moveFocusTo('baseUrl');
           return;
         } else if (currentField === 'baseUrl') {
-          setCurrentField('model');
+          moveFocusTo('model');
           return;
         } else if (currentField === 'model') {
           if (username.trim() && password.trim()) {
@@ -146,7 +228,7 @@ export function DAIRLoginPrompt({
               setIsSubmitting(false);
             }
           } else {
-            setCurrentField('username');
+            moveFocusTo('username');
           }
         }
         return;
@@ -158,58 +240,92 @@ export function DAIRLoginPrompt({
       }
 
       if (key.name === 'backspace') {
-        if (currentField === 'username') {
-          setUsername((prev) => prev.slice(0, -1));
-        } else if (currentField === 'password') {
-          setPassword((prev) => prev.slice(0, -1));
-        } else if (currentField === 'baseUrl') {
-          setBaseUrl((prev) => prev.slice(0, -1));
-        } else if (currentField === 'model') {
-          setModel((prev) => prev.slice(0, -1));
+        const field = currentField;
+        const value = getValueForField(field);
+        const cursor = getCursorForField(field);
+        if (cursor > 0) {
+          const next = value.slice(0, cursor - 1) + value.slice(cursor);
+          setValueForField(field, next);
+          setCursorForField(field, cursor - 1);
+        }
+        return;
+      }
+
+      if (key.name === 'delete') {
+        const field = currentField;
+        const value = getValueForField(field);
+        const cursor = getCursorForField(field);
+        if (cursor < value.length) {
+          const next = value.slice(0, cursor) + value.slice(cursor + 1);
+          setValueForField(field, next);
         }
         return;
       }
 
       if (key.name === 'tab' || key.name === 'down') {
         if (currentField === 'username') {
-          setCurrentField('password');
+          moveFocusTo('password');
         } else if (currentField === 'password') {
-          setCurrentField('baseUrl');
+          moveFocusTo('baseUrl');
         } else if (currentField === 'baseUrl') {
-          setCurrentField('model');
+          moveFocusTo('model');
         } else if (currentField === 'model') {
-          setCurrentField('username');
+          moveFocusTo('username');
         }
         return;
       }
 
       if (key.name === 'up') {
         if (currentField === 'username') {
-          setCurrentField('model');
+          moveFocusTo('model');
         } else if (currentField === 'password') {
-          setCurrentField('username');
+          moveFocusTo('username');
         } else if (currentField === 'baseUrl') {
-          setCurrentField('password');
+          moveFocusTo('password');
         } else if (currentField === 'model') {
-          setCurrentField('baseUrl');
+          moveFocusTo('baseUrl');
         }
         return;
       }
 
+      if (key.name === 'left') {
+        const field = currentField;
+        const cursor = getCursorForField(field);
+        setCursorForField(field, cursor - 1);
+        return;
+      }
+
+      if (key.name === 'right') {
+        const field = currentField;
+        const cursor = getCursorForField(field);
+        setCursorForField(field, cursor + 1);
+        return;
+      }
+
+      if (key.name === 'home') {
+        const field = currentField;
+        setCursorForField(field, 0);
+        return;
+      }
+
+      if (key.name === 'end') {
+        const field = currentField;
+        const len = getValueForField(field).length;
+        setCursorForField(field, len);
+        return;
+      }
+
       // Handle character input - only accept printable ASCII characters
-      if (!key.ctrl && !key.meta && key.sequence && key.sequence.length === 1) {
+    if (!key.ctrl && !key.meta && key.sequence && key.sequence.length === 1) {
         const char = key.sequence;
         const charCode = char.charCodeAt(0);
         if (charCode >= 32 && charCode <= 126) {
-          if (currentField === 'username') {
-            setUsername((prev) => prev + char);
-          } else if (currentField === 'password') {
-            setPassword((prev) => prev + char);
-          } else if (currentField === 'baseUrl') {
-            setBaseUrl((prev) => prev + char);
-          } else if (currentField === 'model') {
-            setModel((prev) => prev + char);
-          }
+      const field = currentField;
+      const value = getValueForField(field);
+      const cursor = getCursorForField(field);
+      const next = value.slice(0, cursor) + char + value.slice(cursor);
+      setValueForField(field, next);
+      setCursorForField(field, cursor + 1);
         } else {
           console.log(
             `[DEBUG] DAIRLoginPrompt filtered non-printable character: charCode=${charCode}, char=${JSON.stringify(char)}`,
@@ -226,13 +342,42 @@ export function DAIRLoginPrompt({
       onSubmit,
       onCancel,
       isSubmitting,
+    usernameCursor,
+    passwordCursor,
+    baseUrlCursor,
+    modelCursor,
     ],
   );
 
   useKeypress(handleKeypress, { isActive: true });
 
-  // Display password as asterisks for security
-  const displayPassword = '*'.repeat(password.length);
+  // Helper to render a field with a visible caret when active
+  const renderField = (field: Field, value: string, opts?: { mask?: boolean }) => {
+    const isActive = currentField === field;
+    const prefix = isActive ? '> ' : '  ';
+    const plain = opts?.mask ? '*'.repeat(value.length) : value;
+    if (!isActive) {
+      return (
+        <Text>
+          {prefix}
+          {plain || ' '}
+        </Text>
+      );
+    }
+    const cursor = getCursorForField(field);
+    const clamped = Math.max(0, Math.min(cursor, plain.length));
+    const before = plain.slice(0, clamped);
+    const at = clamped < plain.length ? plain[clamped] : ' ';
+    const after = clamped < plain.length ? plain.slice(clamped + 1) : '';
+    return (
+      <Text>
+        {prefix}
+        {before}
+        <Text inverse>{at}</Text>
+        {after}
+      </Text>
+    );
+  };
 
   return (
     <Box
@@ -258,12 +403,7 @@ export function DAIRLoginPrompt({
             Username:
           </Text>
         </Box>
-        <Box flexGrow={1}>
-          <Text>
-            {currentField === 'username' ? '> ' : '  '}
-            {username || ' '}
-          </Text>
-        </Box>
+  <Box flexGrow={1}>{renderField('username', username)}</Box>
       </Box>
       <Box marginTop={1} flexDirection="row">
         <Box width={12}>
@@ -275,12 +415,7 @@ export function DAIRLoginPrompt({
             Password:
           </Text>
         </Box>
-        <Box flexGrow={1}>
-          <Text>
-            {currentField === 'password' ? '> ' : '  '}
-            {displayPassword}
-          </Text>
-        </Box>
+  <Box flexGrow={1}>{renderField('password', password, { mask: true })}</Box>
       </Box>
       <Box marginTop={1} flexDirection="row">
         <Box width={12}>
@@ -290,12 +425,7 @@ export function DAIRLoginPrompt({
             Server URL:
           </Text>
         </Box>
-        <Box flexGrow={1}>
-          <Text>
-            {currentField === 'baseUrl' ? '> ' : '  '}
-            {baseUrl}
-          </Text>
-        </Box>
+  <Box flexGrow={1}>{renderField('baseUrl', baseUrl)}</Box>
       </Box>
       <Box marginTop={1} flexDirection="row">
         <Box width={12}>
@@ -305,12 +435,7 @@ export function DAIRLoginPrompt({
             Model:
           </Text>
         </Box>
-        <Box flexGrow={1}>
-          <Text>
-            {currentField === 'model' ? '> ' : '  '}
-            {model}
-          </Text>
-        </Box>
+  <Box flexGrow={1}>{renderField('model', model)}</Box>
       </Box>
       {errorMessage && (
         <Box marginTop={1}>

@@ -12,9 +12,9 @@ import { ConfigInitializer } from './configInitializer.js';
 import { ConfigManager } from './configManager.js';
 import { ConfigScope, UnifiedConfig } from './configSchema.js';
 import {
-  ConfigStatus,
-  ConfigStatusChecker,
-  ConfigStatusResult,
+    ConfigStatus,
+    ConfigStatusChecker,
+    ConfigStatusResult,
 } from './configStatusChecker.js';
 
 /**
@@ -188,7 +188,7 @@ export class FirstTimeSetupGuide {
     }
 
     let message = `[OK] 首次设置完成！\n\n`;
-    message += `📁 配置文件已创建: \`${result.configPath}\`\n`;
+    message += `配置文件已创建: \`${result.configPath}\`\n`;
     message += `🔧 配置作用域: ${result.configScope === ConfigScope.GLOBAL ? '全局' : '项目'}\n\n`;
 
     if (result.skippedSteps.length > 0) {

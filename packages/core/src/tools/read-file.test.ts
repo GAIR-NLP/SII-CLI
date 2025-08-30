@@ -4,14 +4,14 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { ReadFileTool, ReadFileToolParams } from './read-file.js';
-import path from 'path';
-import os from 'os';
 import fs from 'fs';
 import fsp from 'fs/promises';
+import os from 'os';
+import path from 'path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Config } from '../config/config.js';
 import { FileDiscoveryService } from '../services/fileDiscoveryService.js';
+import { ReadFileTool, ReadFileToolParams } from './read-file.js';
 
 describe('ReadFileTool', () => {
   let tempRootDir: string;
@@ -27,6 +27,11 @@ describe('ReadFileTool', () => {
     const mockConfigInstance = {
       getFileService: () => new FileDiscoveryService(tempRootDir),
       getTargetDir: () => tempRootDir,
+      getFileReadingConfig: () => ({
+        maxContentLength: 100000,
+        maxLineLength: 2000,
+        maxLines: 2000,
+      }),
     } as unknown as Config;
     tool = new ReadFileTool(mockConfigInstance);
   });

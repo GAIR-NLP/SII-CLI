@@ -5,15 +5,15 @@
  */
 
 import {
-  Content,
-  CountTokensResponse,
-  EmbedContentResponse,
-  FinishReason,
-  FunctionCall,
-  FunctionResponse,
-  GenerateContentParameters,
-  GenerateContentResponse,
-  Part,
+    Content,
+    CountTokensResponse,
+    EmbedContentResponse,
+    FinishReason,
+    FunctionCall,
+    FunctionResponse,
+    GenerateContentParameters,
+    GenerateContentResponse,
+    Part,
 } from '@google/genai';
 import OpenAI from 'openai';
 import { Config } from '../config/config.js';
@@ -22,8 +22,8 @@ import { logApiResponse } from '../telemetry/loggers.js';
 import { ApiResponseEvent } from '../telemetry/types.js';
 import { AuthStatus, AuthStatusProvider } from '../types/auth.js';
 import {
-  NotificationHandler,
-  createConsoleNotificationHandler,
+    NotificationHandler,
+    createConsoleNotificationHandler,
 } from '../types/notifications.js';
 import { ContentGenerator } from './contentGenerator.js';
 
