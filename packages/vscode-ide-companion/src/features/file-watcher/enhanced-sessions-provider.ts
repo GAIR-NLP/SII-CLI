@@ -121,7 +121,7 @@ export class EnhancedSessionsProvider implements vscode.TreeDataProvider<Session
   }
 
   private createActionItems(): SessionTreeItem[] {
-    const currentSession = this.sessionManager.getCurrentSession();
+    const currentSession = this.sessionManager.getSelectedSessionForUI();
     
     return [
       {
@@ -276,7 +276,7 @@ export class EnhancedSessionsProvider implements vscode.TreeDataProvider<Session
   }
 
   private createSessionItem(session: Session): SessionTreeItem {
-    const currentSession = this.sessionManager.getCurrentSession();
+    const currentSession = this.sessionManager.getSelectedSessionForUI();
     const isCurrent = currentSession?.id === session.id;
     const isFiltered = this.globalFilter ? this.globalFilter.shouldShowSession(session.id) : true;
     
@@ -457,7 +457,7 @@ export class EnhancedSessionsProvider implements vscode.TreeDataProvider<Session
    */
   setActiveSession(sessionId: string): void {
     try {
-      this.sessionManager.setCurrentSession(sessionId);
+      this.sessionManager.setUISelectedSession(sessionId);
       const session = this.activityStore.getSession(sessionId);
       const name = session?.metadata.name || sessionId;
       vscode.window.showInformationMessage(`Switched to session: ${name}`);
@@ -572,7 +572,7 @@ export class EnhancedSessionsProvider implements vscode.TreeDataProvider<Session
       );
 
       if (result === 'Switch to New Session') {
-        await this.sessionManager.setCurrentSession(newSession.id);
+        await this.sessionManager.setUISelectedSession(newSession.id);
       }
 
       this.logger(`Duplicated session ${originalSession.id} to ${newSession.id}`);
@@ -594,7 +594,7 @@ export class EnhancedSessionsProvider implements vscode.TreeDataProvider<Session
         return;
       }
 
-      await this.sessionManager.setCurrentSession(sessionId);
+      await this.sessionManager.setUISelectedSession(sessionId);
       vscode.window.showInformationMessage(`🔄 Switched to session: ${session.metadata.name || sessionId}`);
       this.logger(`Switched to session: ${sessionId}`);
     } catch (error) {

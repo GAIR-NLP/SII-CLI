@@ -89,7 +89,7 @@ export class GlobalSessionFilter {
    */
   async showSessionFilterQuickPick(): Promise<void> {
     const sessions = this.activityStore.getSessions();
-    const currentSession = this.sessionManager.getCurrentSession();
+    const currentSession = this.sessionManager.getSelectedSessionForUI();
     
     const items: (vscode.QuickPickItem & { mode?: GlobalFilterMode; sessionId?: string })[] = [
       {
@@ -201,7 +201,7 @@ export class GlobalSessionFilter {
   }
 
   private applyCurrentSessionFilter(): void {
-    const currentSession = this.sessionManager.getCurrentSession();
+    const currentSession = this.sessionManager.getSelectedSessionForUI();
     if (currentSession && this.currentFilterState.mode === GlobalFilterMode.CURRENT_SESSION) {
       this.currentFilterState.selectedSessionId = currentSession.id;
       this.currentFilterState.selectedSessionName = currentSession.metadata.name || currentSession.id.slice(0, 8);
@@ -239,7 +239,7 @@ export class GlobalSessionFilter {
         break;
 
       case GlobalFilterMode.CURRENT_SESSION:
-        const currentSession = this.sessionManager.getCurrentSession();
+        const currentSession = this.sessionManager.getSelectedSessionForUI();
         if (currentSession) {
           const sessionName = currentSession.metadata.name || `会话 ${currentSession.id.slice(-8)}`;
           text = `$(pulse) ${sessionName}`;
@@ -271,7 +271,7 @@ export class GlobalSessionFilter {
 
     // 根据会话状态调整颜色
     if (this.currentFilterState.mode === GlobalFilterMode.CURRENT_SESSION) {
-      const currentSession = this.sessionManager.getCurrentSession();
+      const currentSession = this.sessionManager.getSelectedSessionForUI();
       if (currentSession) {
         // 有活跃会话时使用突出显示
         this.statusBarItem.backgroundColor = new vscode.ThemeColor('statusBarItem.prominentBackground');
@@ -318,7 +318,7 @@ export class GlobalSessionFilter {
         return 'UNASSIGNED';
         
       case GlobalFilterMode.CURRENT_SESSION:
-        const currentSession = this.sessionManager.getCurrentSession();
+        const currentSession = this.sessionManager.getSelectedSessionForUI();
         return currentSession ? [currentSession.id] : [];
         
       case GlobalFilterMode.SELECTED_SESSION:
@@ -441,7 +441,7 @@ export class GlobalSessionFilter {
         return `显示所有会话 (${totalSessions})`;
         
       case GlobalFilterMode.CURRENT_SESSION:
-        const currentSession = this.sessionManager.getCurrentSession();
+        const currentSession = this.sessionManager.getSelectedSessionForUI();
         return currentSession 
           ? `仅显示当前会话: ${currentSession.metadata.name || currentSession.id.slice(-8)}`
           : '仅显示当前会话（无活跃会话）';

@@ -117,6 +117,49 @@ export class SessionManager implements ISessionManager {
     });
   }
 
+  // === 接口实现方法 ===
+
+  /**
+   * 仅用于UI筛选：获取用户当前选中的会话
+   */
+  getSelectedSessionForUI(): Session | undefined {
+    if (!this.currentSessionId) {
+      return undefined;
+    }
+    return this.activityStore.getSession(this.currentSessionId);
+  }
+
+  /**
+   * 纯数据查找：根据ID获取会话
+   */
+  getSessionById(sessionId: string): Session | undefined {
+    return this.activityStore.getSession(sessionId);
+  }
+
+  /**
+   * 仅影响UI状态：设置用户选中的会话
+   */
+  setUISelectedSession(sessionId: string): void {
+    const session = this.activityStore.getSession(sessionId);
+    if (!session) {
+      this.logger(`Cannot set UI selected session: ${sessionId} not found`);
+      return;
+    }
+
+    const previousSessionId = this.currentSessionId;
+    this.currentSessionId = sessionId;
+    
+    // 更新会话的最后活跃时间
+    session.metadata.lastActiveAt = Date.now();
+    this.activityStore.upsertSession(session);
+    
+    // 更新 VSCode 上下文变量
+    this.updateContextVariables();
+    
+    this._onSessionChanged.fire({ session, action: 'activated' });
+    this.logger(`UI selected session set to: ${sessionId} (previous: ${previousSessionId || 'none'})`);
+  }
+
   async createTerminalSession(options: SessionCreationOptions = {}): Promise<Session> {
     const workspaceUri = options.workspaceUri || this.getDefaultWorkspaceUri();
     
@@ -175,7 +218,7 @@ export class SessionManager implements ISessionManager {
     this.activityStore.upsertSession(session);
 
     if (options.activate !== false) {
-      this.setCurrentSession(sessionId);
+      this.setUISelectedSession(sessionId);
     }
 
     this.logger(`${type} session created: ${sessionId} at ${workspaceUri.fsPath}${options.metadata?.startedFromCLI ? ' (from CLI)' : ''}`);
@@ -232,7 +275,7 @@ export class SessionManager implements ISessionManager {
       if (existingSession.status === 'active') {
         this.logger(`[CREATE-CLI-SESSION] ⚠️ Existing active session found, will reactivate: ${cliSessionId}`);
         // 重新激活现有会话而不是创建新的
-        this.setCurrentSession(cliSessionId);
+        this.setUISelectedSession(cliSessionId);
         return existingSession;
       } else if (existingSession.status === 'closed') {
         this.logger(`[CREATE-CLI-SESSION] Found closed session, will create new session with new ID`);
@@ -341,34 +384,6 @@ export class SessionManager implements ISessionManager {
       this.logger(`Failed to create chat terminal: ${error}`);
       vscode.window.showErrorMessage(`Failed to create chat terminal: ${error instanceof Error ? error.message : String(error)}`);
     }
-  }
-
-  getCurrentSession(): Session | undefined {
-    if (!this.currentSessionId) {
-      return undefined;
-    }
-    return this.activityStore.getSession(this.currentSessionId);
-  }
-
-  setCurrentSession(sessionId: string): void {
-    const session = this.activityStore.getSession(sessionId);
-    if (!session) {
-      this.logger(`Cannot set current session: ${sessionId} not found`);
-      return;
-    }
-
-    const previousSessionId = this.currentSessionId;
-    this.currentSessionId = sessionId;
-    
-    // 更新会话的最后活跃时间
-    session.metadata.lastActiveAt = Date.now();
-    this.activityStore.upsertSession(session);
-    
-    // 更新 VSCode 上下文变量
-    this.updateContextVariables();
-    
-    this._onSessionChanged.fire({ session, action: 'activated' });
-    this.logger(`Current session set to: ${sessionId} (previous: ${previousSessionId || 'none'})`);
   }
 
   closeSession(sessionId: string): void {
@@ -585,7 +600,7 @@ export class SessionManager implements ISessionManager {
     this.logger(`[TERMINAL-CLOSED] Sessions will be closed by CLI end events or manual closure`);
     
     // 如果当前会话关联到这个终端，可以考虑切换到其他活跃会话
-    const currentSession = this.getCurrentSession();
+    const currentSession = this.getSelectedSessionForUI();
     if (currentSession && currentSession.metadata.terminalId === terminal.name) {
       // 寻找其他活跃会话
       const otherActiveSessions = this.getActiveSessions().filter(s => 
@@ -593,7 +608,7 @@ export class SessionManager implements ISessionManager {
       );
       
       if (otherActiveSessions.length > 0) {
-        this.setCurrentSession(otherActiveSessions[0].id);
+        this.setUISelectedSession(otherActiveSessions[0].id);
         this.logger(`[TERMINAL-CLOSED] Switched current session to: ${otherActiveSessions[0].id}`);
       } else {
         this.logger(`[TERMINAL-CLOSED] No other active sessions to switch to`);
@@ -610,7 +625,7 @@ export class SessionManager implements ISessionManager {
     );
 
     if (session) {
-      this.setCurrentSession(session.id);
+      this.setUISelectedSession(session.id);
     }
   }
 
@@ -651,7 +666,7 @@ export class SessionManager implements ISessionManager {
       const mostRecent = activeSessions.sort((a, b) => 
         b.metadata.lastActiveAt - a.metadata.lastActiveAt
       )[0];
-      this.setCurrentSession(mostRecent.id);
+      this.setUISelectedSession(mostRecent.id);
     } else {
       this.currentSessionId = undefined;
       this.updateContextVariables();
@@ -672,7 +687,7 @@ export class SessionManager implements ISessionManager {
   }
 
   private updateContextVariables(): void {
-    const currentSession = this.getCurrentSession();
+    const currentSession = this.getSelectedSessionForUI();
     vscode.commands.executeCommand('setContext', 'siiCli.session.current', currentSession?.id);
     vscode.commands.executeCommand('setContext', 'siiCli.session.hasActive', !!currentSession);
     vscode.commands.executeCommand('setContext', 'siiCli.session.type', currentSession?.type);
@@ -845,7 +860,7 @@ export class SessionManager implements ISessionManager {
       
       // 获取ActivityStore中的所有会话
       const activitySessions = this.activityStore.getSessions();
-      const currentSessionFromManager = this.getCurrentSession();
+      const currentSessionFromManager = this.getSelectedSessionForUI();
       
       this.logger(`[SYNC-STATES] ActivityStore sessions: ${activitySessions.length}`);
       this.logger(`[SYNC-STATES] Current session: ${currentSessionFromManager ? currentSessionFromManager.id : 'None'}`);
@@ -869,7 +884,7 @@ export class SessionManager implements ISessionManager {
           const mostRecent = activeSessions.sort((a, b) => 
             (b.metadata.lastActiveAt || b.createdAt) - (a.metadata.lastActiveAt || a.createdAt)
           )[0];
-          this.setCurrentSession(mostRecent.id);
+          this.setUISelectedSession(mostRecent.id);
           this.logger(`[SYNC-STATES] Auto-selected most recent active session: ${mostRecent.id}`);
         }
       }

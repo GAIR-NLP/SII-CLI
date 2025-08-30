@@ -4,9 +4,9 @@
  */
 
 import * as vscode from 'vscode';
-import { IActivityStore, Command, Session, FileChange } from './activity-store-types';
-import { ISessionManager } from './session-manager';
+import { Command, FileChange, IActivityStore, Session } from './activity-store-types';
 import { GlobalSessionFilter } from './global-session-filter';
+import { ISessionManager } from './session-manager';
 
 export enum CommandsViewMode {
   BY_SESSION = 'bySession',     // 按会话分组显示（默认）
@@ -64,8 +64,8 @@ export class EnhancedCommandsProvider implements vscode.TreeDataProvider<Command
     // 监听命令变化 - 使用数据变化事件
     // 注意：具体的命令事件名称可能不同，这里使用通用的数据变化事件
 
-    // 获取当前会话
-    this.currentSessionId = this.sessionManager.getCurrentSession()?.id;
+    // 获取当前会话（仅用于UI初始状态）
+    this.currentSessionId = this.sessionManager.getSelectedSessionForUI()?.id;
 
     // 监听全局会话筛选器变化
     if (this.globalFilter) {

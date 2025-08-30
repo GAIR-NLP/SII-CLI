@@ -174,7 +174,7 @@ export class EnhancedFileChangesProvider implements vscode.TreeDataProvider<File
 
       // 应用会话筛选
       if (this.filter === FileChangesFilter.CURRENT_SESSION) {
-        const currentSession = this.sessionManager.getCurrentSession();
+        const currentSession = this.sessionManager.getSelectedSessionForUI();
         if (currentSession) {
           filter.sessionId = currentSession.id;
         } else {

@@ -284,7 +284,7 @@ export class EnhancedFileWatcherManager implements IFeature {
   }
 
   private handleLegacyFileChange(legacyChange: LegacyFileChange): void {
-    const currentSession = this.sessionManager.getCurrentSession();
+    const currentSession = this.sessionManager.getSelectedSessionForUI();
     
     // 使用增强的源识别逻辑
     const standardizedSource = this.standardizeEventSource(legacyChange.source, legacyChange.filePath);
@@ -295,6 +295,7 @@ export class EnhancedFileWatcherManager implements IFeature {
       changeType: this.mapLegacyChangeType(legacyChange.changeType),
       timestamp: legacyChange.timestamp,
       source: standardizedSource,
+      trustLevel: standardizedSource === 'CLI' ? 'CLI_CONFIRMED' : 'USER_MANUAL',
       size: legacyChange.size,
       sessionId: currentSession?.id,
       // 自动关联到当前活跃的命令（如果有）
@@ -389,10 +390,10 @@ export class EnhancedFileWatcherManager implements IFeature {
       // 在所有会话中查找
       const allSessions = this.sessionManager.getAllSessions();
       session = allSessions.find(s => s.id === sessionId) ||
-                this.sessionManager.getCurrentSession() ||
+                this.sessionManager.getSelectedSessionForUI() ||
                 this.createDefaultSession();
     } else {
-      session = this.sessionManager.getCurrentSession() || this.createDefaultSession();
+      session = this.sessionManager.getSelectedSessionForUI() || this.createDefaultSession();
     }
 
     // 获取或创建命令记录
@@ -406,6 +407,7 @@ export class EnhancedFileWatcherManager implements IFeature {
       changeType: this.mapLegacyChangeType(enhancedChange.changeType || enhancedChange.base?.changeType || 'modified'),
       timestamp: enhancedChange.timestamp || Date.now(),
       source: 'CLI', // 增强变更都来自 CLI
+      trustLevel: 'CLI_CONFIRMED', // 增强变更都来自 CLI，设为已确认
       size: enhancedChange.size || this.calculateContentSize(enhancedChange.newContent),
       sessionId: session.id,
       commandId: commandId
@@ -483,7 +485,7 @@ export class EnhancedFileWatcherManager implements IFeature {
         });
 
         if (selected) {
-          this.sessionManager.setCurrentSession(selected.sessionId);
+          this.sessionManager.setUISelectedSession(selected.sessionId);
         }
       }
     );
@@ -610,7 +612,7 @@ export class EnhancedFileWatcherManager implements IFeature {
         try {
           if (!sessionId) {
             // 如果没有提供 sessionId，使用当前会话
-            const currentSession = this.sessionManager.getCurrentSession();
+            const currentSession = this.sessionManager.getSelectedSessionForUI();
             if (!currentSession) {
               vscode.window.showErrorMessage('No active session to rename');
               return;
@@ -633,7 +635,7 @@ export class EnhancedFileWatcherManager implements IFeature {
         try {
           if (!sessionId) {
             // 如果没有提供 sessionId，使用当前会话
-            const currentSession = this.sessionManager.getCurrentSession();
+            const currentSession = this.sessionManager.getSelectedSessionForUI();
             if (!currentSession) {
               vscode.window.showErrorMessage('No active session to duplicate');
               return;
@@ -801,7 +803,7 @@ export class EnhancedFileWatcherManager implements IFeature {
     vscode.commands.executeCommand('setContext', 'siiCli.fileWatcher.active', this._isActive);
     
     // 设置会话相关上下文
-    const currentSession = this.sessionManager.getCurrentSession();
+    const currentSession = this.sessionManager.getSelectedSessionForUI();
     vscode.commands.executeCommand('setContext', 'siiCli.session.current', currentSession?.id);
     vscode.commands.executeCommand('setContext', 'siiCli.session.hasActive', !!currentSession);
     
@@ -841,7 +843,7 @@ export class EnhancedFileWatcherManager implements IFeature {
       
       // 可以在这里添加额外的会话选择处理逻辑
       // 例如：自动切换到选中的会话
-      this.sessionManager.setCurrentSession(sessionId);
+      this.sessionManager.setUISelectedSession(sessionId);
     });
 
     this.disposables.push(filterChangedDisposable, sessionSelectedDisposable);
@@ -949,7 +951,7 @@ export class EnhancedFileWatcherManager implements IFeature {
     }
     
     // 备用逻辑：检查最近的会话活动
-    const currentSession = this.sessionManager.getCurrentSession();
+    const currentSession = this.sessionManager.getSelectedSessionForUI();
     if (!currentSession) {
       return false;
     }
@@ -1165,7 +1167,7 @@ export class EnhancedFileWatcherManager implements IFeature {
       `Extension Active: ${this._isActive}`,
       `IDE Server Available: ${this.ideServer ? 'YES' : 'NO'}`,
       `File Detector Watching: ${this.detector.isWatching}`,
-      `Current Session: ${this.sessionManager.getCurrentSession()?.metadata.name || 'None'}`,
+      `Current Session: ${this.sessionManager.getSelectedSessionForUI()?.metadata.name || 'None'}`,
       `Total Sessions: ${this.activityStore.getSessions().length}`,
       `Total Commands: ${this.activityStore.getCommands().length}`,
       `Total File Changes: ${this.activityStore.getFileChanges().length}`,
@@ -1227,7 +1229,7 @@ export class EnhancedFileWatcherManager implements IFeature {
    */
   private debugSessionState(): void {
     const allSessions = this.sessionManager.getAllSessions();
-    const currentSession = this.sessionManager.getCurrentSession();
+    const currentSession = this.sessionManager.getSelectedSessionForUI();
     const activityStoreSessions = this.activityStore.getSessions();
     const activeSessions = this.sessionManager.getActiveSessions();
     

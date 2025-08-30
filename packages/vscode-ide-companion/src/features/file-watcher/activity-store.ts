@@ -3,18 +3,18 @@
  * 替换现有的 FileChangeHistory，提供统一的会话中心化数据管理
  */
 
-import * as vscode from 'vscode';
 import { EventEmitter } from 'events';
-import { 
-  Session, 
-  Command, 
-  FileChange, 
-  Snapshot, 
-  QueryFilter, 
-  ActivityStats, 
-  IActivityStore,
-  LegacyFileChange,
-  LegacySIICommandSession
+import * as vscode from 'vscode';
+import {
+    ActivityStats,
+    Command,
+    FileChange,
+    IActivityStore,
+    LegacyFileChange,
+    LegacySIICommandSession,
+    QueryFilter,
+    Session,
+    Snapshot
 } from './activity-store-types';
 
 export class ActivityStore extends EventEmitter implements IActivityStore {
@@ -377,6 +377,7 @@ export class ActivityStore extends EventEmitter implements IActivityStore {
         changeType: this.mapLegacyChangeType(legacy.changeType),
         timestamp: legacy.timestamp,
         source: legacy.source === 'sii-cli' ? 'CLI' : 'USER',
+        trustLevel: legacy.source === 'sii-cli' ? 'CLI_CONFIRMED' : 'USER_MANUAL',
         size: legacy.size,
       };
       

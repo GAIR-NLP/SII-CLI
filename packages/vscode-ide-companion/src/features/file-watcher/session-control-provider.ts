@@ -77,7 +77,7 @@ export class SessionControlProvider implements vscode.TreeDataProvider<SessionCo
   }
 
   private getCurrentSessionItem(): SessionControlItem {
-    const currentSession = this.sessionManager.getCurrentSession();
+    const currentSession = this.sessionManager.getSelectedSessionForUI();
     
     if (currentSession) {
       const runningCommands = this.activityStore.getCommands({ sessionId: currentSession.id })
@@ -198,7 +198,7 @@ export class SessionControlProvider implements vscode.TreeDataProvider<SessionCo
 
   private getSessionListItems(): SessionControlItem[] {
     const sessions = this.activityStore.getSessions();
-    const currentSession = this.sessionManager.getCurrentSession();
+    const currentSession = this.sessionManager.getSelectedSessionForUI();
     
     return sessions
       .sort((a, b) => {
@@ -322,7 +322,7 @@ export class SessionControlProvider implements vscode.TreeDataProvider<SessionCo
    */
   async switchToSession(sessionId: string): Promise<void> {
     try {
-      await this.sessionManager.setCurrentSession(sessionId);
+      await this.sessionManager.setUISelectedSession(sessionId);
       this.logger(`Switched to session: ${sessionId}`);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
