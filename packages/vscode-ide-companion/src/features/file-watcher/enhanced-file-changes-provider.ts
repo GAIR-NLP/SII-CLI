@@ -3,11 +3,13 @@
  * 支持会话筛选、源标识、多种显示模式
  */
 
-import * as vscode from 'vscode';
 import * as path from 'path';
-import { IActivityStore, FileChange, Session, Command } from './activity-store-types';
-import { ISessionManager } from './session-manager';
+import * as vscode from 'vscode';
+import { FileChange, IActivityStore, Session } from './activity-store-types';
 import { GlobalSessionFilter } from './global-session-filter';
+import { ISessionManager } from './session-manager';
+// 🔧 新增：导入统一差异显示服务
+import { UnifiedDiffService } from './unified-diff-service';
 
 export enum FileChangesViewMode {
   BY_TIME = 'byTime',           // 按时间排序
@@ -41,9 +43,11 @@ export class EnhancedFileChangesProvider implements vscode.TreeDataProvider<File
   private _onDidChangeTreeData = new vscode.EventEmitter<FileChangeTreeItem | undefined | null | void>();
   readonly onDidChangeTreeData = this._onDidChangeTreeData.event;
 
-  private viewMode: FileChangesViewMode = FileChangesViewMode.BY_TIME;
+  private viewMode: FileChangesViewMode = FileChangesViewMode.BY_FILE;
   private filter: FileChangesFilter = FileChangesFilter.ALL;
   private maxDisplayItems = 100;
+  // 🔧 新增：统一差异显示服务
+  private unifiedDiffService: UnifiedDiffService;
 
   constructor(
     private readonly activityStore: IActivityStore,
@@ -51,6 +55,8 @@ export class EnhancedFileChangesProvider implements vscode.TreeDataProvider<File
     private readonly logger: (message: string) => void,
     private readonly globalFilter?: GlobalSessionFilter
   ) {
+    // 🔧 初始化统一差异显示服务
+    this.unifiedDiffService = new UnifiedDiffService(activityStore, logger);
     // 监听数据变化
     this.activityStore.on('dataChanged', ({ type }) => {
       if (type === 'fileChange' || type === 'session' || type === 'command') {
@@ -226,22 +232,78 @@ export class EnhancedFileChangesProvider implements vscode.TreeDataProvider<File
     });
 
     return Array.from(fileGroups.entries()).map(([filePath, fileChanges]) => {
-      const latestChange = fileChanges.sort((a, b) => b.timestamp - a.timestamp)[0];
+      // ✅ 按时间排序，获取最早和最晚的变更
+      const sortedChanges = fileChanges.sort((a, b) => a.timestamp - b.timestamp);
+      const firstChange = sortedChanges[0];
+      const latestChange = sortedChanges[sortedChanges.length - 1];
       const fileName = path.basename(filePath);
+      
+      // ✅ 增强文件组视图：显示来源和会话信息
+      const sources = [...new Set(fileChanges.map(c => c.source))];
+      const sessions = [...new Set(fileChanges.filter(c => c.sessionId).map(c => c.sessionId))];
+      const cliChanges = fileChanges.filter(c => c.source === 'CLI');
+      
+      // ✅ 改进描述信息，区分CLI和USER变更
+      let description = `${fileChanges.length}次变更`;
+      if (cliChanges.length > 0 && cliChanges.length !== fileChanges.length) {
+        description = `${cliChanges.length}次CLI • ${fileChanges.length - cliChanges.length}次USER`;
+      } else if (sources.length > 0) {
+        description += ` • ${sources.join('/')}`;
+      }
+      if (sessions.length > 0) {
+        description += ` • ${sessions.length}会话`;
+      }
+      
+      // ✅ 增强点击行为：支持会话内初始/最终对比
+      let clickCommand: vscode.Command | undefined;
+      if (sessions.length > 1) {
+        // 多会话间的文件比较
+        clickCommand = {
+          command: 'siiCli.compareFileAcrossSessions',
+          title: '跨会话文件比较',
+          arguments: [filePath, sessions]
+        };
+      } else if (cliChanges.length > 1) {
+        // ✅ 会话内CLI变更的初始/最终对比
+        clickCommand = {
+          command: 'siiCli.compareSessionFileChanges',
+          title: '会话内文件变更对比',
+          arguments: [filePath, firstChange.id, latestChange.id]
+        };
+      } else if (fileChanges.length > 1) {
+        // 同文件的历史变更比较
+        clickCommand = {
+          command: 'siiCli.showFileHistory',
+          title: '查看文件变更历史',
+          arguments: [filePath, fileChanges]
+        };
+      } else {
+        // 单个文件变更的diff
+        clickCommand = {
+          command: 'vscode.diff',
+          title: '查看变更',
+          arguments: [
+            vscode.Uri.file(filePath + '.before'),
+            vscode.Uri.file(filePath),
+            `${fileName} - 变更对比`
+          ]
+        };
+      }
       
       return {
         label: fileName,
-        description: `${fileChanges.length} changes`,
-        tooltip: this.createFileGroupTooltip(filePath, fileChanges),
+        description,
+        tooltip: this.createEnhancedFileGroupTooltip(filePath, fileChanges, sessions),
         collapsibleState: fileChanges.length > 1 ? 
           vscode.TreeItemCollapsibleState.Collapsed : 
           vscode.TreeItemCollapsibleState.None,
-        contextValue: 'fileGroup',
+        contextValue: sessions.length > 1 ? 'fileGroupMultiSession' : 'fileGroup',
         resourceUri: latestChange.fileUri,
-        iconPath: this.getFileChangeIcon(latestChange.changeType),
+        iconPath: this.getEnhancedFileIcon(latestChange.changeType, sessions.length > 1),
         itemType: 'fileGroup',
         filePath,
-        fileChanges
+        fileChanges,
+        command: clickCommand
       } as FileChangeTreeItem;
     }).sort((a, b) => {
       const labelA = typeof a.label === 'string' ? a.label : (a.label?.label || '');
@@ -455,6 +517,42 @@ export class EnhancedFileChangesProvider implements vscode.TreeDataProvider<File
     ].join('\n');
   }
 
+  private createEnhancedFileGroupTooltip(filePath: string, changes: FileChange[], sessions: (string | undefined)[]): string {
+    const latestChange = changes.sort((a, b) => b.timestamp - a.timestamp)[0];
+    const oldestChange = changes.sort((a, b) => a.timestamp - b.timestamp)[0];
+    const sources = [...new Set(changes.map(c => c.source))];
+    const validSessions = sessions.filter(s => s !== undefined) as string[];
+    
+    const lines = [
+      `文件: ${filePath}`,
+      `变更次数: ${changes.length}`,
+      `首次变更: ${new Date(oldestChange.timestamp).toLocaleString()}`,
+      `最新变更: ${new Date(latestChange.timestamp).toLocaleString()}`,
+      `变更来源: ${sources.join(', ')}`
+    ];
+    
+    // ✅ 显示会话信息
+    if (validSessions.length > 0) {
+      lines.push(`涉及会话: ${validSessions.length}个`);
+      
+      // 显示每个会话的详细信息
+      validSessions.forEach(sessionId => {
+        const session = this.activityStore.getSession(sessionId);
+        const sessionChanges = changes.filter(c => c.sessionId === sessionId);
+        const sessionName = session?.metadata.name || sessionId.slice(-8);
+        lines.push(`  • ${sessionName}: ${sessionChanges.length}次变更`);
+      });
+      
+      // ✅ 多会话提示
+      if (validSessions.length > 1) {
+        lines.push('');
+        lines.push('💡 点击可进行跨会话文件比较');
+      }
+    }
+    
+    return lines.join('\n');
+  }
+
   private createSessionTooltip(session: Session | undefined, changes: FileChange[]): string {
     if (!session) {return `${changes.length} changes`;}
     
@@ -501,6 +599,27 @@ export class EnhancedFileChangesProvider implements vscode.TreeDataProvider<File
     }
   }
 
+  private getEnhancedFileIcon(type: FileChange['changeType'], isMultiSession: boolean): vscode.ThemeIcon {
+    if (isMultiSession) {
+      // ✅ 多会话文件特殊图标
+      switch (type) {
+        case 'add':
+          return new vscode.ThemeIcon('diff-added', new vscode.ThemeColor('gitDecoration.addedResourceForeground'));
+        case 'modify':
+          return new vscode.ThemeIcon('git-merge', new vscode.ThemeColor('gitDecoration.modifiedResourceForeground'));
+        case 'delete':
+          return new vscode.ThemeIcon('diff-removed', new vscode.ThemeColor('gitDecoration.deletedResourceForeground'));
+        case 'rename':
+          return new vscode.ThemeIcon('diff-renamed', new vscode.ThemeColor('gitDecoration.renamedResourceForeground'));
+        default:
+          return new vscode.ThemeIcon('files', new vscode.ThemeColor('charts.purple'));
+      }
+    } else {
+      // 单会话使用标准图标
+      return this.getFileChangeIcon(type);
+    }
+  }
+
   private getSourceIcon(source: string): vscode.ThemeIcon {
     switch (source) {
       case 'CLI':
@@ -525,11 +644,21 @@ export class EnhancedFileChangesProvider implements vscode.TreeDataProvider<File
 
   private formatFileSize(bytes: number): string {
     if (bytes === 0) {return '0 B';}
-    
+
     const k = 1024;
     const sizes = ['B', 'KB', 'MB', 'GB'];
     const i = Math.floor(Math.log(bytes) / Math.log(k));
-    
+
     return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+  }
+
+  // 🔧 新增：显示文件差异
+  async showFileDiff(change: FileChange): Promise<void> {
+    this.logger(`[FILE-CHANGES-PROVIDER] Showing diff for file: ${change.fileUri.fsPath}`);
+    await this.unifiedDiffService.showFileDiff(change, {
+      title: 'File Change Diff',
+      autoFocus: false,
+      preserveFocus: true
+    });
   }
 }

@@ -21,6 +21,8 @@ export interface DiffOptions {
 export class VSCodeDiffService {
   private diffProvider: SIIDiffProvider;
   private logger: (message: string) => void;
+  // 🔧 临时重新启用以修复远程文件系统问题
+  private readonly DISABLE_LEGACY_DIFF = false;
 
   constructor(logger: (message: string) => void) {
     this.logger = logger;
@@ -48,6 +50,12 @@ export class VSCodeDiffService {
     newContent?: string,
     options?: DiffOptions
   ): Promise<void> {
+    // 🔧 禁用故障的"SII CLI Modified"弹窗
+    if (this.DISABLE_LEGACY_DIFF) {
+      this.logger(`[LEGACY-DIFF] Disabled: ${filePath} - using enhanced diff system instead`);
+      return;
+    }
+
     try {
       // 存储原始内容到虚拟文档
       const originalUri = this.diffProvider.storeOriginalContent(filePath, originalContent);
@@ -58,8 +66,22 @@ export class VSCodeDiffService {
         // 如果提供了新内容，创建临时虚拟文档
         targetUri = this.createTempContentUri(filePath, newContent);
       } else {
-        // 使用物理文件（适用于已经写入磁盘的情况）
-        targetUri = vscode.Uri.file(filePath);
+        // 🔧 修复：正确处理远程文件系统URI
+        try {
+          // 尝试通过VSCode工作区获取正确的URI
+          const workspaceFolder = vscode.workspace.getWorkspaceFolder(vscode.Uri.file(filePath));
+          if (workspaceFolder) {
+            // 计算相对路径并使用工作区URI
+            const relativePath = path.relative(workspaceFolder.uri.fsPath, filePath);
+            targetUri = vscode.Uri.joinPath(workspaceFolder.uri, relativePath);
+          } else {
+            // 回退到直接文件URI
+            targetUri = vscode.Uri.file(filePath);
+          }
+        } catch (error) {
+          this.logger(`Warning: Failed to resolve workspace URI for ${filePath}, using file URI: ${error}`);
+          targetUri = vscode.Uri.file(filePath);
+        }
       }
 
       // 生成diff标题
@@ -111,6 +133,12 @@ export class VSCodeDiffService {
     newContent: string,
     options?: DiffOptions
   ): Promise<void> {
+    // 🔧 禁用故障的"SII CLI Modified"弹窗
+    if (this.DISABLE_LEGACY_DIFF) {
+      this.logger(`[LEGACY-DIFF] Disabled creation diff: ${filePath} - using enhanced diff system instead`);
+      return;
+    }
+
     await this.showFileDiff(filePath, '', newContent, {
       ...options,
       title: options?.title || `${path.basename(filePath)} (Created by AI)`
@@ -125,6 +153,12 @@ export class VSCodeDiffService {
     originalContent: string,
     options?: DiffOptions
   ): Promise<void> {
+    // 🔧 禁用故障的"SII CLI Modified"弹窗
+    if (this.DISABLE_LEGACY_DIFF) {
+      this.logger(`[LEGACY-DIFF] Disabled deletion diff: ${filePath} - using enhanced diff system instead`);
+      return;
+    }
+
     // 创建空的目标URI
     const emptyUri = vscode.Uri.parse(`${SIIDiffProvider.getScheme()}:empty`);
     const originalUri = this.diffProvider.storeOriginalContent(filePath, originalContent);

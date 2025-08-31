@@ -5,13 +5,13 @@
  */
 
 import {
-  CountTokensParameters,
-  CountTokensResponse,
-  EmbedContentParameters,
-  EmbedContentResponse,
-  GenerateContentParameters,
-  GenerateContentResponse,
-  GoogleGenAI,
+    CountTokensParameters,
+    CountTokensResponse,
+    EmbedContentParameters,
+    EmbedContentResponse,
+    GenerateContentParameters,
+    GenerateContentResponse,
+    GoogleGenAI,
 } from '@google/genai';
 import { createCodeAssistContentGenerator } from '../code_assist/codeAssist.js';
 import { UserTierId } from '../code_assist/types.js';
@@ -44,7 +44,7 @@ export enum AuthType {
   USE_VERTEX_AI = 'vertex-ai',
   CLOUD_SHELL = 'cloud-shell',
   USE_OPENAI = 'openai',
-  USE_DAIR = 'dair',
+  USE_SII = 'sii',
 }
 
 export type ContentGeneratorConfig = {
@@ -132,8 +132,8 @@ export function createContentGeneratorConfig(
     return contentGeneratorConfig;
   }
 
-  if (authType === AuthType.USE_DAIR) {
-    // DAIR认证不需要在配置中指定token，会动态获取
+  if (authType === AuthType.USE_SII) {
+    // SII认证不需要在配置中指定token，会动态获取
     return contentGeneratorConfig;
   }
 
@@ -191,12 +191,12 @@ export async function createContentGenerator(
     return new OpenAIContentGenerator(config.apiKey, config.model, gcConfig);
   }
 
-  if (config.authType === AuthType.USE_DAIR) {
-    // Import DAIRContentGenerator dynamically to avoid circular dependencies
-    const { DAIRContentGenerator } = await import('./dairContentGenerator.js');
+  if (config.authType === AuthType.USE_SII) {
+    // Import SIIContentGenerator dynamically to avoid circular dependencies
+    const { SIIContentGenerator } = await import('./siiContentGenerator.js');
 
-    // Pass undefined for token since DAIR will acquire it dynamically
-    return new DAIRContentGenerator(
+    // Pass undefined for token since SII will acquire it dynamically
+    return new SIIContentGenerator(
       undefined,
       config.model,
       gcConfig,

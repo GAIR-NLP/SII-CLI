@@ -398,10 +398,10 @@ export class UiTelemetryService extends EventEmitter {
     }
 
     // Strategy 4: Auth type + model combination heuristics
-    // If using DAIR auth but calling a Gemini Flash model, it's likely internal
-    if (event.auth_type === 'dair' && isFlashModel) {
+    // If using SII auth but calling a Gemini Flash model, it's likely internal
+    if (event.auth_type === 'sii' && isFlashModel) {
       console.log(
-        `🎯 Internal call detected via auth/model mismatch: DAIR auth with Flash model ${event.model}`,
+        `🎯 Internal call detected via auth/model mismatch: SII auth with Flash model ${event.model}`,
       );
       return true;
     }

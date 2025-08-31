@@ -8,14 +8,14 @@ import { Type } from '@google/genai';
 import { Config } from '../config/config.js';
 import { getErrorMessage } from '../utils/errors.js';
 import { SchemaValidator } from '../utils/schemaValidator.js';
-import { DAIRCognitionsTool } from './dair-cognitions.js';
-import { DAIRWebSearchTool, DAIRWebSearchToolResult } from './dair-web-search.js';
+import { SIICognitionsTool } from './sii-cognitions.js';
+import { SIIWebSearchTool, SIIWebSearchToolResult } from './sii-web-search.js';
 import { BaseTool, Icon, ToolResult } from './tools.js';
 
 /**
- * Parameters for the DAIRHybridSearchTool.
+ * Parameters for the SIIHybridSearchTool.
  */
-export interface DAIRHybridSearchToolParams {
+export interface SIIHybridSearchToolParams {
   /**
    * Natural language query for web search (e.g., "latest artificial intelligence developments").
    * If not provided, web search will be skipped.
@@ -91,7 +91,7 @@ export interface HybridSearchResult {
 /**
  * Extended ToolResult for hybrid search with sources.
  */
-export interface DAIRHybridSearchToolResult extends ToolResult {
+export interface SIIHybridSearchToolResult extends ToolResult {
   sources?: HybridSearchResult[];
   searchStats?: {
     webResults: number;
@@ -102,21 +102,21 @@ export interface DAIRHybridSearchToolResult extends ToolResult {
 }
 
 /**
- * A tool that performs hybrid search combining web search and cognitions from DAIR backend.
+ * A tool that performs hybrid search combining web search and cognitions from SII backend.
  */
-export class DAIRHybridSearchTool extends BaseTool<
-  DAIRHybridSearchToolParams,
-  DAIRHybridSearchToolResult
+export class SIIHybridSearchTool extends BaseTool<
+  SIIHybridSearchToolParams,
+  SIIHybridSearchToolResult
 > {
-  static readonly Name: string = 'dair_hybrid_search';
-  private webSearchTool: DAIRWebSearchTool;
-  private cognitionsTool: DAIRCognitionsTool;
+  static readonly Name: string = 'sii_hybrid_search';
+  private webSearchTool: SIIWebSearchTool;
+  private cognitionsTool: SIICognitionsTool;
 
   constructor(private readonly config: Config) {
     super(
-      DAIRHybridSearchTool.Name,
+      SIIHybridSearchTool.Name,
       'SII Hybrid Search',
-      'Performs intelligent hybrid search combining web search and cognitions from DAIR backend. Use separate queries for different sources: natural language for web search, keywords for cognition search. Features advanced relevance scoring, comprehensive filtering options, and intelligent result merging with source diversity.',
+      'Performs intelligent hybrid search combining web search and cognitions from SII backend. Use separate queries for different sources: natural language for web search, keywords for cognition search. Features advanced relevance scoring, comprehensive filtering options, and intelligent result merging with source diversity.',
       Icon.Globe,
       {
         type: Type.OBJECT,
@@ -170,14 +170,14 @@ export class DAIRHybridSearchTool extends BaseTool<
     );
 
     // Initialize the underlying search tools
-    this.webSearchTool = new DAIRWebSearchTool(config);
-    this.cognitionsTool = new DAIRCognitionsTool(config);
+    this.webSearchTool = new SIIWebSearchTool(config);
+    this.cognitionsTool = new SIICognitionsTool(config);
   }
 
   /**
-   * Validates the parameters for the DAIRHybridSearchTool.
+   * Validates the parameters for the SIIHybridSearchTool.
    */
-  validateToolParams(params: DAIRHybridSearchToolParams): string | null {
+  validateToolParams(params: SIIHybridSearchToolParams): string | null {
     const errors = SchemaValidator.validate(this.schema.parameters, params);
     if (errors) {
       return errors;
@@ -214,18 +214,18 @@ export class DAIRHybridSearchTool extends BaseTool<
       return "The 'cognition_author_filter' parameter cannot be empty if provided.";
     }
 
-    // Check if we have credentials for DAIR authentication
-    const username = process.env.SII_DAIR_USERNAME;
-    const password = process.env.SII_DAIR_PASSWORD;
+    // Check if we have credentials for SII authentication
+    const username = process.env.SII_USERNAME;
+    const password = process.env.SII_PASSWORD;
 
     if (!username || !password) {
-      return 'DAIR credentials not found. Please set SII_DAIR_USERNAME and SII_DAIR_PASSWORD environment variables.';
+      return 'SII credentials not found. Please set SII_USERNAME and SII_PASSWORD environment variables.';
     }
 
     return null;
   }
 
-  getDescription(params: DAIRHybridSearchToolParams): string {
+  getDescription(params: SIIHybridSearchToolParams): string {
     const sources = [];
     const queries = [];
 
@@ -266,9 +266,9 @@ export class DAIRHybridSearchTool extends BaseTool<
   }
 
   async execute(
-    params: DAIRHybridSearchToolParams,
+    params: SIIHybridSearchToolParams,
     signal: AbortSignal,
-  ): Promise<DAIRHybridSearchToolResult> {
+  ): Promise<SIIHybridSearchToolResult> {
     const validationError = this.validateToolParams(params);
     if (validationError) {
       return {
@@ -421,7 +421,7 @@ export class DAIRHybridSearchTool extends BaseTool<
   ): Promise<HybridSearchResult[]> {
     try {
       const webSearchParams = { query };
-      const webSearchResult = await this.webSearchTool.execute(webSearchParams, signal) as DAIRWebSearchToolResult;
+      const webSearchResult = await this.webSearchTool.execute(webSearchParams, signal) as SIIWebSearchToolResult;
 
       if (!webSearchResult.sources || webSearchResult.sources.length === 0) {
         return [];
@@ -991,7 +991,7 @@ export class DAIRHybridSearchTool extends BaseTool<
     optimizations: string[];
   } {
     return {
-      name: 'DAIR Hybrid Search',
+      name: 'SII Hybrid Search',
       description: 'Advanced search combining web search and cognition knowledge base with intelligent query optimization',
       capabilities: [
         'Parallel web and cognition search',

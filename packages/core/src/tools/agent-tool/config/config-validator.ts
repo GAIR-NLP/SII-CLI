@@ -23,8 +23,8 @@ export class ConfigValidator {
     // Web operations
     'web_search',
     'web_fetch',
-    'dair_web_search',
-    'dair_web_fetch',
+    'sii_web_search',
+    'sii_web_fetch',
     
     // Shell operations
     'shell',
@@ -34,8 +34,8 @@ export class ConfigValidator {
     
     // Analysis tools
     'youtube_analyse',
-    'dair_deep_research',
-    'dair_hybrid_search',
+    'sii_deep_research',
+    'sii_hybrid_search',
   ]);
 
   /**

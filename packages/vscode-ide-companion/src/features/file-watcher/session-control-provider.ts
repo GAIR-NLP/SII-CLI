@@ -219,7 +219,7 @@ export class SessionControlProvider implements vscode.TreeDataProvider<SessionCo
         
         return {
           id: `session_${session.id}`,
-          label: `${isCurrent ? '⭐ ' : ''}${session.metadata.name || session.id.slice(-8)}`,
+          label: `${isCurrent ? '' : ''}${session.metadata.name || session.id.slice(-8)}`,
           description: `${session.type} • ${runningCommands}cmd • ${fileChanges}files`,
           tooltip: [
             `${isCurrent ? '★ CURRENT SESSION\n' : ''}`,

@@ -10,7 +10,7 @@ import * as path from 'path';
 import { ApprovalMode, Config } from '../config/config.js';
 import { getErrorMessage } from '../utils/errors.js';
 import { SchemaValidator } from '../utils/schemaValidator.js';
-import { DAIRClient } from './dair-client.js';
+import { SIIClient } from './sii-client.js';
 import {
     BaseTool,
     Icon,
@@ -21,9 +21,9 @@ import {
 } from './tools.js';
 
 /**
- * Parameters for the DAIRCognitionExtractUploadTool.
+ * Parameters for the SIICognitionExtractUploadTool.
  */
-export interface DAIRCognitionExtractUploadToolParams {
+export interface SIICognitionExtractUploadToolParams {
   /**
    * The URL to extract cognition from.
    */
@@ -88,24 +88,24 @@ interface CognitionExtractionResponse {
 }
 
 /**
- * A tool to extract cognition from URLs and upload to DAIR backend.
- * Only available when authenticated with DAIR.
+ * A tool to extract cognition from URLs and upload to SII backend.
+ * Only available when authenticated with SII.
  */
-export class DAIRCognitionExtractUploadTool extends BaseTool<
-  DAIRCognitionExtractUploadToolParams,
+export class SIICognitionExtractUploadTool extends BaseTool<
+  SIICognitionExtractUploadToolParams,
   ToolResult
 > {
-  static readonly Name: string = 'dair_cognition_extract_upload';
-  private dairClient: DAIRClient;
-  // Aliases to DAIRClient methods for easier usage and migration
+  static readonly Name: string = 'sii_cognition_extract_upload';
+  private siiClient: SIIClient;
+  // Aliases to SIIClient methods for easier usage and migration
   private ensureValidToken: (forceRefresh?: boolean) => Promise<string>;
   private makeRequestWithRetry: (requestFn: () => Promise<Response>) => Promise<Response>;
 
   constructor(private readonly config: Config) {
     super(
-      DAIRCognitionExtractUploadTool.Name,
+      SIICognitionExtractUploadTool.Name,
       'SII Cognition Extract & Upload',
-      'Extract cognition information from web URLs (including YouTube videos) and upload to DAIR backend. Automatically analyzes content, generates structured cognition data with bilingual support, saves to the cognition database, and optionally saves raw content to local files. Supports YouTube transcript extraction and various content types. Only available when authenticated with DAIR.',
+      'Extract cognition information from web URLs (including YouTube videos) and upload to SII backend. Automatically analyzes content, generates structured cognition data with bilingual support, saves to the cognition database, and optionally saves raw content to local files. Supports YouTube transcript extraction and various content types. Only available when authenticated with SII.',
       Icon.LightBulb,
       {
         type: Type.OBJECT,
@@ -136,18 +136,18 @@ export class DAIRCognitionExtractUploadTool extends BaseTool<
       },
     );
 
-    const dairBase = process.env.SII_DAIR_BASE_URL || 'https://hk.opensii.ai/backend';
-    this.dairClient = new DAIRClient(this.config, dairBase);
-    this.ensureValidToken = this.dairClient.ensureValidToken.bind(this.dairClient);
-    this.makeRequestWithRetry = this.dairClient.makeRequestWithRetry.bind(this.dairClient);
+    const siiBase = process.env.SII_BASE_URL || 'https://hk.opensii.ai/backend';
+    this.siiClient = new SIIClient(this.config, siiBase);
+    this.ensureValidToken = this.siiClient.ensureValidToken.bind(this.siiClient);
+    this.makeRequestWithRetry = this.siiClient.makeRequestWithRetry.bind(this.siiClient);
   }
 
   /**
-   * Validates the parameters for the DAIRCognitionExtractUploadTool.
+   * Validates the parameters for the SIICognitionExtractUploadTool.
    * @param params The parameters to validate
    * @returns An error message string if validation fails, null if valid
    */
-  validateToolParams(params: DAIRCognitionExtractUploadToolParams): string | null {
+  validateToolParams(params: SIICognitionExtractUploadToolParams): string | null {
     const errors = SchemaValidator.validate(this.schema.parameters, params);
     if (errors) {
       return errors;
@@ -173,17 +173,17 @@ export class DAIRCognitionExtractUploadTool extends BaseTool<
     }
 
     // Check if we have credentials to acquire token
-    const username = process.env.SII_DAIR_USERNAME;
-    const password = process.env.SII_DAIR_PASSWORD;
+    const username = process.env.SII_USERNAME;
+    const password = process.env.SII_PASSWORD;
 
     if (!username || !password) {
-      return 'DAIR credentials not found. Please set SII_DAIR_USERNAME and SII_DAIR_PASSWORD environment variables.';
+      return 'SII credentials not found. Please set SII_USERNAME and SII_PASSWORD environment variables.';
     }
 
     return null;
   }
 
-  getDescription(params: DAIRCognitionExtractUploadToolParams): string {
+  getDescription(params: SIICognitionExtractUploadToolParams): string {
     return `Extracting cognition from URL: "${params.url}"`;
   }
 
@@ -191,7 +191,7 @@ export class DAIRCognitionExtractUploadTool extends BaseTool<
    * Handles the confirmation prompt for content extraction options.
    */
   async shouldConfirmExecute(
-    params: DAIRCognitionExtractUploadToolParams,
+    params: SIICognitionExtractUploadToolParams,
     abortSignal: AbortSignal,
   ): Promise<ToolCallConfirmationDetails | false> {
     // Skip confirmation in auto mode
@@ -381,7 +381,7 @@ ${rawContent}
   }
 
   async execute(
-    params: DAIRCognitionExtractUploadToolParams,
+    params: SIICognitionExtractUploadToolParams,
     signal: AbortSignal,
   ): Promise<ToolResult> {
     const validationError = this.validateToolParams(params);
@@ -649,13 +649,13 @@ ${rawContent}
   }
 
   /**
-   * Extract cognition from the provided URL using DAIR backend API
+   * Extract cognition from the provided URL using SII backend API
    */
   private async extractCognition(
-    params: DAIRCognitionExtractUploadToolParams,
+    params: SIICognitionExtractUploadToolParams,
     signal: AbortSignal,
   ): Promise<CognitionExtractionResponse> {
-    const extractionUrl = `${this.dairClient.getBaseUrl()}/engineer/extract-cognition-from-url`;
+    const extractionUrl = `${this.siiClient.getBaseUrl()}/engineer/extract-cognition-from-url`;
 
     const requestBody: any = {
       url: params.url,

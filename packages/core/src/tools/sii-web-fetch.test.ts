@@ -4,15 +4,15 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { DAIRWebFetchTool } from './dair-web-fetch.js';
-import { Config, ApprovalMode } from '../config/config.js';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApprovalMode, Config } from '../config/config.js';
+import { SIIWebFetchTool } from './sii-web-fetch.js';
 import { ToolConfirmationOutcome } from './tools.js';
 
 // Mock fetch globally
 global.fetch = vi.fn();
 
-describe('DAIRWebFetchTool', () => {
+describe('SIIWebFetchTool', () => {
   const mockConfig = {
     getApprovalMode: vi.fn(),
     setApprovalMode: vi.fn(),
@@ -22,38 +22,38 @@ describe('DAIRWebFetchTool', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     // Reset environment variables
-    delete process.env.SII_DAIR_USERNAME;
-    delete process.env.SII_DAIR_PASSWORD;
-    delete process.env.SII_DAIR_TOKEN;
-    delete process.env.SII_DAIR_BASE_URL;
+    delete process.env.SII_USERNAME;
+    delete process.env.SII_PASSWORD;
+    delete process.env.SII_TOKEN;
+    delete process.env.SII_BASE_URL;
   });
 
   describe('validateParams', () => {
     it('should return error if prompt is empty', () => {
-      const tool = new DAIRWebFetchTool(mockConfig);
+      const tool = new SIIWebFetchTool(mockConfig);
       const result = tool.validateParams({ prompt: '' });
       expect(result).toContain('cannot be empty');
     });
 
     it('should return error if no URL in prompt', () => {
-      const tool = new DAIRWebFetchTool(mockConfig);
+      const tool = new SIIWebFetchTool(mockConfig);
       const result = tool.validateParams({ prompt: 'no url here' });
       expect(result).toContain('must contain at least one valid URL');
     });
 
-    it('should return error if no DAIR credentials', () => {
-      const tool = new DAIRWebFetchTool(mockConfig);
+    it('should return error if no SII credentials', () => {
+      const tool = new SIIWebFetchTool(mockConfig);
       const result = tool.validateParams({
         prompt: 'fetch https://example.com',
       });
-      expect(result).toContain('DAIR credentials not found');
+      expect(result).toContain('SII credentials not found');
     });
 
     it('should return null for valid params with credentials', () => {
-      process.env.SII_DAIR_USERNAME = 'testuser';
-      process.env.SII_DAIR_PASSWORD = 'testpass';
+      process.env.SII_USERNAME = 'testuser';
+      process.env.SII_PASSWORD = 'testpass';
 
-      const tool = new DAIRWebFetchTool(mockConfig);
+      const tool = new SIIWebFetchTool(mockConfig);
       const result = tool.validateParams({
         prompt: 'fetch https://example.com',
       });
@@ -63,18 +63,18 @@ describe('DAIRWebFetchTool', () => {
 
   describe('shouldConfirmExecute', () => {
     beforeEach(() => {
-      process.env.SII_DAIR_USERNAME = 'testuser';
-      process.env.SII_DAIR_PASSWORD = 'testpass';
+      process.env.SII_USERNAME = 'testuser';
+      process.env.SII_PASSWORD = 'testpass';
     });
 
     it('should return confirmation details with the correct prompt and urls', async () => {
-      const tool = new DAIRWebFetchTool(mockConfig);
+      const tool = new SIIWebFetchTool(mockConfig);
       const params = { prompt: 'fetch https://example.com' };
       const confirmationDetails = await tool.shouldConfirmExecute(params);
 
       expect(confirmationDetails).toEqual({
         type: 'info',
-        title: 'Confirm DAIR Web Fetch',
+        title: 'Confirm SII Web Fetch',
         prompt: 'fetch https://example.com',
         urls: ['https://example.com'],
         onConfirm: expect.any(Function),
@@ -82,7 +82,7 @@ describe('DAIRWebFetchTool', () => {
     });
 
     it('should convert github urls to raw format', async () => {
-      const tool = new DAIRWebFetchTool(mockConfig);
+      const tool = new SIIWebFetchTool(mockConfig);
       const params = {
         prompt:
           'fetch https://github.com/google/gemini-react/blob/main/README.md',
@@ -91,7 +91,7 @@ describe('DAIRWebFetchTool', () => {
 
       expect(confirmationDetails).toEqual({
         type: 'info',
-        title: 'Confirm DAIR Web Fetch',
+        title: 'Confirm SII Web Fetch',
         prompt:
           'fetch https://github.com/google/gemini-react/blob/main/README.md',
         urls: [
@@ -102,7 +102,7 @@ describe('DAIRWebFetchTool', () => {
     });
 
     it('should return false if approval mode is AUTO_EDIT', async () => {
-      const tool = new DAIRWebFetchTool({
+      const tool = new SIIWebFetchTool({
         ...mockConfig,
         getApprovalMode: () => ApprovalMode.AUTO_EDIT,
       } as unknown as Config);
@@ -114,7 +114,7 @@ describe('DAIRWebFetchTool', () => {
 
     it('should call setApprovalMode when onConfirm is called with ProceedAlways', async () => {
       const setApprovalMode = vi.fn();
-      const tool = new DAIRWebFetchTool({
+      const tool = new SIIWebFetchTool({
         ...mockConfig,
         setApprovalMode,
       } as unknown as Config);
@@ -137,12 +137,12 @@ describe('DAIRWebFetchTool', () => {
 
   describe('execute', () => {
     beforeEach(() => {
-      process.env.SII_DAIR_USERNAME = 'testuser';
-      process.env.SII_DAIR_PASSWORD = 'testpass';
+      process.env.SII_USERNAME = 'testuser';
+      process.env.SII_PASSWORD = 'testpass';
     });
 
     it('should return error for invalid params', async () => {
-      const tool = new DAIRWebFetchTool(mockConfig);
+      const tool = new SIIWebFetchTool(mockConfig);
       const result = await tool.execute(
         { prompt: '' },
         new AbortController().signal,
@@ -152,7 +152,7 @@ describe('DAIRWebFetchTool', () => {
     });
 
     it('should return error if no URLs found', async () => {
-      const tool = new DAIRWebFetchTool(mockConfig);
+      const tool = new SIIWebFetchTool(mockConfig);
       const result = await tool.execute(
         { prompt: 'no urls here' },
         new AbortController().signal,
@@ -161,7 +161,7 @@ describe('DAIRWebFetchTool', () => {
       expect(result.llmContent).toContain('No URL found');
     });
 
-    it('should successfully fetch content from DAIR API', async () => {
+    it('should successfully fetch content from SII API', async () => {
       // Mock successful authentication
       (global.fetch as any).mockImplementation((url: string) => {
         if (url.includes('/auth/login')) {
@@ -183,7 +183,7 @@ describe('DAIRWebFetchTool', () => {
         return Promise.reject(new Error('Unexpected URL'));
       });
 
-      const tool = new DAIRWebFetchTool(mockConfig);
+      const tool = new SIIWebFetchTool(mockConfig);
       const result = await tool.execute(
         { prompt: 'fetch https://example.com' },
         new AbortController().signal,
@@ -192,7 +192,7 @@ describe('DAIRWebFetchTool', () => {
       expect(result.llmContent).toContain('Successfully fetched content');
       expect(result.llmContent).toContain('Test content from the webpage');
       expect(result.returnDisplay).toContain(
-        'Content processed from 1 URL(s) via DAIR',
+        'Content processed from 1 URL(s) via SII',
       );
     });
 
@@ -209,7 +209,7 @@ describe('DAIRWebFetchTool', () => {
         return Promise.reject(new Error('Unexpected URL'));
       });
 
-      const tool = new DAIRWebFetchTool(mockConfig);
+      const tool = new SIIWebFetchTool(mockConfig);
       const result = await tool.execute(
         { prompt: 'fetch https://example.com' },
         new AbortController().signal,
@@ -237,7 +237,7 @@ describe('DAIRWebFetchTool', () => {
         return Promise.reject(new Error('Unexpected URL'));
       });
 
-      const tool = new DAIRWebFetchTool(mockConfig);
+      const tool = new SIIWebFetchTool(mockConfig);
       const result = await tool.execute(
         { prompt: 'fetch https://example.com' },
         new AbortController().signal,
@@ -249,12 +249,12 @@ describe('DAIRWebFetchTool', () => {
 
   describe('getDescription', () => {
     it('should return description with truncated prompt', () => {
-      const tool = new DAIRWebFetchTool(mockConfig);
+      const tool = new SIIWebFetchTool(mockConfig);
       const longPrompt = 'a'.repeat(150);
       const description = tool.getDescription({ prompt: longPrompt });
 
       expect(description).toContain(
-        'Processing URLs and instructions via DAIR',
+        'Processing URLs and instructions via SII',
       );
       expect(description.length).toBeLessThan(200);
     });

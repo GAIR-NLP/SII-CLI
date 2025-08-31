@@ -286,6 +286,11 @@ export class IDEServer {
               // 重复操作，直接跳过，不进行后续处理
             } else {
               this.log(`[MCP-INTERCEPT] Processing new MCP operation (${deduplicationResult.operationKey}) for file: ${fileChangeEvent.filePath}`);
+              // 🔧 调试：检查原始内容数据
+              this.log(`[MCP-INTERCEPT] Original content available: ${!!fileChangeEvent.originalContent} (${fileChangeEvent.originalContent?.length || 0} chars)`);
+              this.log(`[MCP-INTERCEPT] New content available: ${!!fileChangeEvent.newContent} (${fileChangeEvent.newContent?.length || 0} chars)`);
+              this.log(`[MCP-INTERCEPT] Original content value: ${JSON.stringify(fileChangeEvent.originalContent?.substring(0, 100) || 'undefined')}`);
+              this.log(`[MCP-INTERCEPT] New content value: ${JSON.stringify(fileChangeEvent.newContent?.substring(0, 100) || 'undefined')}`);
 
               const siiNotification: SIIFileChangeNotification = {
                 type: 'sii-cli-file-change',
@@ -302,7 +307,8 @@ export class IDEServer {
                   relativePath: fileChangeEvent.filePath.replace(process.cwd(), '').slice(1),
                   type: fileChangeEvent.changeType as any,
                   reason: 'SII CLI operation via MCP',
-                  diff: fileChangeEvent.originalContent && fileChangeEvent.newContent ? {
+                  // 🔧 修复：正确处理新文件创建（originalContent可能是空字符串）
+                  diff: (fileChangeEvent.originalContent !== undefined && fileChangeEvent.newContent !== undefined) ? {
                     before: fileChangeEvent.originalContent,
                     after: fileChangeEvent.newContent,
                     unified: fileChangeEvent.diff
@@ -315,6 +321,13 @@ export class IDEServer {
               };
 
               this.log(`[MCP-INTERCEPT] Converting to SII notification format for file: ${fileChangeEvent.filePath}`);
+              // 🔧 调试：检查转换后的SII通知
+              const diffCreated = siiNotification.changes[0].diff !== undefined;
+              this.log(`[MCP-INTERCEPT] SII notification diff created: ${diffCreated}`);
+              if (diffCreated) {
+                this.log(`[MCP-INTERCEPT] SII diff before: ${!!siiNotification.changes[0].diff?.before} (${siiNotification.changes[0].diff?.before?.length || 0} chars)`);
+                this.log(`[MCP-INTERCEPT] SII diff after: ${!!siiNotification.changes[0].diff?.after} (${siiNotification.changes[0].diff?.after?.length || 0} chars)`);
+              }
               this.handleSIIFileChangeNotification(siiNotification);
             }
             
@@ -567,6 +580,34 @@ export class IDEServer {
       }
     });
 
+    // 🔧 新增：CLI命令记录端点
+    app.post('/api/command/record', (req: Request, res: Response) => {
+      try {
+        const commandData = req.body;
+        this.log(`[COMMAND] CLI command record notification received:`);
+        this.log(`   - Command: ${commandData.command}`);
+        this.log(`   - Operation Type: ${commandData.operationType}`);
+        this.log(`   - Session ID: ${commandData.sessionId || 'none'}`);
+
+        // 通知文件监控器记录命令
+        this.handleCliCommandRecord(commandData);
+
+        res.json({
+          success: true,
+          message: 'Command record notification processed successfully',
+          commandId: commandData.commandId || `cmd-${Date.now()}`
+        });
+        this.log(`[COMMAND] ✅ Command record processed: ${commandData.command}`);
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+        this.log(`[COMMAND] ❌ Command record failed: ${errorMessage}`);
+        res.status(500).json({
+          success: false,
+          message: errorMessage
+        });
+      }
+    });
+
     // CLI会话管理端点
     app.post('/api/session/start', (req: Request, res: Response) => {
       try {
@@ -731,6 +772,25 @@ export class IDEServer {
       sessionId: sessionData.sessionId,
       exitCode: sessionData.exitCode || 0,
       timestamp: Date.now()
+    } as any);
+  }
+
+  /**
+   * 🔧 新增：处理CLI命令记录通知
+   */
+  private handleCliCommandRecord(commandData: any): void {
+    this.log(`[COMMAND] Processing CLI command record: ${commandData.command}`);
+
+    // 发射命令记录事件给文件监控器
+    this.fileChangeEmitter.fire({
+      type: 'cli-command-record',
+      sessionId: commandData.sessionId,
+      command: commandData.command,
+      operationType: commandData.operationType,
+      output: commandData.output,
+      status: commandData.status || 'success',
+      timestamp: Date.now(),
+      workingDirectory: commandData.workingDirectory
     } as any);
   }
 

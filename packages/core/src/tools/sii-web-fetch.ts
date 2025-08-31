@@ -8,7 +8,7 @@ import { Type } from '@google/genai';
 import { ApprovalMode, Config } from '../config/config.js';
 import { getErrorMessage } from '../utils/errors.js';
 import { SchemaValidator } from '../utils/schemaValidator.js';
-import { DAIRClient } from './dair-client.js';
+import { SIIClient } from './sii-client.js';
 import {
     BaseTool,
     Icon,
@@ -24,9 +24,9 @@ function extractUrls(text: string): string[] {
 }
 
 /**
- * Parameters for the DAIRWebFetchTool.
+ * Parameters for the SIIWebFetchTool.
  */
-export interface DAIRWebFetchToolParams {
+export interface SIIWebFetchToolParams {
   /**
    * The prompt containing URL(s) (up to 20) and instructions for processing their content.
    */
@@ -34,24 +34,24 @@ export interface DAIRWebFetchToolParams {
 }
 
 /**
- * A tool to fetch web content using DAIR backend browse API.
+ * A tool to fetch web content using SII backend browse API.
  */
-export class DAIRWebFetchTool extends BaseTool<
-  DAIRWebFetchToolParams,
+export class SIIWebFetchTool extends BaseTool<
+  SIIWebFetchToolParams,
   ToolResult
 > {
-  static readonly Name: string = 'dair_web_fetch';
-  private dairBaseUrl: string;
-  private dairToken: string | null = null;
-  private dairClient: DAIRClient;
+  static readonly Name: string = 'sii_web_fetch';
+  private siiBaseUrl: string;
+  private siiToken: string | null = null;
+  private siiClient: SIIClient;
   private ensureValidToken: (forceRefresh?: boolean) => Promise<string>;
   private makeRequestWithRetry: (requestFn: () => Promise<Response>) => Promise<Response>;
 
   constructor(private readonly config: Config) {
     super(
-      DAIRWebFetchTool.Name,
+      SIIWebFetchTool.Name,
       'SII Web Fetch',
-      "Processes content from URL(s), including local and private network addresses (e.g., localhost), embedded in a prompt using DAIR backend service. Include up to 20 URLs and instructions (e.g., summarize, extract specific data) directly in the 'prompt' parameter.",
+      "Processes content from URL(s), including local and private network addresses (e.g., localhost), embedded in a prompt using SII backend service. Include up to 20 URLs and instructions (e.g., summarize, extract specific data) directly in the 'prompt' parameter.",
       Icon.Globe,
       {
         properties: {
@@ -66,19 +66,19 @@ export class DAIRWebFetchTool extends BaseTool<
       },
     );
 
-  this.dairBaseUrl = process.env.SII_DAIR_BASE_URL || 'https://hk.opensii.ai/backend';
-  this.dairToken = null; // Will be acquired dynamically
-  this.dairClient = new DAIRClient(this.config, this.dairBaseUrl);
-  this.ensureValidToken = this.dairClient.ensureValidToken.bind(this.dairClient);
-  this.makeRequestWithRetry = this.dairClient.makeRequestWithRetry.bind(this.dairClient);
+  this.siiBaseUrl = process.env.SII_BASE_URL || 'https://hk.opensii.ai/backend';
+  this.siiToken = null; // Will be acquired dynamically
+  this.siiClient = new SIIClient(this.config, this.siiBaseUrl);
+  this.ensureValidToken = this.siiClient.ensureValidToken.bind(this.siiClient);
+  this.makeRequestWithRetry = this.siiClient.makeRequestWithRetry.bind(this.siiClient);
   }
 
   /**
-   * Ensure we have a valid DAIR authentication token
+   * Ensure we have a valid SII authentication token
    */
-  // 使用 DAIRClient 管理 token 与请求重试逻辑
+  // 使用 SIIClient 管理 token 与请求重试逻辑
 
-  validateParams(params: DAIRWebFetchToolParams): string | null {
+  validateParams(params: SIIWebFetchToolParams): string | null {
     const errors = SchemaValidator.validate(this.schema.parameters, params);
     if (errors) {
       return errors;
@@ -94,26 +94,26 @@ export class DAIRWebFetchTool extends BaseTool<
     }
 
     // Check if we have credentials to acquire token
-    const username = process.env.SII_DAIR_USERNAME;
-    const password = process.env.SII_DAIR_PASSWORD;
+    const username = process.env.SII_USERNAME;
+    const password = process.env.SII_PASSWORD;
 
     if (!username || !password) {
-      return 'DAIR credentials not found. Please set SII_DAIR_USERNAME and SII_DAIR_PASSWORD environment variables.';
+      return 'SII credentials not found. Please set SII_USERNAME and SII_PASSWORD environment variables.';
     }
 
     return null;
   }
 
-  getDescription(params: DAIRWebFetchToolParams): string {
+  getDescription(params: SIIWebFetchToolParams): string {
     const displayPrompt =
       params.prompt.length > 100
         ? params.prompt.substring(0, 97) + '...'
         : params.prompt;
-    return `Processing URLs and instructions via DAIR from prompt: "${displayPrompt}"`;
+    return `Processing URLs and instructions via SII from prompt: "${displayPrompt}"`;
   }
 
   async shouldConfirmExecute(
-    params: DAIRWebFetchToolParams,
+    params: SIIWebFetchToolParams,
   ): Promise<ToolCallConfirmationDetails | false> {
     if (this.config.getApprovalMode() === ApprovalMode.AUTO_EDIT) {
       return false;
@@ -137,7 +137,7 @@ export class DAIRWebFetchTool extends BaseTool<
 
     return {
       type: 'info',
-      title: 'Confirm DAIR Web Fetch',
+      title: 'Confirm SII Web Fetch',
       prompt: params.prompt,
       urls,
       onConfirm: async (outcome: ToolConfirmationOutcome) => {
@@ -149,21 +149,21 @@ export class DAIRWebFetchTool extends BaseTool<
   }
 
   /**
-   * Browse a specific URL using DAIR backend
+   * Browse a specific URL using SII backend
    */
   private async browseUrl(
     url: string,
     signal: AbortSignal,
   ): Promise<string | null> {
-  const browseUrl = `${this.dairClient.getBaseUrl()}/engineer/browse`;
+  const browseUrl = `${this.siiClient.getBaseUrl()}/engineer/browse`;
 
     const requestBody = {
       url,
     };
 
     try {
-      const response = await this.dairClient.makeRequestWithRetry(async () => {
-        const token = await this.dairClient.ensureValidToken();
+      const response = await this.siiClient.makeRequestWithRetry(async () => {
+        const token = await this.siiClient.ensureValidToken();
         return fetch(browseUrl, {
           method: 'POST',
           headers: {
@@ -177,7 +177,7 @@ export class DAIRWebFetchTool extends BaseTool<
 
       if (!response.ok) {
         console.warn(
-          `DAIR browse API returned status ${response.status} for URL: ${url}`,
+          `SII browse API returned status ${response.status} for URL: ${url}`,
         );
         return null;
       }
@@ -196,7 +196,7 @@ export class DAIRWebFetchTool extends BaseTool<
   }
 
   async execute(
-    params: DAIRWebFetchToolParams,
+    params: SIIWebFetchToolParams,
     signal: AbortSignal,
   ): Promise<ToolResult> {
     const validationError = this.validateParams(params);
@@ -263,10 +263,10 @@ export class DAIRWebFetchTool extends BaseTool<
 
       return {
         llmContent: responseText,
-        returnDisplay: `Content processed from ${successfulFetches.length} URL(s) via DAIR.`,
+        returnDisplay: `Content processed from ${successfulFetches.length} URL(s) via SII.`,
       };
     } catch (error: unknown) {
-      const errorMessage = `Error processing web content via DAIR for prompt "${userPrompt.substring(
+      const errorMessage = `Error processing web content via SII for prompt "${userPrompt.substring(
         0,
         50,
       )}...": ${getErrorMessage(error)}`;

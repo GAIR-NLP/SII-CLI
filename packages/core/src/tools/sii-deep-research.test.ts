@@ -6,12 +6,12 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Config } from '../config/config.js';
-import { DAIRDeepResearchTool } from './dair-deep-research.js';
+import { SIIDeepResearchTool } from './sii-deep-research.js';
 
 // Mock fetch globally
 global.fetch = vi.fn();
 
-describe('DAIRDeepResearchTool', () => {
+describe('SIIDeepResearchTool', () => {
   const mockConfig = {
     getApprovalMode: vi.fn(),
     setApprovalMode: vi.fn(),
@@ -21,15 +21,15 @@ describe('DAIRDeepResearchTool', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     // Reset environment variables
-    delete process.env.SII_DAIR_USERNAME;
-    delete process.env.SII_DAIR_PASSWORD;
-    delete process.env.SII_DAIR_TOKEN;
-    delete process.env.SII_DAIR_BASE_URL;
+    delete process.env.SII_USERNAME;
+    delete process.env.SII_PASSWORD;
+    delete process.env.SII_TOKEN;
+    delete process.env.SII_BASE_URL;
   });
 
   describe('validateToolParams', () => {
     it('should return error if research_question is empty for start action', () => {
-      const tool = new DAIRDeepResearchTool(mockConfig);
+      const tool = new SIIDeepResearchTool(mockConfig);
       const result = tool.validateToolParams({ 
         action: 'start',
         research_question: '' 
@@ -38,7 +38,7 @@ describe('DAIRDeepResearchTool', () => {
     });
 
     it('should return error if session_id is missing for history action', () => {
-      const tool = new DAIRDeepResearchTool(mockConfig);
+      const tool = new SIIDeepResearchTool(mockConfig);
       const result = tool.validateToolParams({
         action: 'history'
       });
@@ -46,7 +46,7 @@ describe('DAIRDeepResearchTool', () => {
     });
 
     it('should return error if target_phase is missing for extract_phase_info action', () => {
-      const tool = new DAIRDeepResearchTool(mockConfig);
+      const tool = new SIIDeepResearchTool(mockConfig);
       const result = tool.validateToolParams({ 
         action: 'extract_phase_info',
         session_id: 'test-session'
@@ -55,7 +55,7 @@ describe('DAIRDeepResearchTool', () => {
     });
 
     it('should return error if limit is out of range', () => {
-      const tool = new DAIRDeepResearchTool(mockConfig);
+      const tool = new SIIDeepResearchTool(mockConfig);
       const result = tool.validateToolParams({ 
         action: 'history',
         session_id: 'test-session',
@@ -64,17 +64,17 @@ describe('DAIRDeepResearchTool', () => {
       expect(result).toContain('between 1 and 1000');
     });
 
-    it('should return error if no DAIR credentials for non-health actions', () => {
-      const tool = new DAIRDeepResearchTool(mockConfig);
+    it('should return error if no SII credentials for non-health actions', () => {
+      const tool = new SIIDeepResearchTool(mockConfig);
       const result = tool.validateToolParams({
         action: 'start',
         research_question: 'Test question'
       });
-      expect(result).toContain('DAIR credentials not found');
+      expect(result).toContain('SII credentials not found');
     });
 
     it('should allow health check without credentials', () => {
-      const tool = new DAIRDeepResearchTool(mockConfig);
+      const tool = new SIIDeepResearchTool(mockConfig);
       const result = tool.validateToolParams({
         action: 'health'
       });
@@ -82,10 +82,10 @@ describe('DAIRDeepResearchTool', () => {
     });
 
     it('should return error for invalid target_phase', () => {
-      process.env.SII_DAIR_USERNAME = 'test';
-      process.env.SII_DAIR_PASSWORD = 'test';
+      process.env.SII_USERNAME = 'test';
+      process.env.SII_PASSWORD = 'test';
 
-      const tool = new DAIRDeepResearchTool(mockConfig);
+      const tool = new SIIDeepResearchTool(mockConfig);
       const result = tool.validateToolParams({
         action: 'extract_phase_info',
         session_id: 'test-session',
@@ -95,10 +95,10 @@ describe('DAIRDeepResearchTool', () => {
     });
 
     it('should return error for invalid language', () => {
-      process.env.SII_DAIR_USERNAME = 'test';
-      process.env.SII_DAIR_PASSWORD = 'test';
+      process.env.SII_USERNAME = 'test';
+      process.env.SII_PASSWORD = 'test';
 
-      const tool = new DAIRDeepResearchTool(mockConfig);
+      const tool = new SIIDeepResearchTool(mockConfig);
       const result = tool.validateToolParams({
         action: 'start',
         research_question: 'Test question',
@@ -108,13 +108,13 @@ describe('DAIRDeepResearchTool', () => {
     });
 
     it('should return null for valid start parameters with credentials', () => {
-      process.env.SII_DAIR_USERNAME = 'test';
-      process.env.SII_DAIR_PASSWORD = 'test';
+      process.env.SII_USERNAME = 'test';
+      process.env.SII_PASSWORD = 'test';
 
-      const tool = new DAIRDeepResearchTool(mockConfig);
+      const tool = new SIIDeepResearchTool(mockConfig);
       const result = tool.validateToolParams({
         action: 'start',
-        research_question: 'How does DAIR deep research work?',
+        research_question: 'How does SII deep research work?',
         language: 'zh'
       });
       expect(result).toBeNull();
@@ -123,7 +123,7 @@ describe('DAIRDeepResearchTool', () => {
 
   describe('getDescription', () => {
     it('should return correct description for start action', () => {
-      const tool = new DAIRDeepResearchTool(mockConfig);
+      const tool = new SIIDeepResearchTool(mockConfig);
       const description = tool.getDescription({
         action: 'start',
         research_question: 'Test question'
@@ -133,15 +133,15 @@ describe('DAIRDeepResearchTool', () => {
     });
 
     it('should return correct description for health action', () => {
-      const tool = new DAIRDeepResearchTool(mockConfig);
+      const tool = new SIIDeepResearchTool(mockConfig);
       const description = tool.getDescription({
         action: 'health'
       });
-      expect(description).toContain('Checking DAIR Deep Research service health');
+      expect(description).toContain('Checking SII Deep Research service health');
     });
 
     it('should return correct description for phase_analysis action', () => {
-      const tool = new DAIRDeepResearchTool(mockConfig);
+      const tool = new SIIDeepResearchTool(mockConfig);
       const description = tool.getDescription({
         action: 'phase_analysis',
         session_id: 'test-session'
@@ -151,7 +151,7 @@ describe('DAIRDeepResearchTool', () => {
     });
 
     it('should return correct description for extract_phase_info action', () => {
-      const tool = new DAIRDeepResearchTool(mockConfig);
+      const tool = new SIIDeepResearchTool(mockConfig);
       const description = tool.getDescription({
         action: 'extract_phase_info',
         session_id: 'test-session',
@@ -162,7 +162,7 @@ describe('DAIRDeepResearchTool', () => {
     });
 
     it('should return correct description for monitor action', () => {
-      const tool = new DAIRDeepResearchTool(mockConfig);
+      const tool = new SIIDeepResearchTool(mockConfig);
       const description = tool.getDescription({
         action: 'monitor',
         session_id: 'test-session'
@@ -172,7 +172,7 @@ describe('DAIRDeepResearchTool', () => {
     });
 
     it('should return correct description for milestone_summary action', () => {
-      const tool = new DAIRDeepResearchTool(mockConfig);
+      const tool = new SIIDeepResearchTool(mockConfig);
       const description = tool.getDescription({
         action: 'milestone_summary',
         session_id: 'test-session'
@@ -182,7 +182,7 @@ describe('DAIRDeepResearchTool', () => {
     });
 
     it('should return correct description for save_results action', () => {
-      const tool = new DAIRDeepResearchTool(mockConfig);
+      const tool = new SIIDeepResearchTool(mockConfig);
       const description = tool.getDescription({
         action: 'save_results',
         session_id: 'test-session'
@@ -194,13 +194,13 @@ describe('DAIRDeepResearchTool', () => {
 
   describe('execute', () => {
     beforeEach(() => {
-      process.env.SII_DAIR_USERNAME = 'test';
-      process.env.SII_DAIR_PASSWORD = 'test';
-      process.env.SII_DAIR_BASE_URL = 'https://hk.opensii.ai/backend';
+      process.env.SII_USERNAME = 'test';
+      process.env.SII_PASSWORD = 'test';
+      process.env.SII_BASE_URL = 'https://hk.opensii.ai/backend';
     });
 
     it('should handle validation errors', async () => {
-      const tool = new DAIRDeepResearchTool(mockConfig);
+      const tool = new SIIDeepResearchTool(mockConfig);
       const signal = new AbortController().signal;
       
       const result = await tool.execute({
@@ -212,7 +212,7 @@ describe('DAIRDeepResearchTool', () => {
     });
 
     it('should handle unknown actions', async () => {
-      const tool = new DAIRDeepResearchTool(mockConfig);
+      const tool = new SIIDeepResearchTool(mockConfig);
       const signal = new AbortController().signal;
 
       const result = await tool.execute({
@@ -225,7 +225,7 @@ describe('DAIRDeepResearchTool', () => {
     });
 
     it('should handle health check action', async () => {
-      const tool = new DAIRDeepResearchTool(mockConfig);
+      const tool = new SIIDeepResearchTool(mockConfig);
       const signal = new AbortController().signal;
 
       // Mock successful health check response
@@ -256,7 +256,7 @@ describe('DAIRDeepResearchTool', () => {
 
   describe('formatMilestoneType', () => {
     it('should format known milestone types correctly', () => {
-      const tool = new DAIRDeepResearchTool(mockConfig);
+      const tool = new SIIDeepResearchTool(mockConfig);
       // Access private method for testing
       const formatMethod = (tool as any).formatMilestoneType.bind(tool);
       
@@ -267,7 +267,7 @@ describe('DAIRDeepResearchTool', () => {
     });
 
     it('should return original type for unknown milestone types', () => {
-      const tool = new DAIRDeepResearchTool(mockConfig);
+      const tool = new SIIDeepResearchTool(mockConfig);
       const formatMethod = (tool as any).formatMilestoneType.bind(tool);
       
       expect(formatMethod('unknown_type')).toBe('unknown_type');

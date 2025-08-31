@@ -38,9 +38,9 @@ export const createConsoleNotificationHandler = (): NotificationHandler => ({
     console.log(`[OK] ${title}${message ? `: ${message}` : ''}`);
   },
   showStreamingFallback: (errorMessage: string) => {
-    console.warn(`🔄 DAIR流式请求失败，回退到非流式模式: ${errorMessage}`);
+    console.warn(`🔄 SII流式请求失败，回退到非流式模式: ${errorMessage}`);
   },
   showStreamingDisabled: () => {
-    console.warn('🚫 DAIR流式请求多次失败，标记为不支持');
+    console.warn('🚫 SII流式请求多次失败，标记为不支持');
   },
 });

@@ -115,6 +115,8 @@ export class FileChangeNotifier {
       changeType: FileChangeType.CREATED,
       source: ChangeSource.SII_CLI,
       toolName,
+      // 🔧 修复：新文件创建时，originalContent应该是空字符串
+      originalContent: '',
       newContent: content,
       metadata,
     });

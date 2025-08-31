@@ -8,13 +8,13 @@ import { Type } from '@google/genai';
 import { Config } from '../config/config.js';
 import { getErrorMessage } from '../utils/errors.js';
 import { SchemaValidator } from '../utils/schemaValidator.js';
-import { DAIRClient } from './dair-client.js';
+import { SIIClient } from './sii-client.js';
 import { BaseTool, Icon, ToolResult } from './tools.js';
 
 /**
- * Parameters for the DAIRWebSearchTool.
+ * Parameters for the SIIWebSearchTool.
  */
-export interface DAIRWebSearchToolParams {
+export interface SIIWebSearchToolParams {
   /**
    * The search query.
    */
@@ -22,9 +22,9 @@ export interface DAIRWebSearchToolParams {
 }
 
 /**
- * Search result from DAIR backend.
+ * Search result from SII backend.
  */
-interface DAIRSearchResult {
+interface SIISearchResult {
   title: string;
   url: string;
   snippet?: string;
@@ -34,28 +34,28 @@ interface DAIRSearchResult {
 /**
  * Extends ToolResult to include sources for web search.
  */
-export interface DAIRWebSearchToolResult extends ToolResult {
-  sources?: DAIRSearchResult[];
+export interface SIIWebSearchToolResult extends ToolResult {
+  sources?: SIISearchResult[];
 }
 
 /**
- * A tool to perform web searches using DAIR backend search API.
+ * A tool to perform web searches using SII backend search API.
  */
-export class DAIRWebSearchTool extends BaseTool<
-  DAIRWebSearchToolParams,
-  DAIRWebSearchToolResult
+export class SIIWebSearchTool extends BaseTool<
+  SIIWebSearchToolParams,
+  SIIWebSearchToolResult
 > {
-  static readonly Name: string = 'dair_web_search';
-  private dairClient: DAIRClient;
-  // Aliases to DAIRClient methods for easier usage and migration
+  static readonly Name: string = 'sii_web_search';
+  private siiClient: SIIClient;
+  // Aliases to SIIClient methods for easier usage and migration
   private ensureValidToken: (forceRefresh?: boolean) => Promise<string>;
   private makeRequestWithRetry: (requestFn: () => Promise<Response>) => Promise<Response>;
 
   constructor(private readonly config: Config) {
     super(
-      DAIRWebSearchTool.Name,
+      SIIWebSearchTool.Name,
       'SII Search',
-      'Performs a web search using DAIR backend search service and returns the results. This tool is useful for finding information on the internet based on a query.',
+      'Performs a web search using SII backend search service and returns the results. This tool is useful for finding information on the internet based on a query.',
       Icon.Globe,
       {
         type: Type.OBJECT,
@@ -69,23 +69,23 @@ export class DAIRWebSearchTool extends BaseTool<
       },
     );
 
-  const dairBase = process.env.SII_DAIR_BASE_URL || 'https://hk.opensii.ai/backend';
-  this.dairClient = new DAIRClient(this.config, dairBase);
-  this.ensureValidToken = this.dairClient.ensureValidToken.bind(this.dairClient);
-  this.makeRequestWithRetry = this.dairClient.makeRequestWithRetry.bind(this.dairClient);
+  const siiBase = process.env.SII_BASE_URL || 'https://hk.opensii.ai/backend';
+  this.siiClient = new SIIClient(this.config, siiBase);
+  this.ensureValidToken = this.siiClient.ensureValidToken.bind(this.siiClient);
+  this.makeRequestWithRetry = this.siiClient.makeRequestWithRetry.bind(this.siiClient);
   }
 
   /**
-   * Ensure we have a valid DAIR authentication token
+   * Ensure we have a valid SII authentication token
    */
-  // 使用 DAIRClient 管理 token 与请求重试逻辑
+  // 使用 SIIClient 管理 token 与请求重试逻辑
 
   /**
-   * Validates the parameters for the DAIRWebSearchTool.
+   * Validates the parameters for the SIIWebSearchTool.
    * @param params The parameters to validate
    * @returns An error message string if validation fails, null if valid
    */
-  validateToolParams(params: DAIRWebSearchToolParams): string | null {
+  validateToolParams(params: SIIWebSearchToolParams): string | null {
     const errors = SchemaValidator.validate(this.schema.parameters, params);
     if (errors) {
       return errors;
@@ -96,24 +96,24 @@ export class DAIRWebSearchTool extends BaseTool<
     }
 
     // Check if we have credentials to acquire token
-    const username = process.env.SII_DAIR_USERNAME;
-    const password = process.env.SII_DAIR_PASSWORD;
+    const username = process.env.SII_USERNAME;
+    const password = process.env.SII_PASSWORD;
 
     if (!username || !password) {
-      return 'DAIR credentials not found. Please set SII_DAIR_USERNAME and SII_DAIR_PASSWORD environment variables.';
+      return 'SII credentials not found. Please set SII_USERNAME and SII_PASSWORD environment variables.';
     }
 
     return null;
   }
 
-  getDescription(params: DAIRWebSearchToolParams): string {
-    return `Searching the web via DAIR for: "${params.query}"`;
+  getDescription(params: SIIWebSearchToolParams): string {
+    return `Searching the web via SII for: "${params.query}"`;
   }
 
   async execute(
-    params: DAIRWebSearchToolParams,
+    params: SIIWebSearchToolParams,
     signal: AbortSignal,
-  ): Promise<DAIRWebSearchToolResult> {
+  ): Promise<SIIWebSearchToolResult> {
     const validationError = this.validateToolParams(params);
     if (validationError) {
       return {
@@ -160,31 +160,31 @@ export class DAIRWebSearchTool extends BaseTool<
         sources: searchResults,
       };
     } catch (error: unknown) {
-      const errorMessage = `Error during DAIR web search for query "${params.query}": ${getErrorMessage(error)}`;
+      const errorMessage = `Error during SII web search for query "${params.query}": ${getErrorMessage(error)}`;
       console.error(errorMessage, error);
       return {
         llmContent: `Error: ${errorMessage}`,
-        returnDisplay: `Error performing web search via DAIR.`,
+        returnDisplay: `Error performing web search via SII.`,
       };
     }
   }
 
   /**
-   * Perform search using DAIR backend API
+   * Perform search using SII backend API
    */
   private async performSearch(
     query: string,
     signal: AbortSignal,
-  ): Promise<DAIRSearchResult[]> {
-  const searchUrl = `${this.dairClient.getBaseUrl()}/engineer/search`;
+  ): Promise<SIISearchResult[]> {
+  const searchUrl = `${this.siiClient.getBaseUrl()}/engineer/search`;
 
     const requestBody = {
       query,
       max_results: 5,
     };
 
-    const response = await this.dairClient.makeRequestWithRetry(async () => {
-      const token = await this.dairClient.ensureValidToken();
+    const response = await this.siiClient.makeRequestWithRetry(async () => {
+      const token = await this.siiClient.ensureValidToken();
       return fetch(searchUrl, {
         method: 'POST',
         headers: {
@@ -198,13 +198,13 @@ export class DAIRWebSearchTool extends BaseTool<
 
     if (!response.ok) {
       throw new Error(
-        `DAIR search API returned status ${response.status}: ${response.statusText}`,
+        `SII search API returned status ${response.status}: ${response.statusText}`,
       );
     }
 
     const results = await response.json();
 
-    // Convert DAIR API response format to our internal format
+    // Convert SII API response format to our internal format
     if (Array.isArray(results)) {
       return results.map((result: any) => ({
         title: result.title || 'Untitled',
@@ -223,8 +223,8 @@ export class DAIRWebSearchTool extends BaseTool<
   async performSearchAndBrowse(
     query: string,
     signal: AbortSignal,
-  ): Promise<DAIRSearchResult[]> {
-  const searchBrowseUrl = `${this.dairClient.getBaseUrl()}/engineer/search-and-browse`;
+  ): Promise<SIISearchResult[]> {
+  const searchBrowseUrl = `${this.siiClient.getBaseUrl()}/engineer/search-and-browse`;
 
     const requestBody = {
       query,
@@ -232,8 +232,8 @@ export class DAIRWebSearchTool extends BaseTool<
       browse_top_results: true,
     };
 
-    const response = await this.dairClient.makeRequestWithRetry(async () => {
-      const token = await this.dairClient.ensureValidToken();
+    const response = await this.siiClient.makeRequestWithRetry(async () => {
+      const token = await this.siiClient.ensureValidToken();
       return fetch(searchBrowseUrl, {
         method: 'POST',
         headers: {
@@ -247,7 +247,7 @@ export class DAIRWebSearchTool extends BaseTool<
 
     if (!response.ok) {
       throw new Error(
-        `DAIR search-and-browse API returned status ${response.status}: ${response.statusText}`,
+        `SII search-and-browse API returned status ${response.status}: ${response.statusText}`,
       );
     }
 
@@ -266,18 +266,18 @@ export class DAIRWebSearchTool extends BaseTool<
   }
 
   /**
-   * Browse a specific URL using DAIR backend
+   * Browse a specific URL using SII backend
    */
   async browseUrl(url: string, signal: AbortSignal): Promise<string | null> {
-  const browseUrl = `${this.dairClient.getBaseUrl()}/engineer/browse`;
+  const browseUrl = `${this.siiClient.getBaseUrl()}/engineer/browse`;
 
     const requestBody = {
       url,
     };
 
     try {
-      const response = await this.dairClient.makeRequestWithRetry(async () => {
-        const token = await this.dairClient.ensureValidToken();
+      const response = await this.siiClient.makeRequestWithRetry(async () => {
+        const token = await this.siiClient.ensureValidToken();
         return fetch(browseUrl, {
           method: 'POST',
           headers: {
@@ -291,7 +291,7 @@ export class DAIRWebSearchTool extends BaseTool<
 
       if (!response.ok) {
         console.warn(
-          `DAIR browse API returned status ${response.status} for URL: ${url}`,
+          `SII browse API returned status ${response.status} for URL: ${url}`,
         );
         return null;
       }

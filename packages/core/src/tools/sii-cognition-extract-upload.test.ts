@@ -6,87 +6,87 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Config } from '../config/config.js';
-import { DAIRCognitionExtractUploadTool, DAIRCognitionExtractUploadToolParams } from './dair-cognition-extract-upload.js';
+import { SIICognitionExtractUploadTool, SIICognitionExtractUploadToolParams } from './sii-cognition-extract-upload.js';
 
 // Mock fetch globally
 global.fetch = vi.fn();
 
-describe('DAIRCognitionExtractUploadTool', () => {
-  let tool: DAIRCognitionExtractUploadTool;
+describe('SIICognitionExtractUploadTool', () => {
+  let tool: SIICognitionExtractUploadTool;
   let mockConfig: Config;
   let signal: AbortSignal;
 
   beforeEach(() => {
     vi.clearAllMocks();
     // Reset environment variables
-    delete process.env.SII_DAIR_USERNAME;
-    delete process.env.SII_DAIR_PASSWORD;
-    delete process.env.SII_DAIR_TOKEN;
-    delete process.env.SII_DAIR_BASE_URL;
+    delete process.env.SII_USERNAME;
+    delete process.env.SII_PASSWORD;
+    delete process.env.SII_TOKEN;
+    delete process.env.SII_BASE_URL;
 
     mockConfig = {
       getApprovalMode: vi.fn().mockReturnValue('default'),
     } as unknown as Config;
 
-    tool = new DAIRCognitionExtractUploadTool(mockConfig);
+    tool = new SIICognitionExtractUploadTool(mockConfig);
     signal = new AbortController().signal;
   });
 
   describe('validateToolParams', () => {
     it('should return null for valid parameters', () => {
-      process.env.SII_DAIR_USERNAME = 'testuser';
-      process.env.SII_DAIR_PASSWORD = 'testpass';
+      process.env.SII_USERNAME = 'testuser';
+      process.env.SII_PASSWORD = 'testpass';
 
-      const params: DAIRCognitionExtractUploadToolParams = {
+      const params: SIICognitionExtractUploadToolParams = {
         url: 'https://example.com/article',
       };
       expect(tool.validateToolParams(params)).toBeNull();
     });
 
     it('should return error for empty URL', () => {
-      const params: DAIRCognitionExtractUploadToolParams = {
+      const params: SIICognitionExtractUploadToolParams = {
         url: '',
       };
       expect(tool.validateToolParams(params)).toContain('cannot be empty');
     });
 
     it('should return error for invalid URL format', () => {
-      const params: DAIRCognitionExtractUploadToolParams = {
+      const params: SIICognitionExtractUploadToolParams = {
         url: 'not-a-valid-url',
       };
       expect(tool.validateToolParams(params)).toContain('valid URL format');
     });
 
     it('should return error for non-HTTP/HTTPS URL', () => {
-      const params: DAIRCognitionExtractUploadToolParams = {
+      const params: SIICognitionExtractUploadToolParams = {
         url: 'ftp://example.com/file',
       };
       expect(tool.validateToolParams(params)).toContain('HTTP or HTTPS URL');
     });
 
     it('should return error for invalid language preference', () => {
-      const params: DAIRCognitionExtractUploadToolParams = {
+      const params: SIICognitionExtractUploadToolParams = {
         url: 'https://example.com',
         language_preference: 'fr' as any,
       };
       expect(tool.validateToolParams(params)).toContain('must be');
     });
 
-    it('should return error when DAIR credentials are missing', () => {
-      delete process.env.SII_DAIR_USERNAME;
-      delete process.env.SII_DAIR_PASSWORD;
+    it('should return error when SII credentials are missing', () => {
+      delete process.env.SII_USERNAME;
+      delete process.env.SII_PASSWORD;
 
-      const params: DAIRCognitionExtractUploadToolParams = {
+      const params: SIICognitionExtractUploadToolParams = {
         url: 'https://example.com',
       };
       expect(tool.validateToolParams(params)).toContain('credentials not found');
     });
 
     it('should accept valid parameters with all optional fields', () => {
-      process.env.SII_DAIR_USERNAME = 'testuser';
-      process.env.SII_DAIR_PASSWORD = 'testpass';
+      process.env.SII_USERNAME = 'testuser';
+      process.env.SII_PASSWORD = 'testpass';
 
-      const params: DAIRCognitionExtractUploadToolParams = {
+      const params: SIICognitionExtractUploadToolParams = {
         url: 'https://example.com/article',
         source: '技术博客',
         custom_prompt: '重点关注技术细节',
@@ -97,10 +97,10 @@ describe('DAIRCognitionExtractUploadTool', () => {
     });
 
     it('should accept YouTube URLs', () => {
-      process.env.SII_DAIR_USERNAME = 'testuser';
-      process.env.SII_DAIR_PASSWORD = 'testpass';
+      process.env.SII_USERNAME = 'testuser';
+      process.env.SII_PASSWORD = 'testpass';
 
-      const params: DAIRCognitionExtractUploadToolParams = {
+      const params: SIICognitionExtractUploadToolParams = {
         url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
         save_raw_content: true,
       };
@@ -110,7 +110,7 @@ describe('DAIRCognitionExtractUploadTool', () => {
 
   describe('getDescription', () => {
     it('should return appropriate description', () => {
-      const params: DAIRCognitionExtractUploadToolParams = {
+      const params: SIICognitionExtractUploadToolParams = {
         url: 'https://example.com/article',
       };
       const description = tool.getDescription(params);
@@ -120,7 +120,7 @@ describe('DAIRCognitionExtractUploadTool', () => {
 
   describe('execute', () => {
     it('should return error for invalid parameters', async () => {
-      const params: DAIRCognitionExtractUploadToolParams = {
+      const params: SIICognitionExtractUploadToolParams = {
         url: '',
       };
       const result = await tool.execute(params, signal);
@@ -128,8 +128,8 @@ describe('DAIRCognitionExtractUploadTool', () => {
     });
 
     it('should handle successful API response', async () => {
-      process.env.SII_DAIR_USERNAME = 'testuser';
-      process.env.SII_DAIR_PASSWORD = 'testpass';
+      process.env.SII_USERNAME = 'testuser';
+      process.env.SII_PASSWORD = 'testpass';
 
       const mockResponse = {
         success: true,
@@ -174,7 +174,7 @@ describe('DAIRCognitionExtractUploadTool', () => {
         return Promise.reject(new Error('Unexpected URL'));
       });
 
-      const params: DAIRCognitionExtractUploadToolParams = {
+      const params: SIICognitionExtractUploadToolParams = {
         url: 'https://example.com/article',
         source: '技术博客',
       };
@@ -188,8 +188,8 @@ describe('DAIRCognitionExtractUploadTool', () => {
     });
 
     it('should handle API error response', async () => {
-      process.env.SII_DAIR_USERNAME = 'testuser';
-      process.env.SII_DAIR_PASSWORD = 'testpass';
+      process.env.SII_USERNAME = 'testuser';
+      process.env.SII_PASSWORD = 'testpass';
 
       const mockErrorResponse = {
         success: false,
@@ -221,7 +221,7 @@ describe('DAIRCognitionExtractUploadTool', () => {
         return Promise.reject(new Error('Unexpected URL'));
       });
 
-      const params: DAIRCognitionExtractUploadToolParams = {
+      const params: SIICognitionExtractUploadToolParams = {
         url: 'https://example.com/article',
       };
 
@@ -231,8 +231,8 @@ describe('DAIRCognitionExtractUploadTool', () => {
     });
 
     it('should handle successful response with no cognitions created', async () => {
-      process.env.SII_DAIR_USERNAME = 'testuser';
-      process.env.SII_DAIR_PASSWORD = 'testpass';
+      process.env.SII_USERNAME = 'testuser';
+      process.env.SII_PASSWORD = 'testpass';
 
       const mockResponse = {
         success: true,
@@ -264,7 +264,7 @@ describe('DAIRCognitionExtractUploadTool', () => {
         return Promise.reject(new Error('Unexpected URL'));
       });
 
-      const params: DAIRCognitionExtractUploadToolParams = {
+      const params: SIICognitionExtractUploadToolParams = {
         url: 'https://example.com/empty-page',
       };
 
@@ -276,8 +276,8 @@ describe('DAIRCognitionExtractUploadTool', () => {
     });
 
     it('should handle network errors gracefully', async () => {
-      process.env.SII_DAIR_USERNAME = 'testuser';
-      process.env.SII_DAIR_PASSWORD = 'testpass';
+      process.env.SII_USERNAME = 'testuser';
+      process.env.SII_PASSWORD = 'testpass';
 
       // Mock authentication failure
       (global.fetch as any).mockImplementation((url: string) => {
@@ -291,7 +291,7 @@ describe('DAIRCognitionExtractUploadTool', () => {
         return Promise.reject(new Error('Network error'));
       });
 
-      const params: DAIRCognitionExtractUploadToolParams = {
+      const params: SIICognitionExtractUploadToolParams = {
         url: 'https://example.com/article',
       };
 
@@ -301,8 +301,8 @@ describe('DAIRCognitionExtractUploadTool', () => {
     });
 
     it('should handle YouTube URL with raw content saving', async () => {
-      process.env.SII_DAIR_USERNAME = 'testuser';
-      process.env.SII_DAIR_PASSWORD = 'testpass';
+      process.env.SII_USERNAME = 'testuser';
+      process.env.SII_PASSWORD = 'testpass';
 
       const mockResponse = {
         success: true,
@@ -347,7 +347,7 @@ describe('DAIRCognitionExtractUploadTool', () => {
         return Promise.reject(new Error('Unexpected URL'));
       });
 
-      const params: DAIRCognitionExtractUploadToolParams = {
+      const params: SIICognitionExtractUploadToolParams = {
         url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
         save_raw_content: true,
       };
@@ -361,8 +361,8 @@ describe('DAIRCognitionExtractUploadTool', () => {
     });
 
     it('should handle response with raw content but no file saving', async () => {
-      process.env.SII_DAIR_USERNAME = 'testuser';
-      process.env.SII_DAIR_PASSWORD = 'testpass';
+      process.env.SII_USERNAME = 'testuser';
+      process.env.SII_PASSWORD = 'testpass';
 
       const mockResponse = {
         success: true,
@@ -406,7 +406,7 @@ describe('DAIRCognitionExtractUploadTool', () => {
         return Promise.reject(new Error('Unexpected URL'));
       });
 
-      const params: DAIRCognitionExtractUploadToolParams = {
+      const params: SIICognitionExtractUploadToolParams = {
         url: 'https://example.com/article',
         save_raw_content: false, // 不保存文件
       };
@@ -422,10 +422,10 @@ describe('DAIRCognitionExtractUploadTool', () => {
 
   describe('shouldConfirmExecute', () => {
     it('should return confirmation details for valid parameters', async () => {
-      process.env.SII_DAIR_USERNAME = 'testuser';
-      process.env.SII_DAIR_PASSWORD = 'testpass';
+      process.env.SII_USERNAME = 'testuser';
+      process.env.SII_PASSWORD = 'testpass';
 
-      const params: DAIRCognitionExtractUploadToolParams = {
+      const params: SIICognitionExtractUploadToolParams = {
         url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
       };
 
@@ -444,10 +444,10 @@ describe('DAIRCognitionExtractUploadTool', () => {
     });
 
     it('should return confirmation details for webpage URL', async () => {
-      process.env.SII_DAIR_USERNAME = 'testuser';
-      process.env.SII_DAIR_PASSWORD = 'testpass';
+      process.env.SII_USERNAME = 'testuser';
+      process.env.SII_PASSWORD = 'testpass';
 
-      const params: DAIRCognitionExtractUploadToolParams = {
+      const params: SIICognitionExtractUploadToolParams = {
         url: 'https://example.com/article',
       };
 
@@ -462,13 +462,13 @@ describe('DAIRCognitionExtractUploadTool', () => {
     });
 
     it('should return false in auto mode', async () => {
-      process.env.SII_DAIR_USERNAME = 'testuser';
-      process.env.SII_DAIR_PASSWORD = 'testpass';
+      process.env.SII_USERNAME = 'testuser';
+      process.env.SII_PASSWORD = 'testpass';
 
       // Mock auto mode - use the correct enum value
       mockConfig.getApprovalMode = vi.fn().mockReturnValue('autoEdit');
 
-      const params: DAIRCognitionExtractUploadToolParams = {
+      const params: SIICognitionExtractUploadToolParams = {
         url: 'https://example.com/article',
       };
 
@@ -479,7 +479,7 @@ describe('DAIRCognitionExtractUploadTool', () => {
     });
 
     it('should return false for invalid parameters', async () => {
-      const params: DAIRCognitionExtractUploadToolParams = {
+      const params: SIICognitionExtractUploadToolParams = {
         url: '', // Invalid URL
       };
 

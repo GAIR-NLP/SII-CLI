@@ -186,7 +186,7 @@ export class DuckDuckGoWebSearchTool extends BaseTool<
       responseText +=
         '\n\n*Note: This search uses DuckDuckGo (free service with rate limiting). For better performance and reliability:*\n';
       responseText +=
-        '*- Use DAIR authentication for enhanced search capabilities*\n';
+        '*- Use SII authentication for enhanced search capabilities*\n';
       responseText +=
         '*- Or use Google/Gemini authentication for Google Search integration*';
 

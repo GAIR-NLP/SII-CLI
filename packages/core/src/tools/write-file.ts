@@ -11,13 +11,15 @@ import fs from 'fs';
 import path from 'path';
 import { ApprovalMode, Config } from '../config/config.js';
 import { vscodeDiffClient } from '../ide/vscode-diff-client.js';
+// 🔧 重新启用：导入文件变更通知器
+import { fileChangeNotifier } from '../ide/file-change-notifier.js';
 import {
-  FileOperation,
-  recordFileOperationMetric,
+    FileOperation,
+    recordFileOperationMetric,
 } from '../telemetry/metrics.js';
 import {
-  ensureCorrectEdit,
-  ensureCorrectFileContent,
+    ensureCorrectEdit,
+    ensureCorrectFileContent,
 } from '../utils/editCorrector.js';
 import { getErrorMessage, isNodeError } from '../utils/errors.js';
 import { getSpecificMimeType, isWithinRoot } from '../utils/fileUtils.js';
@@ -26,13 +28,13 @@ import { SchemaValidator } from '../utils/schemaValidator.js';
 import { DEFAULT_DIFF_OPTIONS } from './diffOptions.js';
 import { ModifiableTool, ModifyContext } from './modifiable-tool.js';
 import {
-  BaseTool,
-  FileDiff,
-  Icon,
-  ToolCallConfirmationDetails,
-  ToolConfirmationOutcome,
-  ToolEditConfirmationDetails,
-  ToolResult,
+    BaseTool,
+    FileDiff,
+    Icon,
+    ToolCallConfirmationDetails,
+    ToolConfirmationOutcome,
+    ToolEditConfirmationDetails,
+    ToolResult,
 } from './tools.js';
 
 
@@ -341,16 +343,15 @@ export class WriteFileTool
           mimetype,
           extension,
         );
-        // 暂时禁用MCP通知路径，使用HTTP API统一处理
-        // TODO: 重新启用MCP通知或完全移除，取决于架构决策
-        /*
+        // 🔧 重新启用MCP通知：确保write_file操作触发"SII CLI Changes"弹窗
+        console.log(`[WRITE-FILE] Notifying file created: ${params.file_path}`);
+        console.log(`[WRITE-FILE] File content length: ${fileContent.length} chars`);
         fileChangeNotifier.notifyFileCreated(
           params.file_path,
           WriteFileTool.Name,
           fileContent,
           { lines, mimetype, extension }
         );
-        */
       } else {
         recordFileOperationMetric(
           this.config,
@@ -359,9 +360,10 @@ export class WriteFileTool
           mimetype,
           extension,
         );
-        // 暂时禁用MCP通知路径，使用HTTP API统一处理
-        // TODO: 重新启用MCP通知或完全移除，取决于架构决策
-        /*
+        // 🔧 重新启用MCP通知：确保write_file操作触发"SII CLI Changes"弹窗
+        console.log(`[WRITE-FILE] Notifying file modified: ${params.file_path}`);
+        console.log(`[WRITE-FILE] Original content length: ${correctedContentResult.originalContent?.length || 0} chars`);
+        console.log(`[WRITE-FILE] New content length: ${correctedContentResult.correctedContent?.length || 0} chars`);
         fileChangeNotifier.notifyFileModified(
           params.file_path,
           WriteFileTool.Name,
@@ -370,7 +372,6 @@ export class WriteFileTool
           fileDiff,
           { lines, mimetype, extension }
         );
-        */
       }
 
       return {

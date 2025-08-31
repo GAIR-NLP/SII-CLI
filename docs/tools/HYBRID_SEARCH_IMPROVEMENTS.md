@@ -1,8 +1,8 @@
-# DAIR Hybrid Search Tool - 优化改进报告
+# SII Hybrid Search Tool - 优化改进报告
 
 ## 概述
 
-本文档详细说明了对 `packages/core/src/tools/dair-hybrid-search.ts` 工具的优化改进。该工具旨在结合网络搜索和认知库搜索，为用户提供更全面、更准确的信息检索体验。
+本文档详细说明了对 `packages/core/src/tools/sii-hybrid-search.ts` 工具的优化改进。该工具旨在结合网络搜索和认知库搜索，为用户提供更全面、更准确的信息检索体验。
 
 ## 主要问题分析
 
@@ -33,7 +33,7 @@
 
 #### 新的参数结构：
 ```typescript
-export interface DAIRHybridSearchToolParams {
+export interface SIIHybridSearchToolParams {
   web_query?: string;        // 自然语言查询，用于网络搜索
   cognition_query?: string;  // 关键词查询，用于认知库搜索
   // ... 其他参数
@@ -50,7 +50,7 @@ export interface DAIRHybridSearchToolParams {
 
 #### 完整的参数接口：
 ```typescript
-export interface DAIRHybridSearchToolParams {
+export interface SIIHybridSearchToolParams {
   web_query?: string;
   cognition_query?: string;
   max_web_results?: number;
@@ -112,7 +112,7 @@ private mergeAndRankResults(
 
 #### 改进的描述生成：
 ```typescript
-getDescription(params: DAIRHybridSearchToolParams): string
+getDescription(params: SIIHybridSearchToolParams): string
 ```
 - 显示活跃的筛选条件
 - 提供详细的搜索配置信息
@@ -211,7 +211,7 @@ getDescription(params: DAIRHybridSearchToolParams): string
 
 ## 总结
 
-本次优化显著提升了 DAIR Hybrid Search Tool 的功能性和用户体验：
+本次优化显著提升了 SII Hybrid Search Tool 的功能性和用户体验：
 
 - ✅ 解决了查询策略不匹配问题
 - ✅ 完善了认知库搜索参数

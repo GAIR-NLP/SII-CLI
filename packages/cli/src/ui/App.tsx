@@ -270,8 +270,8 @@ const AppInner = ({
       const authType = authConfig?.authType;
 
       const currentMethod =
-        authType === AuthType.USE_DAIR
-          ? 'DAIR'
+        authType === AuthType.USE_SII
+          ? 'SII'
           : authType === AuthType.USE_OPENAI
             ? 'OpenAI'
             : authType === AuthType.USE_GEMINI
@@ -342,8 +342,8 @@ const AppInner = ({
             startConversationLogging();
           }
 
-          // Initialize SII data uploader if using DAIR authentication
-          if (status.isAuthenticated && status.method === 'DAIR') {
+          // Initialize SII data uploader if using SII authentication
+          if (status.isAuthenticated && status.method === 'SII') {
             try {
               const { siiDataUploader } = await import('@gair/sii-cli-core');
               siiDataUploader.setConfig(config);

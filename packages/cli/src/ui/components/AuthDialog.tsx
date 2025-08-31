@@ -8,19 +8,19 @@ import { AuthType, ConfigPersistenceManager } from '@gair/sii-cli-core';
 import { Box, Text, useInput } from 'ink';
 import React, { useState } from 'react';
 import {
-    setDAIRCredentials,
     setOpenAIApiKey,
     setOpenAIBaseUrl,
     setOpenAIModel,
+    setSIICredentials,
     validateAuthMethod,
 } from '../../config/auth.js';
 import { LoadedSettings, SettingScope } from '../../config/settings.js';
 import { Colors } from '../colors.js';
-import { DAIRLoginPrompt } from './DAIRLoginPrompt.js';
 import { OpenAIConfigResult } from './OpenAIConfigResult.js';
 import { OpenAIKeyPrompt } from './OpenAIKeyPrompt.js';
 import { RadioButtonSelect } from './shared/RadioButtonSelect.js';
 import { SIILoginConfigResult } from './SIILoginConfigResult.js';
+import { SIILoginPrompt } from './SIILoginPrompt.js';
 
 interface AuthDialogProps {
   onSelect: (authMethod: AuthType | undefined, scope: SettingScope) => void;
@@ -49,8 +49,8 @@ export function AuthDialog({
     initialErrorMessage || null,
   );
   const [showOpenAIKeyPrompt, setShowOpenAIKeyPrompt] = useState(false);
-  const [showDAIRLoginPrompt, setShowDAIRLoginPrompt] = useState(false);
-  const [dairLoginError, setDAIRLoginError] = useState<string | null>(null);
+  const [showSIILoginPrompt, setShowSIILoginPrompt] = useState(false);
+  const [siiLoginError, setSIILoginError] = useState<string | null>(null);
   const [openaiLoginError, setOpenAILoginError] = useState<string | null>(null);
   const [showSIIConfigResult, setShowSIIConfigResult] = useState(false);
   const [siiConfigResultMessage, setSIIConfigResultMessage] = useState('');
@@ -58,7 +58,7 @@ export function AuthDialog({
   const [openaiConfigResultMessage, setOpenAIConfigResultMessage] = useState('');
   const items = [
     { label: 'OpenAI', value: AuthType.USE_OPENAI },
-    { label: 'SII Account', value: AuthType.USE_DAIR },
+    { label: 'SII Account', value: AuthType.USE_SII },
   ];
 
   const initialAuthIndex = Math.max(
@@ -95,12 +95,12 @@ export function AuthDialog({
         setErrorMessage(null);
         setOpenAILoginError(null); // 清除之前的 OpenAI 登录错误
       } else if (
-        authMethod === AuthType.USE_DAIR &&
-        (!process.env.SII_DAIR_USERNAME || !process.env.SII_DAIR_PASSWORD)
+        authMethod === AuthType.USE_SII &&
+        (!process.env.SII_USERNAME || !process.env.SII_PASSWORD)
       ) {
-        setShowDAIRLoginPrompt(true);
+        setShowSIILoginPrompt(true);
         setErrorMessage(null);
-        setDAIRLoginError(null); // 清除之前的 DAIR 登录错误
+        setSIILoginError(null); // 清除之前的 SII 登录错误
       } else {
         setErrorMessage(error);
       }
@@ -246,22 +246,22 @@ export function AuthDialog({
     setErrorMessage('OpenAI API key is required to use OpenAI authentication.');
   };
 
-  const handleDAIRLoginSubmit = async (
+  const handleSIILoginSubmit = async (
     username: string,
     password: string,
     baseUrl: string,
     model: string,
   ) => {
     try {
-      console.log(`[DEBUG] DAIR login attempt - URL: ${baseUrl}/auth/login`);
-      console.log(`[DEBUG] DAIR login attempt - Username: ${username}`);
+      console.log(`[DEBUG] SII login attempt - URL: ${baseUrl}/auth/login`);
+      console.log(`[DEBUG] SII login attempt - Username: ${username}`);
       console.log(
-        `[DEBUG] DAIR login attempt - Password length: ${password.length}`,
+        `[DEBUG] SII login attempt - Password length: ${password.length}`,
       );
 
       // Test login to validate credentials
       const requestBody = `username=${encodeURIComponent(username)}&password=${encodeURIComponent(password)}`;
-      console.log(`[DEBUG] DAIR login request body: ${requestBody}`);
+      console.log(`[DEBUG] SII login request body: ${requestBody}`);
 
       const response = await fetch(`${baseUrl}/auth/login`, {
         method: 'POST',
@@ -269,32 +269,32 @@ export function AuthDialog({
         body: requestBody,
       });
 
-      console.log(`[DEBUG] DAIR login response status: ${response.status}`);
+      console.log(`[DEBUG] SII login response status: ${response.status}`);
       console.log(
-        `[DEBUG] DAIR login response headers:`,
+        `[DEBUG] SII login response headers:`,
         Object.fromEntries(response.headers.entries()),
       );
 
       if (response.ok) {
         const data = await response.json();
-        console.log(`[DEBUG] DAIR login response data:`, data);
+        console.log(`[DEBUG] SII login response data:`, data);
 
         // Verify we got a valid access_token
         if (data.access_token) {
-          console.log(`[DEBUG] DAIR login successful, saving credentials`);
+          console.log(`[DEBUG] SII login successful, saving credentials`);
 
           // 清除错误消息
-          setDAIRLoginError(null);
+          setSIILoginError(null);
 
           // 准备环境变量进行持久化
           const envVars: Record<string, string> = {
-            SII_DAIR_USERNAME: username,
-            SII_DAIR_PASSWORD: password,
+            SII_USERNAME: username,
+            SII_PASSWORD: password,
             SII_OPENAI_MODEL: model, // 使用相同的模型环境变量
           };
 
           if (baseUrl) {
-            envVars.SII_DAIR_BASE_URL = baseUrl;
+            envVars.SII_BASE_URL = baseUrl;
           }
 
           // 设置当前会话的环境变量（确保立即生效）
@@ -303,7 +303,7 @@ export function AuthDialog({
           });
 
           // Save credentials for later token acquisition (这个函数也会设置环境变量，但为了确保一致性，我们先手动设置)
-          setDAIRCredentials(username, password, baseUrl);
+          setSIICredentials(username, password, baseUrl);
 
           // 也设置模型环境变量
           setOpenAIModel(model);
@@ -319,7 +319,7 @@ export function AuthDialog({
 
             if (persistResult.success) {
               console.log(
-                `[INFO] DAIR configuration persisted to: ${persistResult.filePath}`,
+                `[INFO] SII configuration persisted to: ${persistResult.filePath}`,
               );
               resultMessage += `[OK] Configuration saved to: ${persistResult.filePath}\n\n`;
 
@@ -362,23 +362,23 @@ export function AuthDialog({
 
             // 显示配置结果界面
             setSIIConfigResultMessage(resultMessage);
-            setShowDAIRLoginPrompt(false);
+            setShowSIILoginPrompt(false);
             setShowSIIConfigResult(true);
           } catch (error) {
             console.error(
-              '[ERROR] Error during DAIR configuration save:',
+              '[ERROR] Error during SII configuration save:',
               error,
             );
             // 即使持久化失败，也显示错误信息
             setSIIConfigResultMessage(
               `[ERROR] Configuration save failed: ${error}\n\nPlease set environment variables manually.`,
             );
-            setShowDAIRLoginPrompt(false);
+            setShowSIILoginPrompt(false);
             setShowSIIConfigResult(true);
           }
         } else {
-          console.log(`[DEBUG] DAIR login failed: No access_token in response`);
-          setDAIRLoginError(
+          console.log(`[DEBUG] SII login failed: No access_token in response`);
+          setSIILoginError(
             'Invalid response format. Please check your credentials and try again.',
           );
           // 保持在登录界面，不关闭提示框
@@ -387,17 +387,17 @@ export function AuthDialog({
       } else {
         const errorText = await response.text();
         console.log(
-          `[DEBUG] DAIR login failed with status ${response.status}: ${errorText}`,
+          `[DEBUG] SII login failed with status ${response.status}: ${errorText}`,
         );
-        setDAIRLoginError(
+        setSIILoginError(
           `Login failed (${response.status}): ${errorText || 'Please check your credentials and try again.'}`,
         );
         // 保持在登录界面，不关闭提示框
         return;
       }
     } catch (error) {
-      console.log(`[DEBUG] DAIR login error:`, error);
-      setDAIRLoginError(
+      console.log(`[DEBUG] SII login error:`, error);
+      setSIILoginError(
         'Login failed. Please check your connection and credentials.',
       );
       // 保持在登录界面，不关闭提示框
@@ -405,8 +405,8 @@ export function AuthDialog({
     }
   };
 
-  const handleDAIRLoginCancel = () => {
-    setShowDAIRLoginPrompt(false);
+  const handleSIILoginCancel = () => {
+    setShowSIILoginPrompt(false);
     setErrorMessage('SII credentials are required to use SII authentication.');
   };
 
@@ -418,11 +418,11 @@ export function AuthDialog({
 
   const handleSIIConfigResultClose = () => {
     setShowSIIConfigResult(false);
-    onSelect(AuthType.USE_DAIR, SettingScope.User);
+    onSelect(AuthType.USE_SII, SettingScope.User);
   };
 
   useInput((_input, key) => {
-    if (showOpenAIKeyPrompt || showDAIRLoginPrompt) {
+    if (showOpenAIKeyPrompt || showSIILoginPrompt) {
       return;
     }
 
@@ -462,12 +462,12 @@ export function AuthDialog({
     );
   }
 
-  if (showDAIRLoginPrompt) {
+  if (showSIILoginPrompt) {
     return (
-      <DAIRLoginPrompt
-        onSubmit={handleDAIRLoginSubmit}
-        onCancel={handleDAIRLoginCancel}
-        errorMessage={dairLoginError || undefined}
+      <SIILoginPrompt
+        onSubmit={handleSIILoginSubmit}
+        onCancel={handleSIILoginCancel}
+        errorMessage={siiLoginError || undefined}
       />
     );
   }

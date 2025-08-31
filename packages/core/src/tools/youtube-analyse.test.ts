@@ -28,10 +28,10 @@ describe('YoutubeAnalyseTool', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     // Reset environment variables
-    delete process.env.SII_DAIR_USERNAME;
-    delete process.env.SII_DAIR_PASSWORD;
-    delete process.env.SII_DAIR_TOKEN;
-    delete process.env.SII_DAIR_BASE_URL;
+    delete process.env.SII_USERNAME;
+    delete process.env.SII_PASSWORD;
+    delete process.env.SII_TOKEN;
+    delete process.env.SII_BASE_URL;
   });
 
   describe('validateToolParams', () => {
@@ -47,17 +47,17 @@ describe('YoutubeAnalyseTool', () => {
       expect(result).toContain('valid YouTube URL');
     });
 
-    it('should return error if no DAIR credentials', () => {
+    it('should return error if no SII credentials', () => {
       const tool = new YoutubeAnalyseTool(mockConfig);
       const result = tool.validateToolParams({
         video_url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
       });
-      expect(result).toContain('DAIR credentials not found');
+      expect(result).toContain('SII credentials not found');
     });
 
     it('should return null for valid YouTube URL with credentials', () => {
-      process.env.SII_DAIR_USERNAME = 'test';
-      process.env.SII_DAIR_PASSWORD = 'test';
+      process.env.SII_USERNAME = 'test';
+      process.env.SII_PASSWORD = 'test';
       
       const tool = new YoutubeAnalyseTool(mockConfig);
       const result = tool.validateToolParams({
@@ -67,8 +67,8 @@ describe('YoutubeAnalyseTool', () => {
     });
 
     it('should accept youtu.be URLs', () => {
-      process.env.SII_DAIR_USERNAME = 'test';
-      process.env.SII_DAIR_PASSWORD = 'test';
+      process.env.SII_USERNAME = 'test';
+      process.env.SII_PASSWORD = 'test';
       
       const tool = new YoutubeAnalyseTool(mockConfig);
       const result = tool.validateToolParams({
@@ -114,8 +114,8 @@ describe('YoutubeAnalyseTool', () => {
     });
 
     it('should save file with .md extension', () => {
-      process.env.SII_DAIR_USERNAME = 'test';
-      process.env.SII_DAIR_PASSWORD = 'test';
+      process.env.SII_USERNAME = 'test';
+      process.env.SII_PASSWORD = 'test';
 
       const tool = new YoutubeAnalyseTool(mockConfig);
       const saveTranscriptToFile = (tool as any).saveTranscriptToFile.bind(tool);
@@ -137,9 +137,9 @@ describe('YoutubeAnalyseTool', () => {
     });
 
     it('should handle successful API response', async () => {
-      process.env.SII_DAIR_USERNAME = 'test';
-      process.env.SII_DAIR_PASSWORD = 'test';
-      process.env.SII_DAIR_TOKEN = 'test-token';
+      process.env.SII_USERNAME = 'test';
+      process.env.SII_PASSWORD = 'test';
+      process.env.SII_TOKEN = 'test-token';
 
       const mockResponse = {
         status: 'success',
@@ -174,9 +174,9 @@ describe('YoutubeAnalyseTool', () => {
     });
 
     it('should handle API error response', async () => {
-      process.env.SII_DAIR_USERNAME = 'test';
-      process.env.SII_DAIR_PASSWORD = 'test';
-      process.env.SII_DAIR_TOKEN = 'test-token';
+      process.env.SII_USERNAME = 'test';
+      process.env.SII_PASSWORD = 'test';
+      process.env.SII_TOKEN = 'test-token';
 
       (global.fetch as any).mockResolvedValueOnce({
         ok: false,
@@ -195,9 +195,9 @@ describe('YoutubeAnalyseTool', () => {
     });
 
     it('should handle failed analysis status', async () => {
-      process.env.SII_DAIR_USERNAME = 'test';
-      process.env.SII_DAIR_PASSWORD = 'test';
-      process.env.SII_DAIR_TOKEN = 'test-token';
+      process.env.SII_USERNAME = 'test';
+      process.env.SII_PASSWORD = 'test';
+      process.env.SII_TOKEN = 'test-token';
 
       const mockResponse = {
         status: 'error',
@@ -223,8 +223,8 @@ describe('YoutubeAnalyseTool', () => {
 
   describe('shouldConfirmExecute', () => {
     it('should return false for auto edit mode', async () => {
-      process.env.SII_DAIR_USERNAME = 'test';
-      process.env.SII_DAIR_PASSWORD = 'test';
+      process.env.SII_USERNAME = 'test';
+      process.env.SII_PASSWORD = 'test';
 
       const mockConfigAutoEdit = {
         getApprovalMode: vi.fn().mockReturnValue('autoEdit'),
@@ -250,8 +250,8 @@ describe('YoutubeAnalyseTool', () => {
     });
 
     it('should return confirmation details for valid parameters', async () => {
-      process.env.SII_DAIR_USERNAME = 'test';
-      process.env.SII_DAIR_PASSWORD = 'test';
+      process.env.SII_USERNAME = 'test';
+      process.env.SII_PASSWORD = 'test';
 
       const tool = new YoutubeAnalyseTool(mockConfig);
       const result = await tool.shouldConfirmExecute(
@@ -286,7 +286,7 @@ describe('YoutubeAnalyseTool', () => {
     it('should have correct description', () => {
       const tool = new YoutubeAnalyseTool(mockConfig);
       expect(tool.description).toContain('Analyze YouTube videos');
-      expect(tool.description).toContain('DAIR backend service');
+      expect(tool.description).toContain('SII backend service');
     });
   });
 });

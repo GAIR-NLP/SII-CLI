@@ -5,11 +5,11 @@
  */
 
 import {
-  Config,
-  GeminiClient,
-  isBinary,
-  ShellExecutionResult,
-  ShellExecutionService,
+    Config,
+    GeminiClient,
+    isBinary,
+    ShellExecutionResult,
+    ShellExecutionService,
 } from '@gair/sii-cli-core';
 import { type PartListUnion } from '@google/genai';
 import crypto from 'crypto';
@@ -17,11 +17,12 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { useCallback } from 'react';
+import { notifyCommandRecord } from '../../utils/ideNotification.js'; // 🔧 新增
 import { SHELL_COMMAND_NAME } from '../constants.js';
 import {
-  HistoryItemWithoutId,
-  IndividualToolCallDisplay,
-  ToolCallStatus,
+    HistoryItemWithoutId,
+    IndividualToolCallDisplay,
+    ToolCallStatus,
 } from '../types.js';
 import { formatMemoryUsage } from '../utils/formatters.js';
 import { UseHistoryManagerReturn } from './useHistoryManager.js';
@@ -256,6 +257,18 @@ export const useShellCommandProcessor = (
                 rawQuery,
                 finalOutput,
               );
+
+              // 🔧 新增：通知VSCode扩展记录shell命令
+              notifyCommandRecord({
+                command: rawQuery,
+                operationType: 'run_shell',
+                output: finalOutput,
+                status: finalStatus === ToolCallStatus.Success ? 'success' : 'error',
+                workingDirectory: targetDir
+              }).catch((error) => {
+                // 静默失败，不影响主要功能
+                console.debug(`[IDE-NOTIFICATION] Failed to notify command record: ${error}`);
+              });
             })
             .catch((err) => {
               setPendingHistoryItem(null);

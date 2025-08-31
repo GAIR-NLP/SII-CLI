@@ -7,6 +7,8 @@ import * as vscode from 'vscode';
 import { Command, FileChange, IActivityStore, Session } from './activity-store-types';
 import { GlobalSessionFilter } from './global-session-filter';
 import { ISessionManager } from './session-manager';
+// 🔧 新增：导入统一差异显示服务
+import { UnifiedDiffService } from './unified-diff-service';
 
 export enum CommandsViewMode {
   BY_SESSION = 'bySession',     // 按会话分组显示（默认）
@@ -39,6 +41,8 @@ export class EnhancedCommandsProvider implements vscode.TreeDataProvider<Command
   private viewMode: CommandsViewMode = CommandsViewMode.BY_SESSION;
   private filterMode: CommandsFilterMode = CommandsFilterMode.ALL;
   private currentSessionId?: string;
+  // 🔧 新增：统一差异显示服务
+  private unifiedDiffService: UnifiedDiffService;
 
   constructor(
     private readonly activityStore: IActivityStore,
@@ -46,6 +50,8 @@ export class EnhancedCommandsProvider implements vscode.TreeDataProvider<Command
     private readonly logger: (message: string) => void,
     private readonly globalFilter?: GlobalSessionFilter
   ) {
+    // 🔧 初始化统一差异显示服务
+    this.unifiedDiffService = new UnifiedDiffService(activityStore, logger);
     // 监听会话变化
     this.sessionManager.onSessionChanged(({ action, session }) => {
       if (action === 'activated' || action === 'created') {
@@ -393,6 +399,26 @@ export class EnhancedCommandsProvider implements vscode.TreeDataProvider<Command
     const hasFiles = command.affectedFileIds.length > 0;
     const duration = command.endedAt ? command.endedAt - command.startedAt : Date.now() - command.startedAt;
     
+    // ✅ 根据操作类型添加点击行为
+    let clickCommand: vscode.Command | undefined;
+    const operationType = command.metadata.operationType;
+    
+    if (operationType === 'run_shell' && command.metadata.output) {
+      // 显示命令输出
+      clickCommand = {
+        command: 'siiCli.showCommandOutput',
+        title: '查看命令输出',
+        arguments: [command.id]
+      };
+    } else if ((operationType === 'write_file' || operationType === 'edit_file') && hasFiles) {
+      // 显示文件差异
+      clickCommand = {
+        command: 'siiCli.showCommandDiff',
+        title: '查看文件差异',
+        arguments: [command.id]
+      };
+    }
+    
     return {
       itemType: 'command',
       commandData: command,
@@ -403,45 +429,116 @@ export class EnhancedCommandsProvider implements vscode.TreeDataProvider<Command
       contextValue: `command-${command.status}`,
       collapsibleState: hasFiles 
         ? vscode.TreeItemCollapsibleState.Collapsed 
-        : vscode.TreeItemCollapsibleState.None
+        : vscode.TreeItemCollapsibleState.None,
+      command: clickCommand
     };
   }
 
   // === 格式化方法 ===
 
   private formatCommandLabel(command: Command): string {
+    // ✅ 显示操作类型图标
+    const operationType = command.metadata.operationType;
+    let icon = '';
+    
+    switch (operationType) {
+      case 'write_file':
+        icon = '📝 ';
+        break;
+      case 'edit_file':
+        icon = '✏️ ';
+        break;
+      case 'run_shell':
+        icon = '⚙️ ';
+        break;
+      default:
+        icon = '🔧 ';
+    }
+    
     // 截断过长的命令，显示主要部分
-    const text = command.text.length > 50 
-      ? command.text.substring(0, 47) + '...' 
+    const text = command.text.length > 40 
+      ? command.text.substring(0, 37) + '...' 
       : command.text;
     
-    return text;
+    return `${icon}${text}`;
   }
 
   private formatCommandDescription(command: Command, duration: number): string {
     const durationStr = this.formatDuration(duration);
     const fileCount = command.affectedFileIds.length;
+    const parts: string[] = [];
     
-    if (command.status === 'running') {
-      return `运行中 • ${durationStr} • ${fileCount}个文件`;
-    } else {
-      return `${durationStr} • ${fileCount}个文件`;
+    // ✅ 添加操作类型标识
+    const operationType = command.metadata.operationType;
+    if (operationType && operationType !== 'other') {
+      parts.push(this.getOperationTypeLabel(operationType));
     }
+    
+    // 添加状态信息
+    if (command.status === 'running') {
+      parts.push('运行中');
+    }
+    
+    // 添加持续时间
+    parts.push(durationStr);
+    
+    // ✅ 根据操作类型显示不同信息
+    if (operationType === 'run_shell' && command.metadata.output) {
+      const outputLines = (command.metadata.output.stdout?.length || 0) + (command.metadata.output.stderr?.length || 0);
+      if (outputLines > 0) {
+        parts.push(`${outputLines}行输出`);
+      }
+    } else {
+      parts.push(`${fileCount}个文件`);
+    }
+    
+    return parts.join(' • ');
   }
 
   private formatCommandTooltip(command: Command, duration: number): string {
     const lines = [
       `命令: ${command.text}`,
       `状态: ${this.getStatusLabel(command.status)}`,
-      `开始: ${new Date(command.startedAt).toLocaleString()}`,
     ];
+
+    // ✅ 显示操作类型详情
+    const operationType = command.metadata.operationType;
+    if (operationType) {
+      lines.push(`操作类型: ${this.getOperationTypeLabel(operationType)}`);
+    }
+
+    lines.push(`开始: ${new Date(command.startedAt).toLocaleString()}`);
 
     if (command.endedAt) {
       lines.push(`结束: ${new Date(command.endedAt).toLocaleString()}`);
     }
     
     lines.push(`耗时: ${this.formatDuration(duration)}`);
-    lines.push(`影响文件: ${command.affectedFileIds.length}个`);
+
+    // ✅ 显示文件操作详情
+    if (command.metadata.fileOperations) {
+      const fileOp = command.metadata.fileOperations;
+      lines.push(`文件操作: ${fileOp.operationType} (${fileOp.targetFiles.length}个文件)`);
+      if (fileOp.description) {
+        lines.push(`操作描述: ${fileOp.description}`);
+      }
+    } else {
+      lines.push(`影响文件: ${command.affectedFileIds.length}个`);
+    }
+
+    // ✅ 显示输出摘要
+    if (command.metadata.output) {
+      const output = command.metadata.output;
+      const stdoutCount = output.stdout?.length || 0;
+      const stderrCount = output.stderr?.length || 0;
+      
+      if (stdoutCount > 0 || stderrCount > 0) {
+        lines.push(`输出: ${stdoutCount}行stdout, ${stderrCount}行stderr`);
+        if (output.truncated) {
+          lines.push(`输出已截断 (显示最后100行)`);
+        }
+      }
+    }
 
     if (command.metadata.exitCode !== undefined) {
       lines.push(`退出码: ${command.metadata.exitCode}`);
@@ -515,6 +612,21 @@ export class EnhancedCommandsProvider implements vscode.TreeDataProvider<Command
     return filePath.split(/[/\\]/).pop() || filePath;
   }
 
+  private getOperationTypeLabel(operationType: 'write_file' | 'edit_file' | 'run_shell' | 'other'): string {
+    switch (operationType) {
+      case 'write_file':
+        return '创建文件';
+      case 'edit_file':
+        return '编辑文件';
+      case 'run_shell':
+        return '执行命令';
+      case 'other':
+        return '其他操作';
+      default:
+        return operationType;
+    }
+  }
+
   // === 图标方法 ===
 
   private getCommandIcon(status: 'running' | 'success' | 'failed'): vscode.ThemeIcon {
@@ -579,6 +691,16 @@ export class EnhancedCommandsProvider implements vscode.TreeDataProvider<Command
     return this.filterMode;
   }
 
+  // 🔧 新增：显示命令差异
+  async showCommandDiff(commandId: string): Promise<void> {
+    this.logger(`[COMMANDS-PROVIDER] Showing diff for command: ${commandId}`);
+    await this.unifiedDiffService.showCommandDiff(commandId, {
+      title: 'Command File Changes',
+      autoFocus: false,
+      preserveFocus: true
+    });
+  }
+
   // 获取统计信息
   getStats(): {
     totalCommands: number;
@@ -589,7 +711,7 @@ export class EnhancedCommandsProvider implements vscode.TreeDataProvider<Command
   } {
     const allCommands = this.activityStore.getCommands();
     const sessionsWithCommands = new Set(allCommands.map(c => c.sessionId)).size;
-    
+
     return {
       totalCommands: allCommands.length,
       runningCommands: allCommands.filter(c => c.status === 'running').length,

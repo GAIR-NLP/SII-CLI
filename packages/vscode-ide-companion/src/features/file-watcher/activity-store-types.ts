@@ -62,6 +62,8 @@ export interface Command {
   startedAt: number;
   /** 结束时间 */
   endedAt?: number;
+  /** 完成时间 */
+  completedAt?: number;
   /** 执行状态 */
   status: 'running' | 'success' | 'failed';
   /** 影响的文件ID列表 */
@@ -72,10 +74,36 @@ export interface Command {
   metadata: {
     /** 命令类型（如sii、git等） */
     commandType?: string;
+    /** 具体操作类型 */
+    operationType?: 'write_file' | 'edit_file' | 'run_shell' | 'other';
     /** 退出码 */
     exitCode?: number;
     /** 错误信息 */
     error?: string;
+    /** 处理备注 */
+    processingNote?: string;
+    /** 一般备注 */
+    note?: string;
+    /** 命令输出日志 */
+    output?: {
+      /** 标准输出（最多1000行） */
+      stdout: string[];
+      /** 错误输出（最多1000行） */
+      stderr: string[];
+      /** 是否被截断 */
+      truncated?: boolean;
+      /** 最后更新时间 */
+      lastUpdated?: number;
+    };
+    /** 文件操作详情 */
+    fileOperations?: {
+      /** 目标文件列表 */
+      targetFiles: string[];
+      /** 操作类型 */
+      operationType: 'create' | 'modify' | 'delete' | 'rename';
+      /** 操作描述 */
+      description?: string;
+    };
   };
 }
 
@@ -88,7 +116,7 @@ export interface FileChange {
   changeType: 'add' | 'modify' | 'delete' | 'rename';
   /** 变更时间戳 */
   timestamp: number;
-  /** 变更源 */
+  /** 变更源（简化为两种类型） */
   source: 'CLI' | 'USER';
   /** 数据可信度级别 */
   trustLevel: 'CLI_CONFIRMED' | 'USER_MANUAL' | 'REJECTED';
@@ -102,6 +130,10 @@ export interface FileChange {
   afterHash?: string;
   /** 文件大小 */
   size: number;
+  /** 原始文件内容（变更前） */
+  originalContent?: string;
+  /** 新文件内容（变更后） */
+  newContent?: string;
   /** Diff元数据（可选） */
   diffMeta?: {
     /** 添加的行数 */
@@ -120,6 +152,19 @@ export interface FileChange {
   };
   /** 拒绝原因（仅当trustLevel为REJECTED时） */
   rejectionReason?: string;
+  /** 会话内文件状态（用于会话内文件变化追踪） */
+  sessionFileState?: {
+    /** 是否为会话内首次变更 */
+    isFirstChange: boolean;
+    /** 是否为最新变更 */
+    isLatestChange: boolean;
+    /** 会话开始时的文件hash */
+    initialHash?: string;
+    /** 当前文件hash */
+    currentHash?: string;
+    /** 会话内变更序号 */
+    changeSequence?: number;
+  };
 }
 
 export interface Snapshot {
@@ -250,6 +295,7 @@ export interface IActivityStore {
 
   // === FileChange 管理 ===
   recordFileChange(change: FileChange): void;
+  getFileChange(id: string): FileChange | undefined;
   getFileChanges(filter?: Partial<QueryFilter>): FileChange[];
   getFileChangesByFile(fileUri: vscode.Uri, sessionId?: string): FileChange[];
 

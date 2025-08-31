@@ -110,6 +110,32 @@ export async function notifySessionEnd(sessionData: SessionNotificationData): Pr
 }
 
 /**
+ * 🔧 新增：通知插件CLI命令记录
+ */
+export async function notifyCommandRecord(commandData: {
+  sessionId?: string;
+  command: string;
+  operationType: 'run_shell' | 'write_file' | 'edit_file' | 'other';
+  output?: string;
+  status?: 'success' | 'error' | 'running';
+  workingDirectory?: string;
+}): Promise<void> {
+  const success = await sendToIDEServer('/api/command/record', {
+    sessionId: commandData.sessionId,
+    command: commandData.command,
+    operationType: commandData.operationType,
+    output: commandData.output,
+    status: commandData.status || 'success',
+    workingDirectory: commandData.workingDirectory || process.cwd(),
+    timestamp: Date.now()
+  });
+
+  if (success) {
+    console.debug(`[IDE-NOTIFICATION] Command record notified: ${commandData.command}`);
+  }
+}
+
+/**
  * 检查IDE插件是否可用
  */
 export function isIDEPluginAvailable(): boolean {

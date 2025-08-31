@@ -11,6 +11,8 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { ApprovalMode, Config } from '../config/config.js';
 import { vscodeDiffClient } from '../ide/vscode-diff-client.js';
+// 🔧 重新启用：导入文件变更通知器
+import { fileChangeNotifier } from '../ide/file-change-notifier.js';
 import { ensureCorrectEdit } from '../utils/editCorrector.js';
 import { isNodeError } from '../utils/errors.js';
 import { isWithinRoot } from '../utils/fileUtils.js';
@@ -317,7 +319,16 @@ Expectation for required parameters:
     console.log(`[EditTool] Checking IDE mode...`);
     console.log(`[EditTool] Debug info:`, vscodeDiffClient.getDebugInfo());
 
+    // 🔧 临时重新启用以修复远程文件系统问题
+    const DISABLE_LEGACY_DIFF = false;
+
     if (vscodeDiffClient.isIdeMode()) {
+      if (DISABLE_LEGACY_DIFF) {
+        console.log(`[LEGACY-DIFF] Disabled edit diff: ${params.file_path} - using enhanced diff system instead`);
+      }
+    }
+
+    if (vscodeDiffClient.isIdeMode() && !DISABLE_LEGACY_DIFF) {
       try {
         const diffTitle = `${fileName} (SII CLI Edited)`;
 
@@ -471,9 +482,7 @@ Expectation for required parameters:
         );
       }
 
-      // 暂时禁用MCP通知路径，使用HTTP API统一处理
-      // TODO: 重新启用MCP通知或完全移除，取决于架构决策
-      /*
+      // 🔧 重新启用MCP通知：确保edit_file操作触发"SII CLI Changes"弹窗
       if (editData.isNewFile) {
         fileChangeNotifier.notifyFileCreated(
           params.file_path,
@@ -494,7 +503,6 @@ Expectation for required parameters:
           { occurrences: editData.occurrences }
         );
       }
-      */
 
       return {
         llmContent: llmSuccessMessageParts.join(' '),

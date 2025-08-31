@@ -13,8 +13,8 @@ import {
     ServerGeminiErrorEvent as ErrorEvent,
     GeminiClient,
     ServerGeminiStreamEvent as GeminiEvent,
-    getErrorMessage,
     getCoreSystemPrompt,
+    getErrorMessage,
     GitService,
     isNodeError,
     logUserPrompt,
@@ -786,7 +786,7 @@ export const useGeminiStream = (
           console.error('[useGeminiStream] Query text that failed to log:', queryText.substring(0, 100) + '...');
         }
 
-        // SII 数据收集 - 只在 DAIR 认证模式下启用
+        // SII 数据收集 - 只在 SII 认证模式下启用
         try {
           const { siiDataUploader } = await import('@gair/sii-cli-core');
           await siiDataUploader.collectUserInput(queryText, {
@@ -823,7 +823,7 @@ export const useGeminiStream = (
 
         if (pendingHistoryItemRef.current) {
           // 注意：不再在前端记录助手消息到 conversationLogger
-          // 因为后端的 dairContentGenerator 已经通过 logApiResponse -> uiTelemetry -> conversationLogger.addApiCall 记录了
+          // 因为后端的 siiContentGenerator 已经通过 logApiResponse -> uiTelemetry -> conversationLogger.addApiCall 记录了
           // 这样避免了重复记录问题
 
           addItem(pendingHistoryItemRef.current, userMessageTimestamp);

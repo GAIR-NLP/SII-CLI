@@ -5,9 +5,15 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { VSCodeDiffService } from '../../services/vscode-diff-service';
 import { SIIEnhancedFileChange, SIIFileDiff } from './sii-cli-types';
 import { TempFileManager } from './temp-file-manager';
 import { ChangeSource, DiffViewOptions, FileChange, FileChangeType, IDiffDisplayManager } from './types';
+
+// 🔧 工具函数：检查是否为Node.js错误
+function isNodeError(error: unknown): error is NodeJS.ErrnoException {
+  return error instanceof Error && 'code' in error;
+}
 
 interface EnhancedDiffOptions extends DiffViewOptions {
   /** 是否自动聚焦到diff视图 */
@@ -30,11 +36,52 @@ export class EnhancedDiffDisplayManager implements IDiffDisplayManager {
   private tempFileManager: TempFileManager;
   private activeDiffTabs = new Set<string>();
   private diffHistory = new Map<string, { originalUri: vscode.Uri; timestamp: number }>();
+  private vscodeService: VSCodeDiffService | undefined;
+  // 🔧 新增：diff显示去重机制，防止重复弹窗
+  private recentDiffDisplays = new Map<string, number>();
+  private readonly DIFF_DISPLAY_COOLDOWN = 1000; // 1秒内不重复显示同一文件的diff
+  // 🔧 临时重新启用以修复远程文件系统问题
+  private readonly DISABLE_LEGACY_DIFF = false;
 
   constructor(
-    private readonly logger: (message: string) => void
+    private readonly logger: (message: string) => void,
+    vscodeService?: VSCodeDiffService
   ) {
     this.tempFileManager = new TempFileManager(this.logger);
+    this.vscodeService = vscodeService;
+
+    if (this.vscodeService) {
+      this.logger('✅ Enhanced Diff Display Manager: 使用虚拟文档提供器（无临时文件）');
+    } else {
+      this.logger('⚠️ Enhanced Diff Display Manager: 使用临时文件方案（建议升级）');
+    }
+
+    // 🔧 新增：定期清理过期的diff显示记录
+    setInterval(() => {
+      this.cleanupExpiredDiffRecords();
+    }, 30000); // 每30秒清理一次
+  }
+
+  /**
+   * 🔧 新增：清理过期的diff显示记录
+   */
+  private cleanupExpiredDiffRecords(): void {
+    const now = Date.now();
+    const expiredKeys: string[] = [];
+
+    for (const [filePath, timestamp] of this.recentDiffDisplays.entries()) {
+      if (now - timestamp > this.DIFF_DISPLAY_COOLDOWN * 10) { // 保留10倍冷却时间的记录
+        expiredKeys.push(filePath);
+      }
+    }
+
+    for (const key of expiredKeys) {
+      this.recentDiffDisplays.delete(key);
+    }
+
+    if (expiredKeys.length > 0) {
+      this.logger(`🧹 Cleaned up ${expiredKeys.length} expired diff display records`);
+    }
   }
 
   /**
@@ -72,9 +119,43 @@ export class EnhancedDiffDisplayManager implements IDiffDisplayManager {
   }
 
   async showDiff(change: FileChange, options?: DiffViewOptions): Promise<void> {
-    // **架构简化**: 禁用增强diff显示，所有diff由HTTP API统一处理
-    this.logger(`Enhanced diff display disabled for: ${change.filePath} (${change.changeType})`);
-    return;
+    try {
+      // 🔧 新增：检查是否在冷却期内，防止重复弹窗
+      const now = Date.now();
+      const lastDisplayTime = this.recentDiffDisplays.get(change.filePath);
+      if (lastDisplayTime && (now - lastDisplayTime) < this.DIFF_DISPLAY_COOLDOWN) {
+        this.logger(`⏭️ Skipping diff display for ${change.filePath} - within cooldown period (${now - lastDisplayTime}ms ago)`);
+        return;
+      }
+
+      this.logger(`Showing diff for: ${change.filePath} (${change.changeType})`);
+
+      // 记录此次显示时间
+      this.recentDiffDisplays.set(change.filePath, now);
+
+      // 处理不同格式的changeType（使用类型断言处理混合类型）
+      const changeTypeAny = change.changeType as any;
+      
+      const isCreated = changeTypeAny === 'add' || 
+                       changeTypeAny === 'created' || 
+                       changeTypeAny === FileChangeType.CREATED;
+      
+      const isDeleted = changeTypeAny === 'delete' || 
+                       changeTypeAny === 'deleted' || 
+                       changeTypeAny === FileChangeType.DELETED;
+      
+      if (isCreated) {
+        await this.showCreatedDiff(change, options);
+      } else if (isDeleted) {
+        await this.showDeletedDiff(change, options);
+      } else {
+        // 默认处理为修改
+        await this.showModifiedDiff(change, options);
+      }
+    } catch (error) {
+      this.logger(`Error showing diff for ${change.filePath}: ${error}`);
+      vscode.window.showErrorMessage(`Failed to show diff: ${error}`);
+    }
   }
 
   /**
@@ -180,23 +261,67 @@ export class EnhancedDiffDisplayManager implements IDiffDisplayManager {
   }
 
   private async showModifiedDiff(change: FileChange, options?: DiffViewOptions): Promise<void> {
-    // 尝试读取当前文件内容和历史内容
+    // 🔧 修复：优先使用FileChange记录中的内容，确保显示单次变更
     let originalContent = change.originalContent;
     let currentContent = change.newContent;
 
-    // 如果没有提供原始内容，尝试从文件历史获取
+    this.logger(`🔍 Showing diff for ${change.filePath}:`);
+    this.logger(`  - Original content available: ${!!originalContent} (${originalContent?.length || 0} chars)`);
+    this.logger(`  - New content available: ${!!currentContent} (${currentContent?.length || 0} chars)`);
+
+    // 🔧 修复：如果没有提供原始内容，这可能意味着这是一个不完整的记录
     if (!originalContent) {
+      this.logger(`⚠️ No original content in FileChange record for ${change.filePath}`);
+      // 作为最后的回退，尝试从文件历史获取，但这可能不准确
       originalContent = await this.getFileHistoricalContent(change.filePath);
+      if (originalContent) {
+        this.logger(`📖 Using historical content as fallback (${originalContent.length} chars)`);
+      } else {
+        this.logger(`❌ No historical content available for ${change.filePath}`);
+      }
     }
 
-    // 如果没有提供当前内容，从文件系统读取
+    // 如果没有提供当前内容，尝试从VSCode工作区读取
     if (!currentContent) {
       try {
-        currentContent = await fs.readFile(change.filePath, 'utf-8');
+        // 🔧 修复：使用VSCode API读取文件，支持远程文件系统
+        const fileUri = vscode.Uri.file(change.filePath);
+        const document = await vscode.workspace.openTextDocument(fileUri);
+        currentContent = document.getText();
+        this.logger(`📖 Read current content via VSCode API (${currentContent.length} chars)`);
       } catch (error) {
         this.logger(`Failed to read current content for ${change.filePath}: ${error}`);
-        vscode.window.showErrorMessage('Cannot read current file content');
+        // 🔧 修复：对于新文件创建，文件不存在是正常的
+        if (error instanceof Error && (error.message.includes('无法解析不存在的文件') || error.message.includes('cannot open'))) {
+          this.logger(`File does not exist yet (new file creation): ${change.filePath}`);
+          // 对于新文件，当前内容应该是空字符串
+          currentContent = '';
+        } else {
+          this.logger(`❌ Cannot read file content, using empty content as fallback`);
+          // 作为最后的回退，使用空内容
+          currentContent = '';
+        }
+      }
+    }
+
+    // ✅ 优先使用虚拟文档服务（无临时文件）
+    if (this.vscodeService && originalContent) {
+      this.logger(`🚀 使用虚拟文档显示diff: ${change.filePath}`);
+      try {
+        await this.vscodeService.showFileDiff(
+          change.filePath,
+          originalContent,
+          currentContent,
+          {
+            title: `${path.basename(change.filePath)} - SII CLI Changes`,
+            preserveFocus: true,
+            viewColumn: vscode.ViewColumn.Beside
+          }
+        );
         return;
+      } catch (error) {
+        this.logger(`虚拟文档diff失败，回退到临时文件: ${error}`);
+        // 继续执行下面的临时文件逻辑
       }
     }
 
@@ -263,7 +388,43 @@ export class EnhancedDiffDisplayManager implements IDiffDisplayManager {
   private async showCreatedDiff(change: FileChange, options?: DiffViewOptions): Promise<void> {
     const fileName = path.basename(change.filePath);
     
-    // 创建空文件用于对比
+    // 🔧 禁用故障的"SII CLI Created"弹窗
+    if (this.DISABLE_LEGACY_DIFF) {
+      this.logger(`[LEGACY-DIFF] Disabled created diff: ${change.filePath} - using enhanced diff system instead`);
+      return;
+    }
+
+    // ✅ 优先使用虚拟文档服务（无临时文件）
+    if (this.vscodeService) {
+      this.logger(`🚀 使用虚拟文档显示创建diff: ${change.filePath}`);
+      try {
+        let currentContent = change.newContent;
+        if (!currentContent) {
+          try {
+            currentContent = await fs.readFile(change.filePath, 'utf-8');
+          } catch (error) {
+            this.logger(`Failed to read created file content: ${error}`);
+            currentContent = '';
+          }
+        }
+
+        await this.vscodeService.showFileCreation(
+          change.filePath,
+          currentContent,
+          {
+            title: `🆕 ${fileName} - Created by SII CLI`,
+            preserveFocus: true,
+            viewColumn: vscode.ViewColumn.Beside
+          }
+        );
+        return;
+      } catch (error) {
+        this.logger(`虚拟文档创建diff失败，回退到临时文件: ${error}`);
+        // 继续执行下面的临时文件逻辑
+      }
+    }
+    
+    // 回退到临时文件方案
     const emptyUri = await this.tempFileManager.createSpecialDiffFile('empty', fileName, {
       sessionId: (change as any).sessionId
     });
@@ -295,7 +456,27 @@ export class EnhancedDiffDisplayManager implements IDiffDisplayManager {
 
     const fileName = path.basename(change.filePath);
     
-    // 创建原始文件和空文件用于对比
+    // ✅ 优先使用虚拟文档服务（无临时文件）
+    if (this.vscodeService) {
+      this.logger(`🚀 使用虚拟文档显示删除diff: ${change.filePath}`);
+      try {
+        await this.vscodeService.showFileDeletion(
+          change.filePath,
+          change.originalContent,
+          {
+            title: `🗑️ ${fileName} - Deleted by SII CLI`,
+            preserveFocus: true,
+            viewColumn: vscode.ViewColumn.Beside
+          }
+        );
+        return;
+      } catch (error) {
+        this.logger(`虚拟文档删除diff失败，回退到临时文件: ${error}`);
+        // 继续执行下面的临时文件逻辑
+      }
+    }
+    
+    // 回退到临时文件方案
     const originalUri = await this.tempFileManager.createSpecialDiffFile(
       'deleted',
       fileName,
