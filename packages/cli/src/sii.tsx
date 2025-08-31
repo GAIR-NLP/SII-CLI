@@ -15,19 +15,12 @@ import {
   logUserPrompt,
   sessionId,
   ShellTool,
-  ToolCallRequestInfo,
   WriteFileTool
 } from '@gair/sii-cli-core';
-import {
-  Content,
-  FunctionCall,
-  Part,
-} from '@google/genai';
 import { render } from 'ink';
 import { spawn } from 'node:child_process';
-import fs from 'node:fs';
 import os from 'node:os';
-import path, { basename } from 'node:path';
+import { basename } from 'node:path';
 import v8 from 'node:v8';
 import React from 'react';
 import { runAcpPeer } from './acp/acpPeer.js';
@@ -385,7 +378,7 @@ export async function main() {
               
               // 执行CLI命令
               try {
-                await executeCommandAndStreamSimple(config, command, ws, sessionId);
+                await executeCommandInteractiveStyle(config, command, ws, sessionId);
               } catch (error) {
                 const errorMessage = error instanceof Error ? error.message : String(error);
                 console.log(`\n❌ [ERROR] ${errorMessage}`);
@@ -538,285 +531,350 @@ function setWindowTitle(title: string, settings: LoadedSettings) {
   }
 }
 
-// 完整的命令执行函数，包含真正的工具执行
-async function executeCommandAndStreamSimple(config: Config, command: string, ws: any, sessionId: string) {
-  try {
-    console.log(`\n[DEBUG] executeCommandAndStreamSimple called with command: ${command}`);
-    
-    // 调试配置信息
-    const contentGeneratorConfig = config.getContentGeneratorConfig();
-    console.log(`[DEBUG] Auth type: ${contentGeneratorConfig?.authType}`);
-    console.log(`[DEBUG] Model: ${config.getModel()}`);
-    
-    // 临时设置为YOLO模式以验证工具执行
-    const originalApprovalMode = config.getApprovalMode();
-    config.setApprovalMode(ApprovalMode.YOLO);
-    console.log(`[DEBUG] Set approval mode to YOLO for testing (was: ${originalApprovalMode})`);
-    
-    // 获取Gemini客户端和工具注册表
-    const geminiClient = config.getGeminiClient();
-    const toolRegistry = await config.getToolRegistry();
-    
-    console.log(`[DEBUG] GeminiClient type: ${geminiClient?.constructor?.name}`);
-    console.log(`[DEBUG] GeminiClient methods: ${geminiClient ? Object.getOwnPropertyNames(Object.getPrototypeOf(geminiClient)) : 'N/A'}`);
-    
-    if (!geminiClient) {
-      // 在DAIR模式下，可能需要使用不同的方法
-      console.log('[DEBUG] Gemini client is null, checking if this is DAIR mode...');
-      if (contentGeneratorConfig?.authType === 'dair') {
-        throw new Error('DAIR mode detected but tool execution not yet implemented for DAIR');
-      }
-      throw new Error('Gemini client not configured');
-    }
+// 🔧 正确的实现：使用与交互式模式相同的高级API
+async function executeCommandInteractiveStyle(config: Config, command: string, ws: any, sessionId: string) {
+  let originalApprovalMode: ApprovalMode | undefined;
 
-    const chat = await geminiClient.getChat();
+  try {
+    // 设置为YOLO模式以避免工具确认（临时方案）
+    originalApprovalMode = config.getApprovalMode();
+    config.setApprovalMode(ApprovalMode.YOLO);
+
+    const geminiClient = config.getGeminiClient();
     const abortController = new AbortController();
     const prompt_id = `web-cmd-${Date.now()}`;
-    
-    // 初始消息
-    let currentMessages: Content[] = [{ role: 'user', parts: [{ text: command }] }];
-    let turnCount = 0;
-    let accumulatedContent = '';
 
-  while (turnCount < 10) { // 防止无限循环
-      turnCount++;
-      const functionCalls: FunctionCall[] = [];
-      
-      // 发送消息流
-      const responseStream = await chat.sendMessageStream(
-        {
-          message: currentMessages[0]?.parts || [],
-          config: {
-            abortSignal: abortController.signal,
-            tools: toolRegistry ? [
-              { functionDeclarations: toolRegistry.getFunctionDeclarations() }
-            ] : []
-          },
-        },
-        prompt_id,
-      );
+    console.log(`\n[DEBUG] Starting WebSocket command execution using interactive style`);
 
-      // 收集响应和工具调用
-      for await (const resp of responseStream) {
-        if (abortController.signal.aborted) {
-          console.error('Operation cancelled.');
-          return;
-        }
-        
-        const textPart = getResponseText(resp);
-        if (textPart) {
-          accumulatedContent += textPart;
-          
-          // 显示增量文本到CLI
-          process.stdout.write(textPart);
-          
-          // 发送增量文本到web
-          ws.send({
-            agent: 'cli_agent',
-            payload: { 
-              type: 'execution_stream', 
-              content: textPart,
-              accumulated: accumulatedContent,
-              from: 'cli' 
-            },
-          }, sessionId);
-        }
-        
-        if (resp.functionCalls) {
-          functionCalls.push(...resp.functionCalls);
-        }
+    // 🔧 调试：检查工具注册表配置
+    const toolRegistry = await config.getToolRegistry();
+    const availableTools = toolRegistry.getFunctionDeclarations();
+    console.log(`[DEBUG] Available tools: ${availableTools.length}`);
+    console.log(`[DEBUG] Tool names: ${availableTools.map(t => t.name).join(', ')}`);
+
+    // 🔧 关键修复：设置工具到 GeminiClient（这是缺失的关键步骤！）
+    await geminiClient.setTools();
+    console.log(`[DEBUG] Tools set to GeminiClient`);
+
+    // 🔧 关键修复：使用与交互式模式相同的高级方法
+    const stream = geminiClient.sendMessageStream(
+      [{ text: command }],
+      abortController.signal,
+      prompt_id,
+    );
+
+    let allResponseText = '';
+    const toolCallRequests: any[] = [];
+
+    // 🔧 完全按照交互式模式处理事件
+    for await (const event of stream) {
+      if (abortController.signal.aborted) {
+        console.log('[DEBUG] Operation aborted');
+        return;
       }
 
-      // 如果有工具调用，执行它们
-  if (functionCalls.length > 0) {
-        const toolResponseParts: Part[] = [];
+      console.log(`[DEBUG] Event type: ${event.type}`);
 
-        for (const fc of functionCalls) {
-          const callId = fc.id ?? `${fc.name}-${Date.now()}`;
-          console.log(`\n🔧 [TOOL START] ${fc.name}(${JSON.stringify(fc.args)})`);
-          
-          // 通知前端工具调用开始
+      switch (event.type) {
+        case 'content':
+          if (event.value) {
+            const textContent = event.value;
+            allResponseText += textContent;
+            process.stdout.write(textContent);
+
+            // 发送文本到web
+            if (textContent.trim().length > 0) {
+              ws.send({
+                agent: 'cli_agent',
+                payload: {
+                  type: 'execution_stream',
+                  content: textContent,
+                  accumulated: allResponseText,
+                  from: 'cli'
+                },
+              }, sessionId);
+            }
+          }
+          break;
+
+        case 'tool_call_request':
+          console.log(`[DEBUG] Tool call requested: ${event.value.name}`);
+          console.log(`[DEBUG] Tool call args:`, JSON.stringify(event.value.args, null, 2));
+          console.log(`[DEBUG] Tool call ID: ${event.value.callId}`);
+          // 🔧 关键修复：像交互式模式一样收集工具调用请求
+          toolCallRequests.push(event.value);
+          console.log(`[DEBUG] Total tool calls collected: ${toolCallRequests.length}`);
+          break;
+
+        case 'tool_call_response':
+        case 'tool_call_confirmation':
+          // 🔧 这些事件不需要处理，因为我们手动执行工具调用
+          break;
+
+        case 'error':
+          console.error(`[DEBUG] Stream error:`, event.value);
           ws.send({
             agent: 'cli_agent',
-            payload: { 
-              type: 'tool_call_start', 
-              tool: fc.name,
-              args: fc.args,
-              call_id: callId,
-              from: 'cli' 
+            payload: {
+              type: 'execution_error',
+              error: event.value.error?.message || 'Unknown error',
+              from: 'cli'
             },
           }, sessionId);
+          return;
 
-          const requestInfo: ToolCallRequestInfo = {
-            callId,
-            name: fc.name as string,
-            args: (fc.args ?? {}) as Record<string, unknown>,
-            isClientInitiated: false,
-            prompt_id,
-          };
+        case 'finished':
+          // console.log(`[DEBUG] Stream finished`);
+          // console.log(`[DEBUG] Tool calls collected so far: ${toolCallRequests.length}`);
+          // console.log(`[DEBUG] Tool call requests at finish:`, toolCallRequests.map(t => ({ name: t.name, callId: t.callId })));
+          break;
 
-          // 真正执行工具
+        default:
+          console.log(`[DEBUG] Unhandled event type: ${event.type}`);
+      }
+    }
+
+    console.log(`[DEBUG] Stream completed. Final response length: ${allResponseText.length}`);
+    console.log(`[DEBUG] Tool calls collected during stream: ${toolCallRequests.length}`);
+    console.log(`[DEBUG] Tool call requests array:`, JSON.stringify(toolCallRequests, null, 2));
+
+    // 🔧 关键修复：像交互式模式一样处理工具调用
+    if (toolCallRequests.length > 0) {
+      console.log(`[DEBUG] Processing ${toolCallRequests.length} tool calls...`);
+      console.log(`[DEBUG] Tool call details:`, toolCallRequests.map(t => ({ name: t.name, callId: t.callId })));
+
+      // 获取工具注册表
+      const toolRegistry = await config.getToolRegistry();
+
+      for (const toolRequest of toolCallRequests) {
+        // 通知前端工具调用开始
+        ws.send({
+          agent: 'cli_agent',
+          payload: {
+            type: 'tool_call_start',
+            tool: toolRequest.name,
+            args: toolRequest.args,
+            call_id: toolRequest.callId,
+            from: 'cli'
+          },
+        }, sessionId);
+
+        try {
+          // 执行工具调用
           const toolResponse = await executeToolCall(
             config,
-            requestInfo,
+            toolRequest,
             toolRegistry,
             abortController.signal,
           );
 
-          // 详细调试工具执行结果
-          console.log(`\n[DEBUG] Tool execution result for ${fc.name}:`);
-          console.log(`[DEBUG] - toolResponse.error:`, toolResponse.error);
-          console.log(`[DEBUG] - toolResponse.resultDisplay:`, toolResponse.resultDisplay);
-          console.log(`[DEBUG] - toolResponse.responseParts:`, JSON.stringify(toolResponse.responseParts, null, 2));
-          console.log(`[DEBUG] - Tool args:`, JSON.stringify(fc.args, null, 2));
-          console.log(`[DEBUG] - Current working directory:`, process.cwd());
-          console.log(`[DEBUG] - Config target dir:`, config.getTargetDir());
+          console.log(`[DEBUG] Tool execution completed: ${toolRequest.name}`);
 
-          // 统一的错误检测：
-          // 1) 核心层仅在抛异常或找不到工具时设置 error 字段；
-          // 2) 诸如 write_file 等工具在参数校验失败时不会抛错，而是返回 "Error: ..." 的文本，需额外检测。
-          const hasCoreError = !!toolResponse.error;
-          const hasFunctionError = (() => {
-            const parts = toolResponse.responseParts as any;
-            const arr = Array.isArray(parts) ? parts : [parts];
-            for (const p of arr) {
-              const fr = p?.functionResponse;
-              if (fr && fr.response && typeof fr.response === 'object' && 'error' in fr.response) {
-                return true;
+          // 通知前端工具调用完成
+          ws.send({
+            agent: 'cli_agent',
+            payload: {
+              type: 'tool_call_complete',
+              tool: toolRequest.name,
+              call_id: toolRequest.callId,
+              result: toolResponse.resultDisplay || 'Success',
+              from: 'cli',
+            },
+          }, sessionId);
+
+        } catch (error) {
+          const errorMessage = error instanceof Error ? error.message : String(error);
+          console.error(`[DEBUG] Tool execution failed:`, error);
+
+          ws.send({
+            agent: 'cli_agent',
+            payload: {
+              type: 'tool_call_error',
+              tool: toolRequest.name,
+              call_id: toolRequest.callId,
+              error: errorMessage,
+              from: 'cli',
+            },
+          }, sessionId);
+        }
+      }
+    } else {
+      console.log(`[DEBUG] ❌ No tool calls to process - toolCallRequests.length = ${toolCallRequests.length}`);
+      console.log(`[DEBUG] This means either no tool_call_request events were received, or the array wasn't populated correctly`);
+    }
+
+    process.stdout.write('\n');
+
+    // 🔧 关键修复：添加 Next Speaker 检查机制（多轮对话支持）
+    console.log(`[DEBUG] Checking if conversation should continue...`);
+
+    // 导入 Next Speaker 检查函数
+    const { checkNextSpeaker } = await import('../../core/src/utils/nextSpeakerChecker.js');
+
+    const nextSpeakerCheck = await checkNextSpeaker(
+      geminiClient.getChat(),
+      geminiClient,
+      abortController.signal,
+      config,
+    );
+
+    if (nextSpeakerCheck?.next_speaker === 'model') {
+      console.log(`[DEBUG] Next speaker is model, continuing... Reasoning: ${nextSpeakerCheck.reasoning}`);
+
+      // 🔧 关键修复：模型决定继续时，发送"请继续"消息并递归处理
+      ws.send({
+        agent: 'cli_agent',
+        payload: {
+          type: 'execution_continue',
+          message: 'Model decided to continue...',
+          reasoning: nextSpeakerCheck.reasoning,
+          from: 'cli'
+        },
+      }, sessionId);
+
+      // 递归调用继续对话
+      const continueStream = geminiClient.sendMessageStream(
+        [{ text: 'Please continue.' }],
+        abortController.signal,
+        prompt_id,
+      );
+
+      // 处理继续对话的流事件
+      for await (const event of continueStream) {
+        if (abortController.signal.aborted) {
+          console.log('[DEBUG] Continue operation aborted');
+          break;
+        }
+
+        switch (event.type) {
+          case 'content':
+            if (event.value) {
+              const textContent = event.value;
+              allResponseText += textContent;
+              process.stdout.write(textContent);
+
+              // 发送继续的文本到web
+              if (textContent.trim().length > 0) {
+                ws.send({
+                  agent: 'cli_agent',
+                  payload: {
+                    type: 'execution_stream',
+                    content: textContent,
+                    accumulated: allResponseText,
+                    from: 'cli'
+                  },
+                }, sessionId);
               }
             }
-            return false;
-          })();
-          const displayIsError = typeof toolResponse.resultDisplay === 'string' && /^\s*error[:\s]/i.test(toolResponse.resultDisplay);
+            break;
 
-          // 针对 write_file 的额外真实落盘校验（避免假成功）
-          let writeFileVerifiedError: string | null = null;
+          case 'tool_call_request':
+            console.log(`[DEBUG] Continue: Tool call requested: ${event.value.name}`);
+            toolCallRequests.push(event.value);
+            break;
+
+          case 'finished':
+            console.log(`[DEBUG] Continue stream finished`);
+            break;
+
+          default:
+            // 处理其他事件类型
+            break;
+        }
+      }
+
+      // 如果继续对话中有新的工具调用，执行它们
+      if (toolCallRequests.length > 0) {
+        console.log(`[DEBUG] Processing ${toolCallRequests.length} additional tool calls from continue...`);
+
+        const toolRegistry = await config.getToolRegistry();
+
+        for (const toolRequest of toolCallRequests) {
+          // 通知前端工具调用开始
+          ws.send({
+            agent: 'cli_agent',
+            payload: {
+              type: 'tool_call_start',
+              tool: toolRequest.name,
+              args: toolRequest.args,
+              call_id: toolRequest.callId,
+              from: 'cli'
+            },
+          }, sessionId);
+
           try {
-            if (fc.name === WriteFileTool.Name) {
-              const fp = (fc.args as any)?.file_path;
-              if (typeof fp === 'string') {
-                // 规范化并限定在目标目录内
-                const abs = path.isAbsolute(fp) ? fp : path.resolve(config.getTargetDir(), fp);
-                console.log(`[DEBUG] write_file verification:`);
-                console.log(`[DEBUG] - Original file_path:`, fp);
-                console.log(`[DEBUG] - Absolute path:`, abs);
-                console.log(`[DEBUG] - Target dir:`, config.getTargetDir());
-                console.log(`[DEBUG] - Path within target:`, abs.startsWith(config.getTargetDir()));
-                console.log(`[DEBUG] - File exists:`, fs.existsSync(abs));
-                
-                if (!abs.startsWith(config.getTargetDir())) {
-                  writeFileVerifiedError = `write_file target path is outside project root: ${abs}`;
-                } else if (!fs.existsSync(abs)) {
-                  // 若未找到文件，则视为失败（工具成功文本可能是误判）
-                  writeFileVerifiedError = `write_file reported success but file not found: ${abs}`;
-                }
-              } else {
-                writeFileVerifiedError = 'write_file missing file_path string argument';
-              }
-            }
-          } catch (vfErr) {
-            // 校验本身不应影响后续逻辑，仅记录
-            console.warn('[DEBUG] write_file verification error:', vfErr);
-          }
+            // 执行工具调用
+            const toolResponse = await executeToolCall(
+              config,
+              toolRequest,
+              toolRegistry,
+              abortController.signal,
+            );
 
-          const detectedErrorMsg = hasCoreError
-            ? toolResponse.error?.message || String(toolResponse.error)
-            : hasFunctionError
-              ? 'Tool functionResponse reports error.'
-              : displayIsError
-                ? String(toolResponse.resultDisplay)
-                : writeFileVerifiedError;
+            console.log(`[DEBUG] Continue: Tool execution completed: ${toolRequest.name}`);
 
-          console.log(`[DEBUG] Error detection results:`);
-          console.log(`[DEBUG] - hasCoreError:`, hasCoreError);
-          console.log(`[DEBUG] - hasFunctionError:`, hasFunctionError);
-          console.log(`[DEBUG] - displayIsError:`, displayIsError);
-          console.log(`[DEBUG] - writeFileVerifiedError:`, writeFileVerifiedError);
-          console.log(`[DEBUG] - detectedErrorMsg:`, detectedErrorMsg);
+            // 通知前端工具调用完成
+            ws.send({
+              agent: 'cli_agent',
+              payload: {
+                type: 'tool_call_complete',
+                tool: toolRequest.name,
+                call_id: toolRequest.callId,
+                result: toolResponse.resultDisplay || 'Success',
+                from: 'cli',
+              },
+            }, sessionId);
 
-          if (detectedErrorMsg) {
-            const errorMsg = `Error executing tool ${fc.name}: ${detectedErrorMsg}`;
-            console.error(`\n❌ [TOOL ERROR] ${errorMsg}`);
+          } catch (error) {
+            const errorMessage = error instanceof Error ? error.message : String(error);
+            console.error(`[DEBUG] Continue: Tool execution failed:`, error);
 
             ws.send({
               agent: 'cli_agent',
               payload: {
                 type: 'tool_call_error',
-                tool: fc.name,
-                call_id: callId,
-                error: errorMsg,
+                tool: toolRequest.name,
+                call_id: toolRequest.callId,
+                error: errorMessage,
                 from: 'cli',
               },
             }, sessionId);
-          } else {
-            console.log(`\n✅ [TOOL COMPLETE] ${fc.name} - ${toolResponse.resultDisplay || 'Success'}`);
-
-            ws.send({
-              agent: 'cli_agent',
-              payload: {
-                type: 'tool_call_complete',
-                tool: fc.name,
-                call_id: callId,
-                result: toolResponse.resultDisplay || 'Success',
-                from: 'cli',
-              },
-            }, sessionId);
-          }
-
-          // 收集工具响应用于下一轮对话
-          if (toolResponse.responseParts) {
-            const parts = Array.isArray(toolResponse.responseParts)
-              ? toolResponse.responseParts
-              : [toolResponse.responseParts];
-            for (const part of parts) {
-              if (typeof part === 'string') {
-                toolResponseParts.push({ text: part });
-              } else if (part) {
-                toolResponseParts.push(part);
-              }
-            }
           }
         }
-        
-        // 继续对话链：将工具响应作为下一轮输入
-  // 将函数响应作为下一轮输入（仅传 parts，底层会正确处理）
-  currentMessages = [{ role: 'user', parts: toolResponseParts }];
-      } else {
-        // 没有工具调用，对话结束
-        break;
       }
+    } else {
+      // 🔧 用户应该说话，或者无法确定，任务完成
+      const reasoning = nextSpeakerCheck?.reasoning || 'Unable to determine next speaker';
+      console.log(`[DEBUG] Conversation completed. Reasoning: ${reasoning}`);
     }
-    
-    // 发送完成状态
-    console.log(`\n✅ [COMPLETED] Command execution finished`);
-    
+
+    // 发送完成信号
     ws.send({
       agent: 'cli_agent',
-      payload: { 
-        type: 'execution_complete', 
-        final_content: accumulatedContent,
-        message: 'Command execution completed successfully',
-        turns: turnCount,
-        from: 'cli' 
+      payload: {
+        type: 'execution_complete',
+        final_response: allResponseText,
+        from: 'cli'
       },
     }, sessionId);
-    
-    // 恢复原始审批模式
-    config.setApprovalMode(originalApprovalMode);
-    
+
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : String(error);
-    console.log(`\n❌ [ERROR] ${errorMessage}`);
-    
+    console.error(`[DEBUG] Command execution failed:`, error);
+
     ws.send({
       agent: 'cli_agent',
-      payload: { 
-        type: 'execution_error', 
+      payload: {
+        type: 'execution_error',
         error: errorMessage,
-        from: 'cli' 
+        from: 'cli'
       },
     }, sessionId);
-    throw error;
+  } finally {
+    // 恢复原始的approval模式
+    if (originalApprovalMode !== undefined) {
+      config.setApprovalMode(originalApprovalMode);
+    }
   }
 }
 

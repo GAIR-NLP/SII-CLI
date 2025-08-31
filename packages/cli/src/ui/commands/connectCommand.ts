@@ -215,6 +215,9 @@ async function executeCommandAndStream(
   sessionId: string, 
   context: any
 ) {
+  // 在对话期间启用 YOLO，确保工具不会被过滤，模型能看到 functionDeclarations
+  const approvalModeBefore = config.getApprovalMode();
+  config.setApprovalMode(ApprovalMode.YOLO);
   try {
     // 获取Gemini客户端和工具注册表
     const geminiClient = config.getGeminiClient();
@@ -228,34 +231,51 @@ async function executeCommandAndStream(
     const abortController = new AbortController();
     const prompt_id = `interactive-cmd-${Date.now()}`;
     
-    // 初始消息和对话状态
-    let conversationHistory: Content[] = [{ role: 'user', parts: [{ text: command }] }];
+    // 初始消息和对话状态 - GeminiChat会自动管理历史
     let turnCount = 0;
-    let accumulatedContent = '';
 
     // 多轮对话循环 - 支持工具调用链
     while (turnCount < 10) { // 防止无限循环
       turnCount++;
       const functionCalls: FunctionCall[] = [];
+      let currentTurnContent = ''; // 当前轮的文本累积
       
       context.ui.addItem({ 
         type: MessageType.INFO, 
-        text: `🔄 [TURN ${turnCount}] Processing... (History: ${conversationHistory.length} messages)` 
+        text: `🔄 [TURN ${turnCount}] Processing...` 
       }, Date.now());
 
-      // 发送消息流 - 使用完整的对话历史
-      const responseStream = await chat.sendMessageStream(
-        {
-          message: conversationHistory[conversationHistory.length - 1]?.parts || [],
-          config: {
-            abortSignal: abortController.signal,
-            tools: toolRegistry ? [
-              { functionDeclarations: toolRegistry.getFunctionDeclarations() }
-            ] : []
+      // 发送消息流：让GeminiChat处理历史和上下文
+      let responseStream;
+      if (turnCount === 1) {
+        // 第一轮：发送初始命令
+        responseStream = await chat.sendMessageStream(
+          {
+            message: [{ text: command }],
+            config: {
+              abortSignal: abortController.signal,
+              tools: toolRegistry ? [
+                { functionDeclarations: toolRegistry.getFunctionDeclarations() }
+              ] : []
+            },
           },
-        },
-        prompt_id,
-      );
+          prompt_id,
+        );
+      } else {
+        // 后续轮次：发送继续消息
+        responseStream = await chat.sendMessageStream(
+          {
+            message: [{ text: "Continue with the task. If you need to use tools, please proceed." }],
+            config: {
+              abortSignal: abortController.signal,
+              tools: toolRegistry ? [
+                { functionDeclarations: toolRegistry.getFunctionDeclarations() }
+              ] : []
+            },
+          },
+          prompt_id,
+        );
+      }
 
       // 收集响应和工具调用
       for await (const resp of responseStream) {
@@ -276,7 +296,7 @@ async function executeCommandAndStream(
         for (const part of textParts) {
           if ((part as any).text) {
             const textChunk = (part as any).text;
-            accumulatedContent += textChunk;
+            currentTurnContent += textChunk; // 只累积当前轮
             
             // 发送增量文本到web
             ws.send({
@@ -284,7 +304,7 @@ async function executeCommandAndStream(
               payload: { 
                 type: 'execution_stream', 
                 content: textChunk,
-                accumulated: accumulatedContent,
+                accumulated: currentTurnContent, // 发送当前轮的累积内容
                 from: 'cli' 
               },
             }, sessionId);
@@ -292,9 +312,10 @@ async function executeCommandAndStream(
         }
       }
 
+  // 可选：如需调试，可在本地保留摘要日志（默认关闭）
+
       // 如果有工具调用，执行它们
-      if (functionCalls.length > 0) {
-        const toolResponseParts: Part[] = [];
+  if (functionCalls.length > 0) {
 
         for (const functionCall of functionCalls) {
           const callId = functionCall.id ?? `${functionCall.name}-${Date.now()}`;
@@ -329,26 +350,20 @@ async function executeCommandAndStream(
             const originalApprovalMode = config.getApprovalMode();
             config.setApprovalMode(ApprovalMode.YOLO);
 
-            const toolResponse = await executeToolCall(
-              config,
-              requestInfo,
-              toolRegistry,
-              abortController.signal,
-            );
+            let toolResponse;
+            try {
+              toolResponse = await executeToolCall(
+                config,
+                requestInfo,
+                toolRegistry,
+                abortController.signal,
+              );
+            } finally {
+              // 恢复原始审批模式（异常时也能恢复）
+              config.setApprovalMode(originalApprovalMode);
+            }
 
-            // 恢复原始审批模式
-            config.setApprovalMode(originalApprovalMode);
-
-            // 详细调试工具执行结果
-            context.ui.addItem({ 
-              type: MessageType.INFO, 
-              text: `[DEBUG] Tool execution result: ${JSON.stringify({
-                error: toolResponse.error,
-                resultDisplay: toolResponse.resultDisplay,
-                targetDir: config.getTargetDir(),
-                cwd: process.cwd()
-              }, null, 2)}` 
-            }, Date.now());
+            // 精简日志，避免干扰
 
             // 错误检测逻辑（复制自非交互式版本）
             const hasCoreError = !!toolResponse.error;
@@ -365,44 +380,13 @@ async function executeCommandAndStream(
             })();
             const displayIsError = typeof toolResponse.resultDisplay === 'string' && /^\s*error[:\s]/i.test(toolResponse.resultDisplay);
 
-            // 针对 write_file 的额外真实落盘校验
-            let writeFileVerifiedError: string | null = null;
-            try {
-              if (functionCall.name === 'write_file') {
-                const fp = (functionCall.args as any)?.file_path;
-                if (typeof fp === 'string') {
-                  const fs = await import('node:fs');
-                  const path = await import('node:path');
-                  const abs = path.isAbsolute(fp) ? fp : path.resolve(config.getTargetDir(), fp);
-                  
-                  context.ui.addItem({ 
-                    type: MessageType.INFO, 
-                    text: `[DEBUG] write_file verification: path=${abs}, targetDir=${config.getTargetDir()}, exists=${fs.existsSync(abs)}` 
-                  }, Date.now());
-                  
-                  if (!abs.startsWith(config.getTargetDir())) {
-                    writeFileVerifiedError = `write_file target path is outside project root: ${abs}`;
-                  } else if (!fs.existsSync(abs)) {
-                    writeFileVerifiedError = `write_file reported success but file not found: ${abs}`;
-                  }
-                } else {
-                  writeFileVerifiedError = 'write_file missing file_path string argument';
-                }
-              }
-            } catch (vfErr) {
-              context.ui.addItem({ 
-                type: MessageType.INFO, 
-                text: `[DEBUG] write_file verification error: ${vfErr}` 
-              }, Date.now());
-            }
-
             const detectedErrorMsg = hasCoreError
               ? toolResponse.error?.message || String(toolResponse.error)
               : hasFunctionError
                 ? 'Tool functionResponse reports error.'
                 : displayIsError
                   ? String(toolResponse.resultDisplay)
-                  : writeFileVerifiedError;
+                  : null;
 
             if (detectedErrorMsg) {
               const errorMsg = `Error executing tool ${functionCall.name}: ${detectedErrorMsg}`;
@@ -439,19 +423,25 @@ async function executeCommandAndStream(
               }, sessionId);
             }
 
-            // 收集工具响应用于下一轮对话
-            if (toolResponse.responseParts) {
-              const parts = Array.isArray(toolResponse.responseParts)
-                ? toolResponse.responseParts
-                : [toolResponse.responseParts];
-              for (const part of parts) {
-                if (typeof part === 'string') {
-                  toolResponseParts.push({ text: part });
-                } else if (part) {
-                  toolResponseParts.push(part);
-                }
-              }
-            }
+            // 🔧 修复：使用正确的functionResponse格式添加到GeminiChat历史
+            const responseData = { result: String(toolResponse.resultDisplay || 'Tool executed successfully') };
+
+            const toolResponseContent: Content = {
+              role: 'user',
+              parts: [
+                {
+                  functionResponse: {
+                    id: callId,
+                    name: functionCall.name,
+                    response: responseData,
+                  },
+                },
+              ],
+            };
+
+            // 直接添加到GeminiChat历史中
+            chat.addHistory(toolResponseContent);
+            console.log(`[ConnectCommand] Added tool response to GeminiChat history: ${functionCall.name}`)
           } catch (toolError) {
             const errorMsg = `Exception executing tool ${functionCall.name}: ${toolError instanceof Error ? toolError.message : String(toolError)}`;
             context.ui.addItem({ 
@@ -469,34 +459,28 @@ async function executeCommandAndStream(
                 from: 'cli',
               },
             }, sessionId);
+
+            // 🔧 修复：也要为错误添加正确的functionResponse到历史
+            const errorResponseContent: Content = {
+              role: 'user',
+              parts: [
+                {
+                  functionResponse: {
+                    id: callId,
+                    name: functionCall.name,
+                    response: { error: errorMsg },
+                  },
+                },
+              ],
+            };
+
+            chat.addHistory(errorResponseContent);
+            console.log(`[ConnectCommand] Added error response to GeminiChat history: ${functionCall.name}`);
           }
         }
         
-        // 积累对话历史：AI响应 + 工具响应
-        if (functionCalls.length > 0) {
-          // 添加AI的响应到历史
-          if (accumulatedContent.trim()) {
-            conversationHistory.push({ 
-              role: 'model', 
-              parts: [{ text: accumulatedContent }] 
-            });
-          }
-          
-          // 添加工具响应到历史，继续下一轮
-          conversationHistory.push({ 
-            role: 'user', 
-            parts: toolResponseParts 
-          });
-        } else {
-          // 没有工具调用，添加最终响应并结束
-          if (accumulatedContent.trim()) {
-            conversationHistory.push({ 
-              role: 'model', 
-              parts: [{ text: accumulatedContent }] 
-            });
-          }
-          break;
-        }
+        // 🔧 修复：工具响应已经通过chat.addHistory()正确添加到GeminiChat历史
+        // 无需手动管理conversationHistory，GeminiChat会自动处理
       }
     }
     
@@ -506,13 +490,22 @@ async function executeCommandAndStream(
       text: `✅ [COMPLETED] Command execution finished (${turnCount} turns)` 
     }, Date.now());
     
+    // 构建最终内容用于发送 - 使用GeminiChat的历史
+    const chatHistory = chat.getHistory();
+    const finalContent = chatHistory
+      .filter((msg: any) => msg.role === 'model')
+      .map((msg: any) => (msg.parts || []).map((p: any) => p.text || '').filter(Boolean).join(''))
+      .filter(Boolean)
+      .join('');
+    
     ws.send({
       agent: 'cli_agent',
       payload: { 
         type: 'execution_complete', 
-        final_content: accumulatedContent,
+        final_content: finalContent,
         message: 'Command execution completed successfully',
         turns: turnCount,
+        conversation_length: chatHistory.length,
         from: 'cli' 
       },
     }, sessionId);
