@@ -1,21 +1,21 @@
 /**
- * 集中式 DAIR 调试日志系统
+ * 集中式 SII 调试日志系统
  * 
- * 这个类提供了一个统一的接口来处理 DAIR 系统的所有调试日志输出。
+ * 这个类提供了一个统一的接口来处理 SII 系统的所有调试日志输出。
  * 它自动检查调试模式设置，只有在调试模式启用时才输出日志。
  * 
  * 使用方式：
  * ```typescript
- * const logger = new DAIRDebugLogger(config);
- * logger.log('🔑 DAIR: Using token', token);
- * logger.warn('⚠️ DAIR: Warning message');
- * logger.error('🚨 DAIR: Error occurred');
+ * const logger = new SIIDebugLogger(config);
+ * logger.log('🔑 SII: Using token', token);
+ * logger.warn('⚠️ SII: Warning message');
+ * logger.error('🚨 SII: Error occurred');
  * ```
  */
 
 import { Config } from '../config/config.js';
 
-export class DAIRDebugLogger {
+export class SIIDebugLogger {
   private config: Config;
 
   constructor(config: Config) {
@@ -147,28 +147,28 @@ export class DAIRDebugLogger {
    * 创建带前缀的日志器
    * 返回一个新的日志器，所有消息都会自动添加指定前缀
    */
-  withPrefix(prefix: string): PrefixedDAIRLogger {
-    return new PrefixedDAIRLogger(this, prefix);
+  withPrefix(prefix: string): PrefixedSIILogger {
+    return new PrefixedSIILogger(this, prefix);
   }
 
   /**
    * 创建带上下文的日志器
    * 返回一个新的日志器，包含特定的上下文信息
    */
-  withContext(context: Record<string, any>): ContextualDAIRLogger {
-    return new ContextualDAIRLogger(this, context);
+  withContext(context: Record<string, any>): ContextualSIILogger {
+    return new ContextualSIILogger(this, context);
   }
 }
 
 /**
- * 带前缀的 DAIR 日志器
+ * 带前缀的 SII 日志器
  * 自动为所有日志消息添加指定前缀
  */
-export class PrefixedDAIRLogger {
-  private logger: DAIRDebugLogger;
+export class PrefixedSIILogger {
+  private logger: SIIDebugLogger;
   private prefix: string;
 
-  constructor(logger: DAIRDebugLogger, prefix: string) {
+  constructor(logger: SIIDebugLogger, prefix: string) {
     this.logger = logger;
     this.prefix = prefix;
   }
@@ -199,14 +199,14 @@ export class PrefixedDAIRLogger {
 }
 
 /**
- * 带上下文的 DAIR 日志器
+ * 带上下文的 SII 日志器
  * 自动为所有日志消息添加上下文信息
  */
-export class ContextualDAIRLogger {
-  private logger: DAIRDebugLogger;
+export class ContextualSIILogger {
+  private logger: SIIDebugLogger;
   private context: Record<string, any>;
 
-  constructor(logger: DAIRDebugLogger, context: Record<string, any>) {
+  constructor(logger: SIIDebugLogger, context: Record<string, any>) {
     this.logger = logger;
     this.context = context;
   }
@@ -237,26 +237,26 @@ export class ContextualDAIRLogger {
 }
 
 /**
- * 创建全局 DAIR 日志器实例的工厂函数
+ * 创建全局 SII 日志器实例的工厂函数
  */
-export function createDAIRLogger(config: Config): DAIRDebugLogger {
-  return new DAIRDebugLogger(config);
+export function createSIILogger(config: Config): SIIDebugLogger {
+  return new SIIDebugLogger(config);
 }
 
 /**
- * 预定义的 DAIR 日志前缀常量
+ * 预定义的 SII 日志前缀常量
  */
-export const DAIR_LOG_PREFIXES = {
-  TOKEN: '🔑 DAIR:',
-  SYSTEM: '🤖 DAIR:',
-  MESSAGE: '[OK] DAIR:',
-  WARNING: '⚠️ DAIR:',
-  ERROR: '🚨 DAIR:',
-  STREAM: '🔄 DAIR Stream:',
-  API: '📡 DAIR API:',
-  DEBUG: '🔍 DAIR:',
-  PERFORMANCE: '⏱️ DAIR:',
-  USER: '👤 DAIR:',
-  ASSISTANT: '🤖 DAIR:',
-  TOOL: '🔧 DAIR:',
+export const SII_LOG_PREFIXES = {
+  TOKEN: '🔑 SII:',
+  SYSTEM: '🤖 SII:',
+  MESSAGE: '[OK] SII:',
+  WARNING: '⚠️ SII:',
+  ERROR: '🚨 SII:',
+  STREAM: '🔄 SII Stream:',
+  API: '📡 SII API:',
+  DEBUG: '🔍 SII:',
+  PERFORMANCE: '⏱️ SII:',
+  USER: '👤 SII:',
+  ASSISTANT: '🤖 SII:',
+  TOOL: '🔧 SII:',
 } as const;

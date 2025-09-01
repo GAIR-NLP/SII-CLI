@@ -1,8 +1,8 @@
-# DAIR Deep Research Tool
+# SII Deep Research Tool
 
 ## 概述
 
-DAIR Deep Research Tool 是一个企业级的智能研究工具，基于 DAIR 后端服务构建。该工具能够进行多步骤的深度研究，包括网络搜索、认知分析和文档生成，支持长时间运行任务的进度监控、暂停/恢复功能和结果持久化。
+SII Deep Research Tool 是一个企业级的智能研究工具，基于 SII 后端服务构建。该工具能够进行多步骤的深度研究，包括网络搜索、认知分析和文档生成，支持长时间运行任务的进度监控、暂停/恢复功能和结果持久化。
 
 ## 核心特性
 
@@ -81,7 +81,7 @@ const result = await tool.execute({
 ### 1. 开始深度研究
 
 ```typescript
-const result = await dairDeepResearchTool.execute({
+const result = await siiDeepResearchTool.execute({
   research_question: "区块链技术在供应链管理中的应用前景",
   language: "zh",
   config: {
@@ -99,7 +99,7 @@ console.log("会话ID:", result.session_id);
 ### 2. 监控研究进度
 
 ```typescript
-const statusResult = await dairDeepResearchTool.execute({
+const statusResult = await siiDeepResearchTool.execute({
   research_question: "", // 不需要，因为是状态查询
   action: "status",
   session_id: "research_1234567890_abc123"
@@ -113,14 +113,14 @@ console.log("进度:", statusResult.progress?.progress_percentage + "%");
 
 ```typescript
 // 暂停研究
-await dairDeepResearchTool.execute({
+await siiDeepResearchTool.execute({
   research_question: "",
   action: "pause",
   session_id: "research_1234567890_abc123"
 }, signal);
 
 // 恢复研究
-await dairDeepResearchTool.execute({
+await siiDeepResearchTool.execute({
   research_question: "",
   action: "resume",
   session_id: "research_1234567890_abc123"
@@ -132,7 +132,7 @@ await dairDeepResearchTool.execute({
 ### 4. 获取研究结果并保存到文件
 
 ```typescript
-const resultsResult = await dairDeepResearchTool.execute({
+const resultsResult = await siiDeepResearchTool.execute({
   research_question: "",
   action: "results",
   session_id: "research_1234567890_abc123",
@@ -146,7 +146,7 @@ console.log("研究结果:", resultsResult.results?.final_content);
 ### 5. 强制完成研究
 
 ```typescript
-const forceCompleteResult = await dairDeepResearchTool.execute({
+const forceCompleteResult = await siiDeepResearchTool.execute({
   research_question: "",
   action: "force_complete",
   session_id: "research_1234567890_abc123",
@@ -179,7 +179,7 @@ const updateOutput = (output: string) => {
 
 ```typescript
 try {
-  const result = await dairDeepResearchTool.execute(params, signal, updateOutput);
+  const result = await siiDeepResearchTool.execute(params, signal, updateOutput);
   
   if (result.llmContent.includes("Error")) {
     console.error("研究过程中发生错误:", result.returnDisplay);
@@ -210,8 +210,8 @@ try {
 
 ## 注意事项
 
-1. **认证要求**: 需要设置 DAIR 认证环境变量
-2. **网络依赖**: 依赖 DAIR 后端服务的可用性
+1. **认证要求**: 需要设置 SII 认证环境变量
+2. **网络依赖**: 依赖 SII 后端服务的可用性
 3. **资源消耗**: 深度研究可能消耗较多计算资源
 4. **时间估算**: 复杂研究可能需要较长时间完成
 
@@ -219,9 +219,9 @@ try {
 
 ### 常见问题
 
-1. **认证失败**: 检查 `SII_DAIR_USERNAME` 和 `SII_DAIR_PASSWORD` 环境变量
+1. **认证失败**: 检查 `SII_USERNAME` 和 `SII_PASSWORD` 环境变量
 2. **会话不存在**: 确认会话ID正确且会话未被终止
-3. **网络超时**: 检查网络连接和 DAIR 服务状态
+3. **网络超时**: 检查网络连接和 SII 服务状态
 4. **权限不足**: 确认账户有足够的研究配额
 
 ### 调试技巧

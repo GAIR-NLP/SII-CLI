@@ -242,7 +242,7 @@ export async function checkNextSpeaker(
     }
 
       // Note: We don't log any API events here to avoid duplicate recording.
-      // The dairContentGenerator/openaiContentGenerator already logs the response.
+      // The siiContentGenerator/openaiContentGenerator already logs the response.
       // Since this is an internal call, we'll let the uiTelemetry system detect it
       // as internal based on the response content patterns.
 

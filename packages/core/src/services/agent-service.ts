@@ -69,7 +69,7 @@ export interface AgentResult {
  * the complex turn management, tool calling, and conversation logic.
  *
  * Key features:
- * - Uses the same code path as other sub-agents (GeminiChat → dairContentGenerator)
+ * - Uses the same code path as other sub-agents (GeminiChat → siiContentGenerator)
  * - Handles turn counting and management like SubAgent/YOLOSubAgent
  * - Manages complete tool call lifecycle with direct tool execution
  * - Supports streaming and real-time updates
@@ -100,7 +100,7 @@ export class AgentService {
    * Execute an agent task using the proven SubAgent pattern
    *
    * This method follows the same pattern as SubAgent and YOLOSubAgent:
-   * 1. Initialize GeminiClient with DAIR content generator
+   * 1. Initialize GeminiClient with SII content generator
    * 2. Create GeminiChat with system instruction and tools
    * 3. Run conversation loop with direct tool execution
    * 4. Use checkNextSpeaker for completion detection
@@ -116,10 +116,10 @@ export class AgentService {
     let toolCallsExecuted = 0;
 
     try {
-      // 1. Initialize GeminiClient with DAIR content generator (same as SubAgent)
+      // 1. Initialize GeminiClient with SII content generator (same as SubAgent)
       const contentGeneratorConfig = createContentGeneratorConfig(
         this.parentConfig,
-        AuthType.USE_DAIR
+        AuthType.USE_SII
       );
 
       await this.client.initialize(contentGeneratorConfig);

@@ -5,18 +5,18 @@
  */
 
 import {
-  ApprovalMode,
-  Config,
-  DEFAULT_GEMINI_EMBEDDING_MODEL,
-  DEFAULT_MEMORY_FILE_FILTERING_OPTIONS,
-  FileDiscoveryService,
-  FileFilteringOptions,
-  IdeClient,
-  SIIEnvironmentManager,
-  TelemetryTarget,
-  getCurrentGeminiMdFilename,
-  loadServerHierarchicalMemory,
-  setGeminiMdFilename as setServerGeminiMdFilename,
+    ApprovalMode,
+    Config,
+    DEFAULT_GEMINI_EMBEDDING_MODEL,
+    DEFAULT_MEMORY_FILE_FILTERING_OPTIONS,
+    FileDiscoveryService,
+    FileFilteringOptions,
+    IdeClient,
+    SIIEnvironmentManager,
+    TelemetryTarget,
+    getCurrentGeminiMdFilename,
+    loadServerHierarchicalMemory,
+    setGeminiMdFilename as setServerGeminiMdFilename,
 } from '@gair/sii-cli-core';
 import process from 'node:process';
 import { hideBin } from 'yargs/helpers';
@@ -119,11 +119,11 @@ export async function parseArguments(): Promise<CliArgs> {
     })
     .option('connect-session-id', {
       type: 'string',
-      description: 'Connect to DAIR WebSocket for a session (non-interactive) and stream messages.',
+      description: 'Connect to SII WebSocket for a session (non-interactive) and stream messages.',
     })
     .option('connect-client-id', {
       type: 'string',
-      description: 'Client ID for DAIR WebSocket connection (defaults to cli-<random>).',
+      description: 'Client ID for SII WebSocket connection (defaults to cli-<random>).',
     })
     .option('sandbox', {
       alias: 's',

@@ -11,21 +11,21 @@ import { ApprovalMode, Config } from '../config/config.js';
 import { getErrorMessage } from '../utils/errors.js';
 import { GEMINI_DIR } from '../utils/paths.js';
 import { SchemaValidator } from '../utils/schemaValidator.js';
-import { DAIRClient } from './dair-client.js';
+import { SIIClient } from './sii-client.js';
 import {
-  BaseTool,
-  Icon,
-  ToolCallConfirmationDetails,
-  ToolConfirmationOutcome,
-  ToolInfoConfirmationDetails,
-  ToolResult
+    BaseTool,
+    Icon,
+    ToolCallConfirmationDetails,
+    ToolConfirmationOutcome,
+    ToolInfoConfirmationDetails,
+    ToolResult
 } from './tools.js';
 
 /**
- * Parameters for the DAIR Deep Research Tool.
+ * Parameters for the SII Deep Research Tool.
  * Based on the Engineer Deep Research API specification from DEEP_RESEARCH_API.md
  */
-export interface DAIRDeepResearchToolParams {
+export interface SIIDeepResearchToolParams {
   /**
    * The research question to investigate thoroughly.
    * Required for 'start' action.
@@ -180,7 +180,7 @@ interface PhaseInfo {
 /**
  * Result from SII Deep Research Tool.
  */
-export interface DAIRDeepResearchToolResult extends ToolResult {
+export interface SIIDeepResearchToolResult extends ToolResult {
   session_id?: string;
   status?: string;
   history?: ResearchHistory;
@@ -192,19 +192,19 @@ export interface DAIRDeepResearchToolResult extends ToolResult {
 /**
  * SII Deep Research Tool for conducting comprehensive research using the new Engineer Deep Research API.
  */
-export class DAIRDeepResearchTool extends BaseTool<
-  DAIRDeepResearchToolParams,
-  DAIRDeepResearchToolResult
+export class SIIDeepResearchTool extends BaseTool<
+  SIIDeepResearchToolParams,
+  SIIDeepResearchToolResult
 > {
-  static Name: string = 'dair_deep_research';
+  static Name: string = 'sii_deep_research';
 
-  private dairClient: DAIRClient;
+  private siiClient: SIIClient;
 
   constructor(private readonly config: Config) {
     super(
-      DAIRDeepResearchTool.Name,
+      SIIDeepResearchTool.Name,
       'SII Deep Research',
-      'Conducts comprehensive research using the Engineer Deep Research API. Features include: auto-start research sessions with milestone tracking, real-time phase analysis, session history with organized milestones, phase-specific information extraction, and service health monitoring. Supports both Chinese and English research outputs. Only available when authenticated with DAIR.',
+      'Conducts comprehensive research using the Engineer Deep Research API. Features include: auto-start research sessions with milestone tracking, real-time phase analysis, session history with organized milestones, phase-specific information extraction, and service health monitoring. Supports both Chinese and English research outputs. Only available when authenticated with SII.',
       Icon.LightBulb,
       {
         type: Type.OBJECT,
@@ -274,15 +274,15 @@ export class DAIRDeepResearchTool extends BaseTool<
       true, // isOutputMarkdown
     );
 
-    this.dairClient = new DAIRClient(this.config);
+    this.siiClient = new SIIClient(this.config);
   }
 
   /**
-   * Validates the parameters for the DAIR Deep Research Tool.
+   * Validates the parameters for the SII Deep Research Tool.
    * @param params The parameters to validate
    * @returns An error message string if validation fails, null if valid
    */
-  validateToolParams(params: DAIRDeepResearchToolParams): string | null {
+  validateToolParams(params: SIIDeepResearchToolParams): string | null {
     const errors = SchemaValidator.validate(this.schema.parameters, params);
     if (errors) {
       return errors;
@@ -327,20 +327,20 @@ export class DAIRDeepResearchTool extends BaseTool<
       return "The 'language' parameter must be either 'zh' or 'en'.";
     }
 
-    // Check DAIR credentials (not required for health check)
+    // Check SII credentials (not required for health check)
     if (action !== 'health') {
-      const username = process.env.SII_DAIR_USERNAME;
-      const password = process.env.SII_DAIR_PASSWORD;
+      const username = process.env.SII_USERNAME;
+      const password = process.env.SII_PASSWORD;
 
       if (!username || !password) {
-        return 'DAIR credentials not found. Please set SII_DAIR_USERNAME and SII_DAIR_PASSWORD environment variables.';
+        return 'SII credentials not found. Please set SII_USERNAME and SII_PASSWORD environment variables.';
       }
     }
 
     return null;
   }
 
-  getDescription(params: DAIRDeepResearchToolParams): string {
+  getDescription(params: SIIDeepResearchToolParams): string {
     const action = params.action || 'start';
 
     switch (action) {
@@ -348,7 +348,7 @@ export class DAIRDeepResearchTool extends BaseTool<
         const question = params.research_question || '[No question provided]';
         return `Starting SII deep research on: "${question}"`;
       case 'health':
-        return `Checking DAIR Deep Research service health`;
+        return `Checking SII Deep Research service health`;
       case 'history':
         return `Getting research session history: ${params.session_id}`;
       case 'phase_analysis':
@@ -370,7 +370,7 @@ export class DAIRDeepResearchTool extends BaseTool<
    * Handles the confirmation prompt for save_results action.
    */
   async shouldConfirmExecute(
-    params: DAIRDeepResearchToolParams,
+    params: SIIDeepResearchToolParams,
     abortSignal: AbortSignal,
   ): Promise<ToolCallConfirmationDetails | false> {
     // Only require confirmation for save_results action
@@ -420,10 +420,10 @@ export class DAIRDeepResearchTool extends BaseTool<
   }
 
   async execute(
-    params: DAIRDeepResearchToolParams,
+    params: SIIDeepResearchToolParams,
     signal: AbortSignal,
     updateOutput?: (output: string) => void,
-  ): Promise<DAIRDeepResearchToolResult> {
+  ): Promise<SIIDeepResearchToolResult> {
     const validationError = this.validateToolParams(params);
     if (validationError) {
       return {
@@ -648,7 +648,7 @@ export class DAIRDeepResearchTool extends BaseTool<
   private async saveResearchResults(
     sessionId: string,
     signal: AbortSignal,
-  ): Promise<DAIRDeepResearchToolResult> {
+  ): Promise<SIIDeepResearchToolResult> {
     console.log(`[DEBUG] Saving research results for session: ${sessionId}`);
 
     try {
@@ -835,7 +835,7 @@ export class DAIRDeepResearchTool extends BaseTool<
     const timestamp = new Date().toLocaleString();
 
     // Add minimal metadata header while preserving original content
-    let report = `<!-- DAIR Deep Research Report -->\n`;
+    let report = `<!-- SII Deep Research Report -->\n`;
     report += `<!-- 研究问题: ${researchQuestion} -->\n`;
     report += `<!-- 会话ID: ${sessionId} -->\n`;
     report += `<!-- 生成时间: ${timestamp} -->\n\n`;
@@ -856,7 +856,7 @@ export class DAIRDeepResearchTool extends BaseTool<
     report += cleanContent;
 
     // Add footer only if content doesn't already end with metadata
-    if (!cleanContent.includes('DAIR Deep Research') && !cleanContent.includes('自动生成')) {
+    if (!cleanContent.includes('SII Deep Research') && !cleanContent.includes('自动生成')) {
       report += `\n\n---\n\n`;
       report += `*此报告由 Deep Research 工具自动生成*\n`;
     }
@@ -879,7 +879,7 @@ export class DAIRDeepResearchTool extends BaseTool<
   private async getMilestoneSummary(
     sessionId: string,
     signal: AbortSignal,
-  ): Promise<DAIRDeepResearchToolResult> {
+  ): Promise<SIIDeepResearchToolResult> {
     console.log(`[DEBUG] Getting milestone summary for session: ${sessionId}`);
 
     try {
@@ -1020,7 +1020,7 @@ export class DAIRDeepResearchTool extends BaseTool<
     sessionId: string,
     signal: AbortSignal,
     updateOutput?: (output: string) => void,
-  ): Promise<DAIRDeepResearchToolResult> {
+  ): Promise<SIIDeepResearchToolResult> {
     console.log(`[DEBUG] Starting research progress monitoring for session: ${sessionId}`);
 
     // Define phases to monitor (based on test_engineer_auth.py)
@@ -1183,10 +1183,10 @@ export class DAIRDeepResearchTool extends BaseTool<
    * Creates and starts a new research session using the Engineer Deep Research API.
    */
   private async createAndStartResearch(
-    params: DAIRDeepResearchToolParams,
+    params: SIIDeepResearchToolParams,
     signal: AbortSignal,
-  ): Promise<DAIRDeepResearchToolResult> {
-    const createUrl = `${this.dairClient.getBaseUrl()}/engineer/deep-research/research-sessions`;
+  ): Promise<SIIDeepResearchToolResult> {
+    const createUrl = `${this.siiClient.getBaseUrl()}/engineer/deep-research/research-sessions`;
 
     const requestBody = {
       user_id: 'cli_user', // Will be replaced by backend with authenticated user
@@ -1209,8 +1209,8 @@ export class DAIRDeepResearchTool extends BaseTool<
     console.log(`[DEBUG] Request URL: ${createUrl}`);
     console.log(`[DEBUG] Request body:`, JSON.stringify(requestBody, null, 2));
 
-    const response = await this.dairClient.makeRequestWithRetry(async () => {
-      const token = await this.dairClient.ensureValidToken();
+    const response = await this.siiClient.makeRequestWithRetry(async () => {
+      const token = await this.siiClient.ensureValidToken();
       return fetch(createUrl, {
         method: 'POST',
         headers: {
@@ -1243,12 +1243,12 @@ export class DAIRDeepResearchTool extends BaseTool<
   }
 
   /**
-   * Checks the health of the DAIR Deep Research service.
+   * Checks the health of the SII Deep Research service.
    */
-  private async checkHealth(signal: AbortSignal): Promise<DAIRDeepResearchToolResult> {
-    const healthUrl = `${this.dairClient.getBaseUrl()}/engineer/deep-research/health`;
+  private async checkHealth(signal: AbortSignal): Promise<SIIDeepResearchToolResult> {
+    const healthUrl = `${this.siiClient.getBaseUrl()}/engineer/deep-research/health`;
 
-    console.log(`[DEBUG] Checking DAIR Deep Research service health`);
+    console.log(`[DEBUG] Checking SII Deep Research service health`);
 
     const response = await fetch(healthUrl, {
       method: 'GET',
@@ -1264,7 +1264,7 @@ export class DAIRDeepResearchTool extends BaseTool<
 
     const healthData: HealthCheckResponse = await response.json();
 
-    let healthText = `**DAIR Deep Research Service Health Check**\n\n`;
+    let healthText = `**SII Deep Research Service Health Check**\n\n`;
     healthText += `**Status**: ${healthData.status}\n`;
     healthText += `**Version**: ${healthData.version}\n`;
     healthText += `**Timestamp**: ${new Date(healthData.timestamp).toLocaleString()}\n`;
@@ -1290,8 +1290,8 @@ export class DAIRDeepResearchTool extends BaseTool<
     sessionId: string,
     limit?: number,
     signal?: AbortSignal,
-  ): Promise<DAIRDeepResearchToolResult> {
-    const historyUrl = `${this.dairClient.getBaseUrl()}/engineer/deep-research/research-sessions/${sessionId}/history`;
+  ): Promise<SIIDeepResearchToolResult> {
+    const historyUrl = `${this.siiClient.getBaseUrl()}/engineer/deep-research/research-sessions/${sessionId}/history`;
     const queryParams = new URLSearchParams();
 
     if (limit) {
@@ -1301,8 +1301,8 @@ export class DAIRDeepResearchTool extends BaseTool<
     const fullUrl = `${historyUrl}?${queryParams.toString()}`;
     console.log(`[DEBUG] Getting session history from: ${fullUrl}`);
 
-    const response = await this.dairClient.makeRequestWithRetry(async () => {
-      const token = await this.dairClient.ensureValidToken();
+    const response = await this.siiClient.makeRequestWithRetry(async () => {
+      const token = await this.siiClient.ensureValidToken();
       return fetch(fullUrl, {
         method: 'GET',
         headers: {
@@ -1373,12 +1373,12 @@ export class DAIRDeepResearchTool extends BaseTool<
   private async getPhaseAnalysis(
     sessionId: string,
     signal: AbortSignal,
-  ): Promise<DAIRDeepResearchToolResult> {
-    const analysisUrl = `${this.dairClient.getBaseUrl()}/engineer/deep-research/research-sessions/${sessionId}/phase-analysis`;
+  ): Promise<SIIDeepResearchToolResult> {
+    const analysisUrl = `${this.siiClient.getBaseUrl()}/engineer/deep-research/research-sessions/${sessionId}/phase-analysis`;
     console.log(`[DEBUG] Getting phase analysis from: ${analysisUrl}`);
 
-    const response = await this.dairClient.makeRequestWithRetry(async () => {
-      const token = await this.dairClient.ensureValidToken();
+    const response = await this.siiClient.makeRequestWithRetry(async () => {
+      const token = await this.siiClient.ensureValidToken();
       return fetch(analysisUrl, {
         method: 'GET',
         headers: {
@@ -1437,16 +1437,16 @@ export class DAIRDeepResearchTool extends BaseTool<
     sessionId: string,
     targetPhase: string,
     signal: AbortSignal,
-  ): Promise<DAIRDeepResearchToolResult> {
-    const extractUrl = `${this.dairClient.getBaseUrl()}/engineer/deep-research/research-sessions/${sessionId}/extract-phase-info`;
+  ): Promise<SIIDeepResearchToolResult> {
+    const extractUrl = `${this.siiClient.getBaseUrl()}/engineer/deep-research/research-sessions/${sessionId}/extract-phase-info`;
     const queryParams = new URLSearchParams();
     queryParams.append('target_phase', targetPhase);
 
     const fullUrl = `${extractUrl}?${queryParams.toString()}`;
     console.log(`[DEBUG] Extracting phase info from: ${fullUrl}`);
 
-    const response = await this.dairClient.makeRequestWithRetry(async () => {
-      const token = await this.dairClient.ensureValidToken();
+    const response = await this.siiClient.makeRequestWithRetry(async () => {
+      const token = await this.siiClient.ensureValidToken();
       return fetch(fullUrl, {
         method: 'GET',
         headers: {

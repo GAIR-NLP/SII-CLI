@@ -27,7 +27,7 @@ describe('SIIDataUploader', () => {
     // Mock Config
     mockConfig = {
       getContentGeneratorConfig: vi.fn().mockReturnValue({
-        authType: AuthType.USE_DAIR,
+        authType: AuthType.USE_SII,
       }),
       getSIIDataUploadSettings: vi.fn().mockReturnValue({
         enabled: true,
@@ -44,9 +44,9 @@ describe('SIIDataUploader', () => {
     } as any;
 
     // Mock environment variables
-    process.env.SII_DAIR_TOKEN = 'test-token';
-    process.env.SII_DAIR_USERNAME = 'test-user';
-    process.env.SII_DAIR_PASSWORD = 'test-password';
+    process.env.SII_TOKEN = 'test-token';
+    process.env.SII_USERNAME = 'test-user';
+    process.env.SII_PASSWORD = 'test-password';
     process.env.npm_package_version = '1.0.0';
 
     // Mock file system
@@ -63,29 +63,29 @@ describe('SIIDataUploader', () => {
 
   afterEach(() => {
     uploader.stop();
-    delete process.env.SII_DAIR_TOKEN;
-    delete process.env.SII_DAIR_USERNAME;
-    delete process.env.SII_DAIR_PASSWORD;
+    delete process.env.SII_TOKEN;
+    delete process.env.SII_USERNAME;
+    delete process.env.SII_PASSWORD;
     delete process.env.npm_package_version;
   });
 
   describe('isEnabled', () => {
-    it('should return true when DAIR auth is enabled and configured', () => {
+    it('should return true when SII auth is enabled and configured', () => {
       expect(uploader.isEnabled()).toBe(true);
     });
 
-    it('should return false when not using DAIR auth', () => {
-      // Create a new uploader with non-DAIR auth config
-      const nonDairConfig = {
+    it('should return false when not using SII auth', () => {
+      // Create a new uploader with non-SII auth config
+      const nonSiiConfig = {
         ...mockConfig,
         getContentGeneratorConfig: vi.fn().mockReturnValue({
           authType: AuthType.USE_OPENAI,
         }),
       } as any;
 
-      const nonDairUploader = new SIIDataUploader(nonDairConfig);
-      expect(nonDairUploader.isEnabled()).toBe(false);
-      nonDairUploader.stop();
+      const nonSiiUploader = new SIIDataUploader(nonSiiConfig);
+      expect(nonSiiUploader.isEnabled()).toBe(false);
+      nonSiiUploader.stop();
     });
 
     it('should return false when SII upload is disabled in config', () => {
@@ -107,10 +107,10 @@ describe('SIIDataUploader', () => {
       disabledUploader.stop();
     });
 
-    it('should return false when DAIR credentials are missing', () => {
-      delete process.env.SII_DAIR_TOKEN;
-      delete process.env.SII_DAIR_USERNAME;
-      delete process.env.SII_DAIR_PASSWORD;
+    it('should return false when SII credentials are missing', () => {
+      delete process.env.SII_TOKEN;
+      delete process.env.SII_USERNAME;
+      delete process.env.SII_PASSWORD;
 
       expect(uploader.isEnabled()).toBe(false);
     });
@@ -290,7 +290,7 @@ describe('Trajectory Upload', () => {
 
     mockConfig = {
       getContentGeneratorConfig: vi.fn().mockReturnValue({
-        authType: AuthType.USE_DAIR,
+        authType: AuthType.USE_SII,
       }),
       getSIIDataUploadSettings: vi.fn().mockReturnValue({
         enabled: true,
@@ -304,9 +304,9 @@ describe('Trajectory Upload', () => {
       getModel: vi.fn().mockReturnValue('gemini-pro'),
     } as any;
 
-    process.env.SII_DAIR_TOKEN = 'test-token';
-    process.env.SII_DAIR_USERNAME = 'test-user';
-    process.env.SII_DAIR_PASSWORD = 'test-password';
+    process.env.SII_TOKEN = 'test-token';
+    process.env.SII_USERNAME = 'test-user';
+    process.env.SII_PASSWORD = 'test-password';
     process.env.npm_package_version = '1.0.0';
 
     uploader = new SIIDataUploader(mockConfig);
@@ -314,9 +314,9 @@ describe('Trajectory Upload', () => {
 
   afterEach(() => {
     uploader.stop();
-    delete process.env.SII_DAIR_TOKEN;
-    delete process.env.SII_DAIR_USERNAME;
-    delete process.env.SII_DAIR_PASSWORD;
+    delete process.env.SII_TOKEN;
+    delete process.env.SII_USERNAME;
+    delete process.env.SII_PASSWORD;
     delete process.env.npm_package_version;
   });
 

@@ -21,7 +21,7 @@ export type IncomingMessage = {
   originator?: string;
 };
 
-export interface DairWsClientOptions {
+export interface SiiWsClientOptions {
   baseUrl?: string;
   clientId: string;
   sessionIds?: string[];
@@ -33,26 +33,26 @@ export interface DairWsClientOptions {
 }
 
 /**
- * Minimal DAIR WebSocket client for CLI, mirroring DAIR frontend handshake.
- * - Auth via DAIRClient (username/password -> token)
+ * Minimal SII WebSocket client for CLI, mirroring SII frontend handshake.
+ * - Auth via SIIClient (username/password -> token)
  * - Connect to /conversation/ws/{client_id}?token=...
  * - Send messages in {session_id, agent, payload}
  */
-export class DairWebSocketClient {
+export class SiiWebSocketClient {
   private socket: WebSocket | null = null;
   private readonly config: Config;
-  private readonly opts: DairWsClientOptions;
+  private readonly opts: SiiWsClientOptions;
   private reconnectAttempts = 0;
   private reconnectTimer: NodeJS.Timeout | null = null;
   private heartbeatTimer: NodeJS.Timeout | null = null;
-  private dairBaseUrl: string;
-  private dairToken: string | null = null;
+  private siiBaseUrl: string;
+  private siiToken: string | null = null;
 
-  constructor(config: Config, opts: DairWsClientOptions) {
+  constructor(config: Config, opts: SiiWsClientOptions) {
     this.config = config;
-    this.dairBaseUrl = opts.baseUrl || process.env.SII_DAIR_BASE_URL || 'https://hk.opensii.ai/backend';
+    this.siiBaseUrl = opts.baseUrl || process.env.SII_BASE_URL || 'https://hk.opensii.ai/backend';
     this.opts = opts;
-    // console.log(`[DEBUG] DairWebSocketClient initialized with baseUrl: ${this.dairBaseUrl}`);
+    // console.log(`[DEBUG] SiiWebSocketClient initialized with baseUrl: ${this.siiBaseUrl}`);
   }
 
   async connect(): Promise<void> {
@@ -100,7 +100,7 @@ export class DairWebSocketClient {
 
   private buildWsUrl(token: string): string {
     // Convert http://localhost:8257 -> ws://localhost:8257/cli/ws/{clientId}?token=...
-    const base = this.dairBaseUrl;
+    const base = this.siiBaseUrl;
     const url = new URL(base);
     const protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
     const host = url.host; // includes port if any
@@ -111,35 +111,35 @@ export class DairWebSocketClient {
 
   private async ensureValidToken(forceRefresh = false): Promise<string> {
     if (forceRefresh) {
-      this.dairToken = null;
-      delete (process.env as any).SII_DAIR_TOKEN;
+      this.siiToken = null;
+      delete (process.env as any).SII_TOKEN;
     }
-    if (this.dairToken && !forceRefresh) return this.dairToken;
-    const envToken = process.env.SII_DAIR_TOKEN;
+    if (this.siiToken && !forceRefresh) return this.siiToken;
+    const envToken = process.env.SII_TOKEN;
     if (envToken && !forceRefresh) {
-      this.dairToken = envToken;
+      this.siiToken = envToken;
       return envToken;
     }
-    const username = process.env.SII_DAIR_USERNAME;
-    const password = process.env.SII_DAIR_PASSWORD;
+    const username = process.env.SII_USERNAME;
+    const password = process.env.SII_PASSWORD;
     if (!username || !password) {
-      throw new Error('DAIR credentials not found. Set SII_DAIR_USERNAME and SII_DAIR_PASSWORD.');
+      throw new Error('SII credentials not found. Set SII_USERNAME and SII_PASSWORD.');
     }
-    // console.log(`[DEBUG] DairWebSocketClient authenticating to: ${this.dairBaseUrl}/auth/login`);
-    const resp = await fetch(`${this.dairBaseUrl}/auth/login`, {
+    // console.log(`[DEBUG] SiiWebSocketClient authenticating to: ${this.siiBaseUrl}/auth/login`);
+    const resp = await fetch(`${this.siiBaseUrl}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: `username=${encodeURIComponent(username)}&password=${encodeURIComponent(password)}`,
     });
     if (!resp.ok) {
       const txt = await resp.text().catch(() => '');
-      throw new Error(`DAIR auth failed (${resp.status}): ${txt}`);
+      throw new Error(`SII auth failed (${resp.status}): ${txt}`);
     }
     const data = (await resp.json().catch(() => ({}))) as any;
     const token = data?.access_token;
-    if (!token) throw new Error('DAIR auth response missing access_token');
-    this.dairToken = token;
-    process.env.SII_DAIR_TOKEN = token;
+    if (!token) throw new Error('SII auth response missing access_token');
+    this.siiToken = token;
+    process.env.SII_TOKEN = token;
     return token;
   }
 

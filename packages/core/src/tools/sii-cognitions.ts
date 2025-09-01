@@ -8,13 +8,13 @@ import { Type } from '@google/genai';
 import { Config } from '../config/config.js';
 import { getErrorMessage } from '../utils/errors.js';
 import { SchemaValidator } from '../utils/schemaValidator.js';
-import { DAIRClient } from './dair-client.js';
+import { SIIClient } from './sii-client.js';
 import { BaseTool, Icon, ToolResult } from './tools.js';
 
 /**
- * Parameters for the DAIRCognitionsTool.
+ * Parameters for the SIICognitionsTool.
  */
-export interface DAIRCognitionsToolParams {
+export interface SIICognitionsToolParams {
   /**
    * The action to perform: 'list' for getting cognitions list, 'detail' for getting specific cognition details.
    */
@@ -67,9 +67,9 @@ export interface DAIRCognitionsToolParams {
 }
 
 /**
- * Cognition item from DAIR backend.
+ * Cognition item from SII backend.
  */
-interface DAIRCognition {
+interface SIICognition {
   id: string;
   abstract_zh?: string;
   abstract_en?: string;
@@ -90,10 +90,10 @@ interface DAIRCognition {
 }
 
 /**
- * Response from DAIR cognitions list API.
+ * Response from SII cognitions list API.
  */
-interface DAIRCognitionsListResponse {
-  items: DAIRCognition[];
+interface SIICognitionsListResponse {
+  items: SIICognition[];
   total: number;
   page: number;
   size: number;
@@ -101,24 +101,24 @@ interface DAIRCognitionsListResponse {
 }
 
 /**
- * A tool to access cognitions using DAIR backend cognitions API.
+ * A tool to access cognitions using SII backend cognitions API.
  */
-export class DAIRCognitionsTool extends BaseTool<
-  DAIRCognitionsToolParams,
+export class SIICognitionsTool extends BaseTool<
+  SIICognitionsToolParams,
   ToolResult
 > {
-  static readonly Name: string = 'dair_cognitions';
-  private dairBaseUrl: string;
-  private dairToken: string | null = null;
-  private dairClient: DAIRClient;
+  static readonly Name: string = 'sii_cognitions';
+  private siiBaseUrl: string;
+  private siiToken: string | null = null;
+  private siiClient: SIIClient;
   private ensureValidToken: (forceRefresh?: boolean) => Promise<string>;
   private makeRequestWithRetry: (requestFn: () => Promise<Response>) => Promise<Response>;
 
   constructor(private readonly config: Config) {
     super(
-      DAIRCognitionsTool.Name,
+      SIICognitionsTool.Name,
       'SII Cognitions',
-      'Access and search cognitions from DAIR backend. Can list cognitions with various filters or get detailed information about specific cognitions. Only available when authenticated with DAIR.',
+      'Access and search cognitions from SII backend. Can list cognitions with various filters or get detailed information about specific cognitions. Only available when authenticated with SII.',
       Icon.LightBulb,
       {
         type: Type.OBJECT,
@@ -180,24 +180,24 @@ export class DAIRCognitionsTool extends BaseTool<
       },
     );
 
-    this.dairBaseUrl = process.env.SII_DAIR_BASE_URL || 'https://hk.opensii.ai/backend';
-    this.dairToken = null; // Will be acquired dynamically
-    this.dairClient = new DAIRClient(this.config, this.dairBaseUrl);
-    this.ensureValidToken = this.dairClient.ensureValidToken.bind(this.dairClient);
-    this.makeRequestWithRetry = this.dairClient.makeRequestWithRetry.bind(this.dairClient);
+    this.siiBaseUrl = process.env.SII_BASE_URL || 'https://hk.opensii.ai/backend';
+    this.siiToken = null; // Will be acquired dynamically
+    this.siiClient = new SIIClient(this.config, this.siiBaseUrl);
+    this.ensureValidToken = this.siiClient.ensureValidToken.bind(this.siiClient);
+    this.makeRequestWithRetry = this.siiClient.makeRequestWithRetry.bind(this.siiClient);
   }
 
   /**
-   * Ensure we have a valid DAIR authentication token
+   * Ensure we have a valid SII authentication token
    */
-  // 使用 DAIRClient 管理 token 与请求重试逻辑
+  // 使用 SIIClient 管理 token 与请求重试逻辑
 
   /**
-   * Validates the parameters for the DAIRCognitionsTool.
+   * Validates the parameters for the SIICognitionsTool.
    * @param params The parameters to validate
    * @returns An error message string if validation fails, null if valid
    */
-  validateToolParams(params: DAIRCognitionsToolParams): string | null {
+  validateToolParams(params: SIICognitionsToolParams): string | null {
     const errors = SchemaValidator.validate(this.schema.parameters, params);
     if (errors) {
       return errors;
@@ -220,17 +220,17 @@ export class DAIRCognitionsTool extends BaseTool<
     }
 
     // Check if we have credentials to acquire token
-    const username = process.env.SII_DAIR_USERNAME;
-    const password = process.env.SII_DAIR_PASSWORD;
+    const username = process.env.SII_USERNAME;
+    const password = process.env.SII_PASSWORD;
 
     if (!username || !password) {
-      return 'DAIR credentials not found. Please set SII_DAIR_USERNAME and SII_DAIR_PASSWORD environment variables.';
+      return 'SII credentials not found. Please set SII_USERNAME and SII_PASSWORD environment variables.';
     }
 
     return null;
   }
 
-  getDescription(params: DAIRCognitionsToolParams): string {
+  getDescription(params: SIICognitionsToolParams): string {
     if (params.action === 'detail') {
       return `Getting cognition details for ID: ${params.cognition_id}`;
     } else {
@@ -247,7 +247,7 @@ export class DAIRCognitionsTool extends BaseTool<
   }
 
   async execute(
-    params: DAIRCognitionsToolParams,
+    params: SIICognitionsToolParams,
     signal: AbortSignal,
   ): Promise<ToolResult> {
     const validationError = this.validateToolParams(params);
@@ -265,23 +265,23 @@ export class DAIRCognitionsTool extends BaseTool<
         return await this.getCognitionsList(params, signal);
       }
     } catch (error: unknown) {
-      const errorMessage = `Error during DAIR cognitions ${params.action}: ${getErrorMessage(error)}`;
+      const errorMessage = `Error during SII cognitions ${params.action}: ${getErrorMessage(error)}`;
       console.error(errorMessage, error);
       return {
         llmContent: `Error: ${errorMessage}`,
-        returnDisplay: `Error accessing DAIR cognitions.`,
+        returnDisplay: `Error accessing SII cognitions.`,
       };
     }
   }
 
   /**
-   * Get cognitions list using DAIR backend API
+   * Get cognitions list using SII backend API
    */
   private async getCognitionsList(
-    params: DAIRCognitionsToolParams,
+    params: SIICognitionsToolParams,
     signal: AbortSignal,
   ): Promise<ToolResult> {
-  const cognitionsUrl = `${this.dairClient.getBaseUrl()}/engineer/cognitions`;
+  const cognitionsUrl = `${this.siiClient.getBaseUrl()}/engineer/cognitions`;
 
     const queryParams: Record<string, any> = {
       skip: params.skip || 0,
@@ -314,13 +314,13 @@ export class DAIRCognitionsTool extends BaseTool<
     });
 
     const fullUrl = `${cognitionsUrl}?${searchParams.toString()}`;
-    console.log(`[DEBUG] DAIR Cognitions request URL: ${fullUrl}`);
-    console.log(`[DEBUG] DAIR Cognitions query params:`, queryParams);
+    console.log(`[DEBUG] SII Cognitions request URL: ${fullUrl}`);
+    console.log(`[DEBUG] SII Cognitions query params:`, queryParams);
 
-    const response = await this.dairClient.makeRequestWithRetry(async () => {
-      const token = await this.dairClient.ensureValidToken();
+    const response = await this.siiClient.makeRequestWithRetry(async () => {
+      const token = await this.siiClient.ensureValidToken();
       console.log(
-        `[DEBUG] DAIR Cognitions using token: ${token ? token.substring(0, 20) + '...' : 'null'}`,
+        `[DEBUG] SII Cognitions using token: ${token ? token.substring(0, 20) + '...' : 'null'}`,
       );
       return fetch(fullUrl, {
         method: 'GET',
@@ -331,17 +331,17 @@ export class DAIRCognitionsTool extends BaseTool<
       });
     });
 
-    console.log(`[DEBUG] DAIR Cognitions response status: ${response.status}`);
+    console.log(`[DEBUG] SII Cognitions response status: ${response.status}`);
 
     if (!response.ok) {
       const errorText = await response.text().catch(() => 'No response body');
-      console.error(`[DEBUG] DAIR Cognitions error response:`, errorText);
+      console.error(`[DEBUG] SII Cognitions error response:`, errorText);
       throw new Error(
-        `DAIR cognitions API returned status ${response.status}: ${response.statusText}. Response: ${errorText}`,
+        `SII cognitions API returned status ${response.status}: ${response.statusText}. Response: ${errorText}`,
       );
     }
 
-    const result: DAIRCognitionsListResponse = await response.json();
+    const result: SIICognitionsListResponse = await response.json();
 
     if (!result.items || result.items.length === 0) {
       return {
@@ -384,16 +384,16 @@ export class DAIRCognitionsTool extends BaseTool<
   }
 
   /**
-   * Get cognition detail using DAIR backend API
+   * Get cognition detail using SII backend API
    */
   private async getCognitionDetail(
     cognitionId: string,
     signal: AbortSignal,
   ): Promise<ToolResult> {
-    const cognitionUrl = `${this.dairClient.getBaseUrl()}/engineer/cognitions/${cognitionId}`;
+    const cognitionUrl = `${this.siiClient.getBaseUrl()}/engineer/cognitions/${cognitionId}`;
 
-    const response = await this.dairClient.makeRequestWithRetry(async () => {
-      const token = await this.dairClient.ensureValidToken();
+    const response = await this.siiClient.makeRequestWithRetry(async () => {
+      const token = await this.siiClient.ensureValidToken();
       return fetch(cognitionUrl, {
         method: 'GET',
         headers: {
@@ -411,11 +411,11 @@ export class DAIRCognitionsTool extends BaseTool<
         };
       }
       throw new Error(
-        `DAIR cognitions API returned status ${response.status}: ${response.statusText}`,
+        `SII cognitions API returned status ${response.status}: ${response.statusText}`,
       );
     }
 
-    const cognition: DAIRCognition = await response.json();
+    const cognition: SIICognition = await response.json();
 
     // Format detailed cognition information
     let responseText = `**Cognition Details**\n\n`;

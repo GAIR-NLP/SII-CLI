@@ -92,7 +92,7 @@ export interface TelemetrySettings {
 
   // SII 数据上传配置
   siiDataUpload?: {
-    enabled?: boolean; // 是否启用 SII 数据上传 (默认: true，仅在 DAIR 认证时生效)
+    enabled?: boolean; // 是否启用 SII 数据上传 (默认: true，仅在 SII 认证时生效)
     maxRetries?: number; // 最大重试次数 (默认: 3)
     includeMetadata?: boolean; // 是否包含丰富的元数据 (默认: true)
     privacyMode?: 'full' | 'minimal' | 'none'; // 隐私模式 (默认: 'full')
@@ -638,9 +638,9 @@ export class Config {
   } {
     const authType = this.getContentGeneratorConfig()?.authType;
 
-    if (authType === AuthType.USE_DAIR) {
+    if (authType === AuthType.USE_SII) {
       return {
-        name: 'DAIR Search',
+        name: 'SII Search',
         description: 'Enhanced search service with browsing capabilities',
       };
     }
@@ -653,7 +653,7 @@ export class Config {
         authType !== AuthType.USE_VERTEX_AI &&
         authType !== AuthType.LOGIN_WITH_GOOGLE &&
         authType !== AuthType.CLOUD_SHELL
-          ? 'For enhanced search capabilities, consider using DAIR authentication'
+          ? 'For enhanced search capabilities, consider using SII authentication'
           : undefined,
     };
   }
@@ -668,10 +668,10 @@ export class Config {
   } {
     const authType = this.getContentGeneratorConfig()?.authType;
 
-    if (authType === AuthType.USE_DAIR) {
+    if (authType === AuthType.USE_SII) {
       return {
-        name: 'DAIR Web Fetch',
-        description: 'Enhanced web content fetching service via DAIR backend',
+        name: 'SII Web Fetch',
+        description: 'Enhanced web content fetching service via SII backend',
       };
     }
 
@@ -683,7 +683,7 @@ export class Config {
         authType !== AuthType.USE_VERTEX_AI &&
         authType !== AuthType.LOGIN_WITH_GOOGLE &&
         authType !== AuthType.CLOUD_SHELL
-          ? 'For enhanced web fetching capabilities, consider using DAIR authentication'
+          ? 'For enhanced web fetching capabilities, consider using SII authentication'
           : undefined,
     };
   }

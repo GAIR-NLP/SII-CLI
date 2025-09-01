@@ -176,8 +176,8 @@ export async function main() {
       process.env.SII_OPENAI_API_KEY ||
       // 传统 OpenAI 配置
       process.env.OPENAI_API_KEY ||
-      // DAIR 配置
-      process.env.SII_DAIR_USERNAME ||
+      // SII 配置
+      process.env.SII_USERNAME ||
       // Gemini 配置
       process.env.GEMINI_API_KEY ||
       // 已选择的认证方式
@@ -335,17 +335,17 @@ export async function main() {
   const shouldBeInteractive =
     !!argv.promptInteractive || (process.stdin.isTTY && input?.length === 0);
 
-  // Support non-interactive DAIR WS connect mode - takes priority over interactive mode
+  // Support non-interactive SII WS connect mode - takes priority over interactive mode
   if ((!input || input.trim() === '') && argv.connectSessionId) {
     // CRITICAL: Initialize config before using geminiClient
     await config.initialize();
-    // Ensure auth is set to DAIR so GeminiClient is created
+    // Ensure auth is set to SII so GeminiClient is created
     try {
-      // console.log('[DEBUG] Refreshing auth to USE_DAIR...');
-      await config.refreshAuth(AuthType.USE_DAIR);
-      // console.log('[DEBUG] Auth refreshed to USE_DAIR');
+      // console.log('[DEBUG] Refreshing auth to USE_SII...');
+      await config.refreshAuth(AuthType.USE_SII);
+      // console.log('[DEBUG] Auth refreshed to USE_SII');
     } catch (e) {
-      console.error('[DEBUG] Failed to refresh auth to USE_DAIR:', e);
+      console.error('[DEBUG] Failed to refresh auth to USE_SII:', e);
     }
     
     // Test config immediately after initialization
@@ -354,7 +354,7 @@ export async function main() {
     // console.log(`[DEBUG] After init - GeminiClient exists: ${!!testGeminiClient}`);
     // console.log(`[DEBUG] After init - ToolRegistry exists: ${!!testToolRegistry}`);
     
-    const { DairWebSocketClient } = await import('./services/dairWebSocketClient.js');
+    const { SiiWebSocketClient } = await import('./services/siiWebSocketClient.js');
     const clientId = argv.connectClientId || `cli-${Math.random().toString(16).slice(2)}`;
     const sessionId = argv.connectSessionId;
     
@@ -373,10 +373,10 @@ export async function main() {
       prompt: '[CLI] > ',
     });
     
-    const ws = new DairWebSocketClient(config, {
+    const ws = new SiiWebSocketClient(config, {
       clientId,
       sessionIds: [sessionId],
-      baseUrl: process.env.SII_DAIR_BASE_URL,
+      baseUrl: process.env.SII_BASE_URL,
       onOpen: () => {
         console.log(`✅ [WS] Connected as ${clientId}`);
         rl.prompt();

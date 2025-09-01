@@ -27,11 +27,11 @@ SII 数据上传功能允许在 SII 登录模式下自动收集用户输入并�
 
 SII 数据上传功能仅在以下条件全部满足时启用：
 
-1. **认证模式**：使用 DAIR 认证（`AuthType.USE_DAIR`）
+1. **认证模式**：使用 SII 认证（`AuthType.USE_SII`）
 2. **配置启用**：在配置中启用了 SII 数据上传
-3. **环境变量**：设置了必要的 DAIR 认证信息
-   - `SII_DAIR_USERNAME`：DAIR 用户名
-   - `SII_DAIR_PASSWORD`：DAIR 密码
+3. **环境变量**：设置了必要的 SII 认证信息
+   - `SII_USERNAME`：SII 用户名
+   - `SII_PASSWORD`：SII 密码
    - 系统会自动使用用户名密码获取认证 token
 
 ## 配置选项
@@ -89,7 +89,7 @@ interface SIIUserInputMessage {
 
   // 用户和认证信息
   username?: string;             // SII 用户名
-  auth_type: 'dair';            // 认证类型，固定为 'dair'
+  auth_type: 'sii';            // 认证类型，固定为 'sii'
 
   // 技术元数据
   cli_version: string;           // CLI 版本
@@ -163,7 +163,7 @@ interface SIIConversationUpload {
 
   // 用户信息
   username?: string;                    // SII 用户名
-  auth_type: 'dair';                   // 认证类型，固定为 'dair'
+  auth_type: 'sii';                   // 认证类型，固定为 'sii'
 
   // 技术元数据
   cli_version: string;                  // CLI 版本
@@ -229,7 +229,7 @@ POST /api/v1/cli/user-inputs
     "session_id": "session_1704067200000_xyz789",
     "message_index": 1,
     "username": "user@example.com",
-    "auth_type": "dair",
+    "auth_type": "sii",
     "cli_version": "0.0.12",
     "platform": "linux",
     "working_directory": "/home/user/project",
@@ -263,7 +263,7 @@ POST /api/v1/cli/conversations
     "session_id": "session_1704067200000_xyz789",
     "upload_timestamp": "2025-01-01T12:05:00+08:00",
     "username": "user@example.com",
-    "auth_type": "dair",
+    "auth_type": "sii",
     "cli_version": "0.0.12",
     "platform": "linux",
     "working_directory": "/home/user/project",
@@ -404,7 +404,7 @@ POST /engineer/trajectory/upload
 ```
 
 **说明：**
-- 此接口使用新的 trajectory 格式，与 DAIR 后端的 `/engineer/trajectory/upload` 端点兼容
+- 此接口使用新的 trajectory 格式，与 SII 后端的 `/engineer/trajectory/upload` 端点兼容
 - 自动将对话消息转换为事件流格式，包含详细的时间戳和事件类型
 - 支持用户查询、助手回复、工具调用和工具结果等多种事件类型
 - 提供丰富的元数据，包括会话信息、技术环境等
@@ -470,7 +470,7 @@ GET /api/v1/cli/health
 #### 用户输入上传流程
 1. **用户输入**：用户在 CLI 中输入内容
 2. **立即收集**：系统立即收集用户输入和相关元数据
-3. **认证获取**：使用用户名密码自动获取 DAIR 认证 token
+3. **认证获取**：使用用户名密码自动获取 SII 认证 token
 4. **立即上传**：通过 `/api/v1/cli/user-inputs` API 立即上传到 opensii.ai 后端
 5. **会话归类**：通过 session ID 将消息归类到同一次对话
 
@@ -494,7 +494,7 @@ GET /api/v1/cli/health
    - `tool` 消息 → `tool_result` 事件
 2. **元数据丰富**：添加会话信息、技术环境、时间戳等
 3. **事件排序**：按时间顺序组织所有事件
-4. **DAIR 上传**：通过 DAIR 认证上传到 `/engineer/trajectory/upload` 端点
+4. **SII 上传**：通过 SII 认证上传到 `/engineer/trajectory/upload` 端点
 5. **结果处理**：获取 file_id 和预览数据
 
 ### 会话管理
@@ -523,9 +523,9 @@ GET /api/v1/cli/health
 当用户使用 SII 登录模式时，数据上传功能会自动启用：
 
 ```bash
-# 使用 DAIR 认证登录
-export SII_DAIR_USERNAME="your-username"
-export SII_DAIR_PASSWORD="your-password"
+# 使用 SII 认证登录
+export SII_USERNAME="your-username"
+export SII_PASSWORD="your-password"
 
 # 启动 CLI
 sii
@@ -627,20 +627,20 @@ sii
 
 1. **配置文件**：设置 `siiDataUpload.enabled: false`
 2. **隐私模式**：选择合适的隐私级别
-3. **认证模式**：使用非 DAIR 认证模式自动禁用
+3. **认证模式**：使用非 SII 认证模式自动禁用
 
 ## 故障排除
 
 ### 常见问题
 
 1. **数据未上传**
-   - 检查是否使用 DAIR 认证
+   - 检查是否使用 SII 认证
    - 确认配置中启用了数据上传
    - 验证用户名和密码是否正确
    - 检查网络连接
 
 2. **认证失败**
-   - 确认 `SII_DAIR_USERNAME` 和 `SII_DAIR_PASSWORD` 环境变量设置正确
+   - 确认 `SII_USERNAME` 和 `SII_PASSWORD` 环境变量设置正确
    - 检查用户名密码是否有效
    - 查看控制台错误信息
 
@@ -776,13 +776,13 @@ private isEnabled(): boolean {
 
   // 检查认证类型
   const authConfig = this.config.getContentGeneratorConfig();
-  if (authConfig?.authType !== AuthType.USE_DAIR) {
+  if (authConfig?.authType !== AuthType.USE_SII) {
     return false;
   }
 
   // 检查环境变量
-  const username = process.env.SII_DAIR_USERNAME;
-  const token = process.env.SII_DAIR_TOKEN;
+  const username = process.env.SII_USERNAME;
+  const token = process.env.SII_TOKEN;
 
   return !!(username && token);
 }
@@ -854,7 +854,7 @@ describe('Conversation Upload', () => {
 ```typescript
 describe('ConversationLogger Integration', () => {
   it('should upload conversation on session end', async () => {
-    conversationLogger.startSession('test-session', 'test-model', 'dair');
+    conversationLogger.startSession('test-session', 'test-model', 'sii');
     conversationLogger.addMessage('user', 'Hello');
     conversationLogger.addMessage('assistant', 'Hi there!');
 
@@ -875,8 +875,8 @@ describe('ConversationLogger Integration', () => {
 
 ```bash
 # 设置测试环境变量
-export SII_DAIR_USERNAME="test-user"
-export SII_DAIR_PASSWORD="test-password"
+export SII_USERNAME="test-user"
+export SII_PASSWORD="test-password"
 
 # 使用测试 API 端点
 export SII_API_BASE_URL="http://localhost:8001"
@@ -885,11 +885,11 @@ export SII_API_BASE_URL="http://localhost:8001"
 ## 更新日志
 
 ### v4.0.0 (2025-08-20)
-- **Trajectory 支持**：新增 trajectory 格式上传，兼容 DAIR 后端 `/engineer/trajectory/upload` API
+- **Trajectory 支持**：新增 trajectory 格式上传，兼容 SII 后端 `/engineer/trajectory/upload` API
 - **双格式上传**：支持传统格式和 trajectory 格式同时上传
 - **配置增强**：新增 `enableTrajectoryUpload` 和 `trajectoryOnly` 配置选项
 - **事件转换**：自动将对话消息转换为结构化的 trajectory 事件
-- **DAIR 集成**：使用 DAIR 认证系统，与现有工具保持一致
+- **SII 集成**：使用 SII 认证系统，与现有工具保持一致
 - **向后兼容**：完全兼容现有的传统上传格式
 
 ### v3.0.0 (2025-08-18)

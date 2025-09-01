@@ -5,18 +5,18 @@
  */
 
 import {
-  ConfigCategory,
-  ConfigInitializer,
-  ConfigPersistenceManager,
-  ConfigScope,
-  ConfigStatusChecker,
-  FirstTimeSetupGuide,
-  formatAuthStatusDetailed,
-  getAuthErrorGuidance,
-  getAuthStatusFromGenerator,
-  getGlobalConfigAdapter,
-  SIIEnvironmentManager,
-  UserAction,
+    ConfigCategory,
+    ConfigInitializer,
+    ConfigPersistenceManager,
+    ConfigScope,
+    ConfigStatusChecker,
+    FirstTimeSetupGuide,
+    formatAuthStatusDetailed,
+    getAuthErrorGuidance,
+    getAuthStatusFromGenerator,
+    getGlobalConfigAdapter,
+    SIIEnvironmentManager,
+    UserAction,
 } from '@gair/sii-cli-core';
 import { MessageType } from '../types.js';
 import { CommandKind, SlashCommand } from './types.js';
@@ -1403,8 +1403,8 @@ export const configCommand: SlashCommand = {
           } else {
             output += `- Use \`/config env-status\` to check environment variables\n`;
             output += `- Use \`/config env-guide\` for setup instructions\n`;
-            if (authStatus.method === 'DAIR') {
-              output += `- Check that SII_DAIR_USERNAME and SII_DAIR_PASSWORD are set correctly\n`;
+            if (authStatus.method === 'SII') {
+              output += `- Check that SII_USERNAME and SII_PASSWORD are set correctly\n`;
             } else if (authStatus.method === 'OpenAI') {
               output += `- Check that SII_OPENAI_API_KEY is set correctly\n`;
             }

@@ -4,19 +4,19 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { 
-  ApprovalMode,
-  AuthType,
-  executeToolCall,
-  ToolCallRequestInfo,
+import {
+    ApprovalMode,
+    AuthType,
+    executeToolCall,
+    ToolCallRequestInfo,
 } from '@gair/sii-cli-core';
-import { Content, FunctionCall, Part } from '@google/genai';
+import { Content, FunctionCall } from '@google/genai';
 import { MessageType } from '../types.js';
 import { CommandKind, SlashCommand } from './types.js';
 
 export const connectCommand: SlashCommand = {
   name: 'connect',
-  description: 'Create a DAIR session and connect via WebSocket. Prints the session ID for web lookup.',
+  description: 'Create a SII session and connect via WebSocket. Prints the session ID for web lookup.',
   kind: CommandKind.BUILT_IN,
   action: async (context, args) => {
     const config = context.services.config;
@@ -28,32 +28,32 @@ export const connectCommand: SlashCommand = {
     // CRITICAL: Initialize config before using geminiClient
     context.ui.addItem({ type: MessageType.INFO, text: '🔍 Initializing config...' }, Date.now());
     await config.initialize();
-    // Ensure auth is set to DAIR so GeminiClient is created
+    // Ensure auth is set to SII so GeminiClient is created
     try {
-      context.ui.addItem({ type: MessageType.INFO, text: '🔍 Setting auth to DAIR...' }, Date.now());
-      await config.refreshAuth(AuthType.USE_DAIR);
-      context.ui.addItem({ type: MessageType.INFO, text: '✅ Auth set to DAIR' }, Date.now());
+      context.ui.addItem({ type: MessageType.INFO, text: '🔍 Setting auth to SII...' }, Date.now());
+      await config.refreshAuth(AuthType.USE_SII);
+      context.ui.addItem({ type: MessageType.INFO, text: '✅ Auth set to SII' }, Date.now());
     } catch (e) {
-      context.ui.addItem({ type: MessageType.ERROR, text: `Failed to set auth to DAIR: ${e instanceof Error ? e.message : String(e)}` }, Date.now());
+      context.ui.addItem({ type: MessageType.ERROR, text: `Failed to set auth to SII: ${e instanceof Error ? e.message : String(e)}` }, Date.now());
     }
 
     // 添加调试信息
     context.ui.addItem({ type: MessageType.INFO, text: '🔍 Starting /connect command...' }, Date.now());
 
-    const base = process.env.SII_DAIR_BASE_URL || 'https://hk.opensii.ai/backend';
-    const username = process.env.SII_DAIR_USERNAME;
-    const password = process.env.SII_DAIR_PASSWORD;
+    const base = process.env.SII_BASE_URL || 'https://hk.opensii.ai/backend';
+    const username = process.env.SII_USERNAME;
+    const password = process.env.SII_PASSWORD;
     
     context.ui.addItem({ type: MessageType.INFO, text: `🔍 Base URL: ${base}` }, Date.now());
     
     if (!username || !password) {
-      context.ui.addItem({ type: MessageType.ERROR, text: 'Missing SII_DAIR_USERNAME or SII_DAIR_PASSWORD' }, Date.now());
+      context.ui.addItem({ type: MessageType.ERROR, text: 'Missing SII_USERNAME or SII_PASSWORD' }, Date.now());
       return;
     }
 
     try {
       // Login
-      context.ui.addItem({ type: MessageType.INFO, text: '🔍 Attempting DAIR login...' }, Date.now());
+      context.ui.addItem({ type: MessageType.INFO, text: '🔍 Attempting SII login...' }, Date.now());
       const loginResp = await fetch(`${base}/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -68,7 +68,7 @@ export const connectCommand: SlashCommand = {
         context.ui.addItem({ type: MessageType.ERROR, text: 'Missing access_token in response' }, Date.now());
         return;
       }
-      context.ui.addItem({ type: MessageType.INFO, text: '✅ DAIR login successful' }, Date.now());
+      context.ui.addItem({ type: MessageType.INFO, text: '✅ SII login successful' }, Date.now());
 
       // Create session (CLI-specific endpoint)
       context.ui.addItem({ type: MessageType.INFO, text: '🔍 Creating CLI session...' }, Date.now());
@@ -87,7 +87,7 @@ export const connectCommand: SlashCommand = {
 
       // Print session information
       const info = [
-        '✅ DAIR CLI session created',
+        '✅ SII CLI session created',
         `- Session ID: ${sessionId}`,
         `- WebSocket: /cli/ws/{client_id}?token=...`,
         '',
@@ -97,11 +97,11 @@ export const connectCommand: SlashCommand = {
 
       // Connect WS (background) using internal client
       context.ui.addItem({ type: MessageType.INFO, text: '🔍 Loading WebSocket client...' }, Date.now());
-      const { DairWebSocketClient } = await import('../../services/dairWebSocketClient.js');
+      const { SiiWebSocketClient } = await import('../../services/siiWebSocketClient.js');
       const clientId = (args && args.trim()) || `cli-${Math.random().toString(16).slice(2)}`;
       context.ui.addItem({ type: MessageType.INFO, text: `🔍 Client ID: ${clientId}` }, Date.now());
       
-      const ws = new DairWebSocketClient(config, {
+      const ws = new SiiWebSocketClient(config, {
         clientId,
         sessionIds: [sessionId],
         baseUrl: base,
@@ -110,7 +110,7 @@ export const connectCommand: SlashCommand = {
           context.ui.addItem({ type: MessageType.INFO, text: `📝 Use /sendtest <message> to send test messages` }, Date.now());
           
           // Store active session globally for /sendtest command
-          (global as any).activeDairSession = { sessionId, ws };
+          (global as any).activeSiiSession = { sessionId, ws };
         },
         onMessage: (m: any) => { // Explicitly type 'm' as 'any'
           if (m.type === 'heartbeat') return;
@@ -189,7 +189,7 @@ export const connectCommand: SlashCommand = {
         },
         onClose: (code: number, reason: string) => { // Explicitly type 'code' and 'reason'
           context.ui.addItem({ type: MessageType.INFO, text: `❌ WS closed ${code} ${reason}` }, Date.now());
-          (global as any).activeDairSession = null;
+          (global as any).activeSiiSession = null;
         },
         onError: (e: any) => { // Explicitly type 'e' as 'any'
           context.ui.addItem({ type: MessageType.ERROR, text: `WS error: ${e instanceof Error ? e.message : String(e)}` }, Date.now());

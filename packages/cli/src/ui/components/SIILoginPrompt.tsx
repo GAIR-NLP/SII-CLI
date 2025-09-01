@@ -9,7 +9,7 @@ import React, { useCallback, useState } from 'react';
 import { Colors } from '../colors.js';
 import { Key, useKeypress } from '../hooks/useKeypress.js';
 
-interface DAIRLoginPromptProps {
+interface SIILoginPromptProps {
   onSubmit: (
     username: string,
     password: string,
@@ -20,11 +20,11 @@ interface DAIRLoginPromptProps {
   errorMessage?: string;
 }
 
-export function DAIRLoginPrompt({
+export function SIILoginPrompt({
   onSubmit,
   onCancel,
   errorMessage,
-}: DAIRLoginPromptProps): React.JSX.Element {
+}: SIILoginPromptProps): React.JSX.Element {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [baseUrl, setBaseUrl] = useState('https://hk.opensii.ai/backend');
@@ -55,7 +55,7 @@ export function DAIRLoginPrompt({
         ];
         if (!allowedEscapeKeys.includes(key.name)) {
           console.log(
-            `[DEBUG] DAIRLoginPrompt filtered non-standard escape sequence: ${JSON.stringify(key.sequence)}, name: ${key.name}`,
+            `[DEBUG] SIILoginPrompt filtered non-standard escape sequence: ${JSON.stringify(key.sequence)}, name: ${key.name}`,
           );
           return;
         }
@@ -66,7 +66,7 @@ export function DAIRLoginPrompt({
 
       if (focusChangeSequences.some((seq) => key.sequence.startsWith(seq))) {
         console.log(
-          `[DEBUG] DAIRLoginPrompt filtered focus change sequence: ${JSON.stringify(key.sequence)}`,
+          `[DEBUG] SIILoginPrompt filtered focus change sequence: ${JSON.stringify(key.sequence)}`,
         );
         return;
       }
@@ -86,7 +86,7 @@ export function DAIRLoginPrompt({
 
         if (cleanInput.length > 0) {
           console.log(
-            `[DEBUG] DAIRLoginPrompt handling paste: ${cleanInput.length} characters`,
+            `[DEBUG] SIILoginPrompt handling paste: ${cleanInput.length} characters`,
           );
           if (currentField === 'username') {
             setUsername((prev) => prev + cleanInput);
@@ -141,7 +141,7 @@ export function DAIRLoginPrompt({
                 await result;
               }
             } catch (error) {
-              console.error('DAIR login submission failed:', error);
+              console.error('SII login submission failed:', error);
             } finally {
               setIsSubmitting(false);
             }
@@ -212,7 +212,7 @@ export function DAIRLoginPrompt({
           }
         } else {
           console.log(
-            `[DEBUG] DAIRLoginPrompt filtered non-printable character: charCode=${charCode}, char=${JSON.stringify(char)}`,
+            `[DEBUG] SIILoginPrompt filtered non-printable character: charCode=${charCode}, char=${JSON.stringify(char)}`,
           );
         }
       }

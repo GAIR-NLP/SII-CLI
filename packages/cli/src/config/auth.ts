@@ -48,21 +48,21 @@ export const validateAuthMethod = (authMethod: string): string | null => {
     return null;
   }
 
-  if (authMethod === AuthType.USE_DAIR) {
-    console.log(`[DEBUG] Checking DAIR environment variables:`);
+  if (authMethod === AuthType.USE_SII) {
+    console.log(`[DEBUG] Checking SII environment variables:`);
     console.log(
-      `[DEBUG] SII_DAIR_USERNAME: ${process.env.SII_DAIR_USERNAME ? 'SET' : 'NOT SET'}`,
+      `[DEBUG] SII_USERNAME: ${process.env.SII_USERNAME ? 'SET' : 'NOT SET'}`,
     );
     console.log(
-      `[DEBUG] SII_DAIR_PASSWORD: ${process.env.SII_DAIR_PASSWORD ? 'SET' : 'NOT SET'}`,
+      `[DEBUG] SII_PASSWORD: ${process.env.SII_PASSWORD ? 'SET' : 'NOT SET'}`,
     );
     console.log(
-      `[DEBUG] SII_DAIR_BASE_URL: ${process.env.SII_DAIR_BASE_URL || 'NOT SET'}`,
+      `[DEBUG] SII_BASE_URL: ${process.env.SII_BASE_URL || 'NOT SET'}`,
     );
 
     // Check for username/password as primary auth method
-    if (!process.env.SII_DAIR_USERNAME || !process.env.SII_DAIR_PASSWORD) {
-      return 'DAIR credentials not found. You can enter them interactively or add SII_DAIR_USERNAME/SII_DAIR_PASSWORD to your .env file.';
+    if (!process.env.SII_USERNAME || !process.env.SII_PASSWORD) {
+      return 'SII credentials not found. You can enter them interactively or add SII_USERNAME/SII_PASSWORD to your .env file.';
     }
     return null;
   }
@@ -82,14 +82,14 @@ export const setOpenAIModel = (model: string): void => {
   process.env.SII_OPENAI_MODEL = model;
 };
 
-export const setDAIRCredentials = (
+export const setSIICredentials = (
   username: string,
   password: string,
   baseUrl?: string,
 ): void => {
-  process.env.SII_DAIR_USERNAME = username;
-  process.env.SII_DAIR_PASSWORD = password;
+  process.env.SII_USERNAME = username;
+  process.env.SII_PASSWORD = password;
   if (baseUrl) {
-    process.env.SII_DAIR_BASE_URL = baseUrl;
+    process.env.SII_BASE_URL = baseUrl;
   }
 };

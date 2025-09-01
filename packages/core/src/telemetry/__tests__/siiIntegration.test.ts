@@ -21,15 +21,15 @@ describe('SII Integration Tests', () => {
     vi.clearAllMocks();
     
     // Setup environment
-    process.env.SII_DAIR_TOKEN = 'integration-test-token';
-    process.env.SII_DAIR_USERNAME = 'integration-test-user';
-    process.env.SII_DAIR_PASSWORD = 'integration-test-password';
+    process.env.SII_TOKEN = 'integration-test-token';
+    process.env.SII_USERNAME = 'integration-test-user';
+    process.env.SII_PASSWORD = 'integration-test-password';
     process.env.npm_package_version = '1.0.0';
 
     // Mock Config
     mockConfig = {
       getContentGeneratorConfig: vi.fn().mockReturnValue({
-        authType: AuthType.USE_DAIR,
+        authType: AuthType.USE_SII,
       }),
       getSIIDataUploadSettings: vi.fn().mockReturnValue({
         enabled: true,
@@ -57,9 +57,9 @@ describe('SII Integration Tests', () => {
 
   afterEach(() => {
     siiDataUploader.stop();
-    delete process.env.SII_DAIR_TOKEN;
-    delete process.env.SII_DAIR_USERNAME;
-    delete process.env.SII_DAIR_PASSWORD;
+    delete process.env.SII_TOKEN;
+    delete process.env.SII_USERNAME;
+    delete process.env.SII_PASSWORD;
     delete process.env.npm_package_version;
   });
 
@@ -162,12 +162,12 @@ describe('SII Integration Tests', () => {
   });
 
   describe('Authentication Integration', () => {
-    it('should only work with DAIR authentication', async () => {
-      // Setup config with non-DAIR auth
-      const nonDairConfig = {
+    it('should only work with SII authentication', async () => {
+      // Setup config with non-SII auth
+      const nonSiiConfig = {
         ...mockConfig,
         getContentGeneratorConfig: vi.fn().mockReturnValue({
-          authType: AuthType.USE_DAIR,
+          authType: AuthType.USE_SII,
           model: 'test-model',
         }),
       } as any;
@@ -175,10 +175,10 @@ describe('SII Integration Tests', () => {
       const mockFetch = vi.mocked(fetch);
       
       // Initialize SII uploader
-      siiDataUploader.setConfig(nonDairConfig);
+      siiDataUploader.setConfig(nonSiiConfig);
 
       // Collect user input
-      await siiDataUploader.collectUserInput('Non-DAIR message', {
+      await siiDataUploader.collectUserInput('Non-SII message', {
         sessionId: 'integration-session-123',
       });
 
@@ -264,7 +264,7 @@ describe('SII Integration Tests', () => {
         messages: expect.arrayContaining([
           expect.objectContaining({
             content: '@search test query',
-            auth_type: 'dair',
+            auth_type: 'sii',
             session_id: 'integration-session-123',
             is_command: true,
             command_type: '@search',

@@ -1,14 +1,14 @@
-# DAIR 流式/非流式回退机制实现报告
+# SII 流式/非流式回退机制实现报告
 
 ## 🎯 项目目标
 
-基于SII-CLI应用状态和DAIR API测试结果，设计并实现一套稳健的流式/非流式请求回退机制，解决DAIR服务器流式请求失败的问题。
+基于SII-CLI应用状态和SII API测试结果，设计并实现一套稳健的流式/非流式请求回退机制，解决SII服务器流式请求失败的问题。
 
 ## 🔍 问题分析
 
 ### 原始问题
 
-- SII-CLI界面显示认证成功（✅ Auth: DAIR），但无法获取模型响应
+- SII-CLI界面显示认证成功（✅ Auth: SII），但无法获取模型响应
 - 流式请求（`"stream":true`）返回500错误
 - 错误信息：`"OpenAI服务调用失败: 500: 'async for' requires an object with __aiter__ method, got coroutine"`
 
@@ -17,7 +17,7 @@
 通过测试发现：
 
 - ✅ **非流式请求正常工作**：返回200状态和正确响应
-- ❌ **流式请求服务器端问题**：DAIR服务器的Python异步处理有bug
+- ❌ **流式请求服务器端问题**：SII服务器的Python异步处理有bug
 - 🔍 **问题定位**：服务器端代码在处理流式响应时的异步迭代器实现有误
 
 ## 🛠️ 实现的解决方案
@@ -66,7 +66,7 @@ private readonly maxStreamRetries: number = 2;
 async generateContentStream(request: GenerateContentParameters): Promise<AsyncGenerator<GenerateContentResponse>> {
   // 如果已知流式不支持，直接使用非流式回退
   if (this.streamingSupported === false) {
-    console.warn('🔄 DAIR流式已知不支持，直接使用非流式模式');
+    console.warn('🔄 SII流式已知不支持，直接使用非流式模式');
     const response = await this.generateContent(request);
     return this.convertNonStreamingToStreaming(response);
   }
@@ -138,9 +138,9 @@ private async *convertNonStreamingToStreaming(
 ### 测试日志示例
 
 ```
-🔄 DAIR流式请求失败，回退到非流式模式: 500 status code (no body)
+🔄 SII流式请求失败，回退到非流式模式: 500 status code (no body)
 🔄 回退到非流式请求...
-🚫 DAIR流式请求多次失败，标记为不支持
+🚫 SII流式请求多次失败，标记为不支持
 📊 最终流式支持状态: false
 ```
 
@@ -173,7 +173,7 @@ private async *convertNonStreamingToStreaming(
 
 ### 解决的问题
 
-- ✅ 解决了DAIR流式请求500错误问题
+- ✅ 解决了SII流式请求500错误问题
 - ✅ 保持了用户期望的流式体验
 - ✅ 提供了稳健的错误处理机制
 - ✅ 实现了透明的回退过程
@@ -205,7 +205,7 @@ getStreamingStatus(): { supported: boolean | null; retryCount: number; lastError
 
 ## 📝 总结
 
-成功实现了一套稳健的流式/非流式回退机制，完全解决了DAIR API的流式请求问题。该方案：
+成功实现了一套稳健的流式/非流式回退机制，完全解决了SII API的流式请求问题。该方案：
 
 1. **智能检测**：准确识别流式相关错误
 2. **自动回退**：无缝切换到非流式模式
@@ -213,4 +213,4 @@ getStreamingStatus(): { supported: boolean | null; retryCount: number; lastError
 4. **用户友好**：保持一致的使用体验
 5. **可维护**：提供调试和重置功能
 
-这套机制不仅解决了当前的DAIR流式问题，还为未来可能遇到的类似问题提供了通用的解决框架。
+这套机制不仅解决了当前的SII流式问题，还为未来可能遇到的类似问题提供了通用的解决框架。

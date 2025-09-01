@@ -1,18 +1,18 @@
-import { CommandKind, SlashCommand } from './types.js';
 import { MessageType } from '../types.js';
+import { CommandKind, SlashCommand } from './types.js';
 
 export const sendtestCommand: SlashCommand = {
   name: 'sendtest',
-  description: 'Send a test message to the active DAIR session',
+  description: 'Send a test message to the active SII session',
   kind: CommandKind.BUILT_IN,
   action: async (context: any, args: any) => {
-    // Check if there's an active DAIR session
-    const activeSession = (global as any).activeDairSession;
+    // Check if there's an active SII session
+    const activeSession = (global as any).activeSiiSession;
     if (!activeSession || !activeSession.ws) {
       context.ui.addItem(
         { 
           type: MessageType.ERROR, 
-          text: '❌ No active DAIR session. Use /connect first to establish a connection.' 
+          text: '❌ No active SII session. Use /connect first to establish a connection.' 
         }, 
         Date.now()
       );

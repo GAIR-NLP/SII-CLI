@@ -42,7 +42,7 @@
 **新方式：**
 ```json
 {
-  "tool": "dair_cognition_extract_upload",
+  "tool": "sii_cognition_extract_upload",
   "params": {
     "url": "https://www.youtube.com/watch?v=VIDEO_ID",
     "save_raw_content": true
@@ -58,7 +58,7 @@
 **新方式：**
 ```json
 {
-  "tool": "dair_cognition_extract_upload",
+  "tool": "sii_cognition_extract_upload",
   "params": {
     "url": "https://www.youtube.com/watch?v=VIDEO_ID",
     "save_raw_content": true,
@@ -72,7 +72,7 @@
 
 ```json
 {
-  "tool": "dair_cognition_extract_upload",
+  "tool": "sii_cognition_extract_upload",
   "params": {
     "url": "https://www.youtube.com/watch?v=VIDEO_ID",
     "save_raw_content": true,

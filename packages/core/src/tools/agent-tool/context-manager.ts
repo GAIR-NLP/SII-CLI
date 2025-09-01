@@ -362,7 +362,7 @@ export class ContextManager {
     rules.set('research-agent', {
       keywords: ['search', 'research', 'find', 'information', 'web', 'data', 'source', 'lookup', 'investigate'],
       fileExtensions: ['.md', '.txt', '.pdf', '.html'],
-      toolNames: ['web_search', 'web_fetch', 'dair_web_search', 'dair_web_fetch'],
+      toolNames: ['web_search', 'web_fetch', 'sii_web_search', 'sii_web_fetch'],
       minScore: 0.15  // Lowered threshold for better sensitivity
     });
 
@@ -448,7 +448,7 @@ export class ContextManager {
   private extractToolNames(conversation: Content[]): string[] {
     const toolNames = new Set<string>();
     // Expanded tool name recognition
-    const toolNameRegex = /\b(read_file|read_many_files|write_file|edit|ls|grep|glob|shell|web_search|web_fetch|dair_web_search|dair_web_fetch|npm|yarn|git|docker|kubectl|curl|wget|ssh|scp|rsync)\b/g;
+    const toolNameRegex = /\b(read_file|read_many_files|write_file|edit|ls|grep|glob|shell|web_search|web_fetch|sii_web_search|sii_web_fetch|npm|yarn|git|docker|kubectl|curl|wget|ssh|scp|rsync)\b/g;
 
     for (const content of conversation) {
       const text = this.extractTextFromContent(content);

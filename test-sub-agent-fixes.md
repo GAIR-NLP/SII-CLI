@@ -282,7 +282,7 @@ YOLO模式特别适合：
 
 #### **1. 工具调用响应处理问题** ⚠️
 ```
-⚠️ DAIR: Skipped empty text content (出现多次)
+⚠️ SII: Skipped empty text content (出现多次)
 there are non-text parts functionCall in the response, returning concatenation of all text parts
 [YOLOSubAgent yolo-175] Response length: 1 chars
 ```
@@ -294,9 +294,9 @@ there are non-text parts functionCall in the response, returning concatenation o
 
 #### **2. 对话历史管理问题** ⚠️
 ```
-🔍 DAIR: Processing 13 conversation contents
-[OK] DAIR: Added assistant message with 1 tool calls
-⚠️ DAIR: Skipped empty text content (重复多次)
+🔍 SII: Processing 13 conversation contents
+[OK] SII: Added assistant message with 1 tool calls
+⚠️ SII: Skipped empty text content (重复多次)
 ```
 
 **问题分析**：
@@ -328,7 +328,7 @@ there are non-text parts functionCall in the response, returning concatenation o
 #### **5. 请求取消问题** ⚠️
 ```
 ℹ Request cancelled.
-DAIR Non-stream: Usage metadata set - prompt: 5049, completion: 82, total: 5131
+SII Non-stream: Usage metadata set - prompt: 5049, completion: 82, total: 5131
 ```
 
 **问题分析**：

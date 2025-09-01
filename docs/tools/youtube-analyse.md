@@ -2,7 +2,7 @@
 
 ## 概述
 
-YouTube分析工具是一个专门用于分析YouTube视频的工具，它可以提取视频转录脚本并生成认知分析结果。该工具仅在使用DAIR认证时可用。
+YouTube分析工具是一个专门用于分析YouTube视频的工具，它可以提取视频转录脚本并生成认知分析结果。该工具仅在使用SII认证时可用。
 
 ## 功能特性
 
@@ -17,11 +17,11 @@ YouTube分析工具是一个专门用于分析YouTube视频的工具，它可以
 ## 使用要求
 
 ### 认证要求
-- 必须使用DAIR认证类型
+- 必须使用SII认证类型
 - 需要设置以下环境变量：
-  - `SII_DAIR_USERNAME`: DAIR用户名
-  - `SII_DAIR_PASSWORD`: DAIR密码
-  - `SII_DAIR_BASE_URL`: DAIR服务基础URL（可选，默认为 https://hk.opensii.ai/backend）
+  - `SII_USERNAME`: SII用户名
+  - `SII_PASSWORD`: SII密码
+  - `SII_BASE_URL`: SII服务基础URL（可选，默认为 https://hk.opensii.ai/backend）
 
 ### 支持的URL格式
 - `https://www.youtube.com/watch?v=VIDEO_ID`
@@ -178,9 +178,9 @@ Welcome to this tutorial on machine learning. In this video, we will explore the
    Error: The 'video_url' must be a valid YouTube URL
    ```
 
-2. **缺少DAIR认证**
+2. **缺少SII认证**
    ```
-   Error: DAIR credentials not found. Please set SII_DAIR_USERNAME and SII_DAIR_PASSWORD environment variables.
+   Error: SII credentials not found. Please set SII_USERNAME and SII_PASSWORD environment variables.
    ```
 
 3. **API调用失败**
@@ -196,7 +196,7 @@ Welcome to this tutorial on machine learning. In this video, we will explore the
 
 ## API端点
 
-工具调用的DAIR API端点：
+工具调用的SII API端点：
 - **URL**: `POST /engineer/youtube/analyze`
 - **认证**: Bearer Token
 - **请求体**: `{ "video_url": "https://..." }`
@@ -222,16 +222,16 @@ npm test -- youtube-analyse.test.ts
 
 ## 注意事项
 
-1. **网络要求**: 需要能够访问DAIR服务和YouTube
+1. **网络要求**: 需要能够访问SII服务和YouTube
 2. **文件权限**: 需要在当前目录创建文件的权限
 3. **视频可用性**: 确保YouTube视频可以公开访问
-4. **服务限制**: 受DAIR服务的速率限制和配额限制
+4. **服务限制**: 受SII服务的速率限制和配额限制
 
 ## 相关工具
 
-- [DAIR认知工具](./dair-cognitions.md)
-- [DAIR深度研究工具](./dair-deep-research.md)
-- [DAIR网页搜索工具](./dair-web-search.md)
+- [SII认知工具](./sii-cognitions.md)
+- [SII深度研究工具](./sii-deep-research.md)
+- [SII网页搜索工具](./sii-web-search.md)
 
 ## 更新日志
 

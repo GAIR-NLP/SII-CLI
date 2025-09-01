@@ -351,7 +351,7 @@ sii
 - Configuration is validated before saving
 
 **Option 2: SII Account**
-- Choose "SII Account" and enter your DAIR credentials
+- Choose "SII Account" and enter your SII credentials
 - Provides access to specialized models optimized for software engineering
 - Includes enhanced search capabilities and automatic token management
 
@@ -418,9 +418,9 @@ SII CLI supports multiple AI providers with a streamlined authentication flow th
    export SII_OPENAI_MODEL="your_model_choice"
 
    # For SII Account authentication
-   export SII_DAIR_USERNAME="your_username"
-   export SII_DAIR_PASSWORD="your_password"
-   export SII_DAIR_BASE_URL="http://www.opensii.ai:8001"
+   export SII_USERNAME="your_username"
+   export SII_PASSWORD="your_password"
+   export SII_BASE_URL="http://www.opensii.ai:8001"
    export SII_OPENAI_MODEL="your_model_choice"  # Shared model setting
    ```
 
@@ -441,10 +441,10 @@ SII CLI supports multiple AI providers with a streamlined authentication flow th
 5. **SII Account Authentication (Enhanced)**
 
    ```bash
-   # Configure DAIR credentials with model selection
-   export SII_DAIR_USERNAME="your_username"
-   export SII_DAIR_PASSWORD="your_password"
-   export SII_DAIR_BASE_URL="http://www.opensii.ai:8001"  # Optional, defaults to this URL
+   # Configure SII credentials with model selection
+   export SII_USERNAME="your_username"
+   export SII_PASSWORD="your_password"
+   export SII_BASE_URL="http://www.opensii.ai:8001"  # Optional, defaults to this URL
    export SII_OPENAI_MODEL="anthropic/claude-sonnet-4"    # Model choice (configurable during setup)
    ```
 
@@ -462,10 +462,10 @@ SII CLI supports multiple AI providers with a streamlined authentication flow th
    SII_OPENAI_BASE_URL=your_api_endpoint
    SII_OPENAI_MODEL=your_model_choice
 
-   # DAIR Authentication
-   SII_DAIR_USERNAME=your_username
-   SII_DAIR_PASSWORD=your_password
-   SII_DAIR_BASE_URL=http://www.opensii.ai:8001
+   # SII Authentication
+   SII_USERNAME=your_username
+   SII_PASSWORD=your_password
+   SII_BASE_URL=http://www.opensii.ai:8001
 
    # Legacy variables also supported (with migration prompt)
    OPENAI_API_KEY=your_api_key_here
@@ -483,13 +483,13 @@ sii
 # Select "SII Account" and follow the prompts
 
 # Manual configuration
-export SII_DAIR_USERNAME="your_username"
-export SII_DAIR_PASSWORD="your_password"
-export SII_DAIR_BASE_URL="http://www.opensii.ai:8001"  # Optional
+export SII_USERNAME="your_username"
+export SII_PASSWORD="your_password"
+export SII_BASE_URL="http://www.opensii.ai:8001"  # Optional
 export SII_OPENAI_MODEL="anthropic/claude-sonnet-4"    # Configurable during setup
 ```
 
-DAIR provides:
+SII provides:
 
 - ✅ **Specialized Models**: Fine-tuned models for software engineering tasks
 - ✅ **Enhanced Search**: Integrated web search capabilities optimized for development
@@ -617,8 +617,8 @@ echo $SII_OPENAI_API_KEY
 echo $SII_OPENAI_MODEL
 
 # Check SII Account configuration
-echo $SII_DAIR_USERNAME
-echo $SII_DAIR_PASSWORD
+echo $SII_USERNAME
+echo $SII_PASSWORD
 ```
 
 ## Usage Examples

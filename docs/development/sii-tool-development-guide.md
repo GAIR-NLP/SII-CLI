@@ -2,7 +2,7 @@
 
 ## 概述
 
-本指南基于 DAIR cognitions 工具和 YouTube 分析工具的完整开发经历，提供了在 SII CLI 中开发新工具的最佳实践、常见问题解决方案和标准化流程。
+本指南基于 SII cognitions 工具和 YouTube 分析工具的完整开发经历，提供了在 SII CLI 中开发新工具的最佳实践、常见问题解决方案和标准化流程。
 
 **最新更新**：基于 YouTube 分析工具的开发经验，新增了以下高级实践内容：
 - 文件保存最佳实践（避免重复保存、Markdown 格式化）
@@ -36,7 +36,7 @@
 
 #### 1.2 工具类型确定
 
-- 确定是否需要认证（如 DAIR 工具需要 Bearer Token）
+- 确定是否需要认证（如 SII 工具需要 Bearer Token）
 - 确定工具的生命周期管理需求
 - 确定是否需要在认证刷新时重新注册
 
@@ -151,10 +151,10 @@ authToolManager.registerToolDefinition({
   id: 'your_tool',
   toolNames: ['your_tool_name'],
   createTool: (authType: AuthType | undefined, config: Config) => {
-    if (authType === AuthType.USE_DAIR) {
+    if (authType === AuthType.USE_SII) {
       return new YourTool(config);
     }
-    return null; // 或返回非 DAIR 的替代实现
+    return null; // 或返回非 SII 的替代实现
   },
   getToolInfo: (authType) => ({
     name: 'Your Tool',
@@ -222,25 +222,25 @@ export class Config {
 
 ```typescript
 import { AuthToolManager } from './auth-tool-manager.js';
-import { DAIRWebSearchTool } from './dair-web-search.js';
-import { DAIRWebFetchTool } from './dair-web-fetch.js';
+import { SIIWebSearchTool } from './sii-web-search.js';
+import { SIIWebFetchTool } from './sii-web-fetch.js';
 // ... 其他 imports
 
 export function registerDefaultAuthTools(manager: AuthToolManager) {
   manager.registerToolDefinition({
     id: 'search',
-    toolNames: ['dair_web_search', 'google_web_search'],
+    toolNames: ['sii_web_search', 'google_web_search'],
     createTool: (authType, config) => {
-      if (authType === AuthType.USE_DAIR) return new DAIRWebSearchTool(config);
+      if (authType === AuthType.USE_SII) return new SIIWebSearchTool(config);
       return new WebSearchTool(config);
     },
   });
 
   manager.registerToolDefinition({
     id: 'web_fetch',
-    toolNames: ['dair_web_fetch', 'web_fetch'],
+    toolNames: ['sii_web_fetch', 'web_fetch'],
     createTool: (authType, config) => {
-      if (authType === AuthType.USE_DAIR) return new DAIRWebFetchTool(config);
+      if (authType === AuthType.USE_SII) return new SIIWebFetchTool(config);
       return new WebFetchTool(config);
     },
   });
@@ -266,43 +266,43 @@ async function handleLoginSuccess(config: Config) {
 
 这些示例展示了把工具定义的“声明”与 `AuthToolManager` 的使用解耦出来，使 `Config` 只负责持有管理器并在需要时委托注册/刷新工作。
 
-#### 4.6 集中管理 DAIR 客户端与方法别名（可选兼容层）
+#### 4.6 集中管理 SII 客户端与方法别名（可选兼容层）
 
-在实际迁移过程中，你会发现很多 DAIR 专用工具都重复实现了相同的逻辑：
-- 读取/缓存 DAIR base URL
+在实际迁移过程中，你会发现很多 SII 专用工具都重复实现了相同的逻辑：
+- 读取/缓存 SII base URL
 - 认证（通过 username/password 获取 token 或使用环境变量）
 - 在 401 时刷新 token 并重试请求
 
-建议把这些逻辑统一到一个小型复用类（仓库示例为 `DAIRClient`，位于 `packages/core/src/tools/dair-client.ts`）。文档中给出两种常见使用方式：直接调用 `dairClient` 方法，或把 `dairClient` 的方法绑定到原来的方法名，以便最小化修改量。
+建议把这些逻辑统一到一个小型复用类（仓库示例为 `SIIClient`，位于 `packages/core/src/tools/sii-client.ts`）。文档中给出两种常见使用方式：直接调用 `siiClient` 方法，或把 `siiClient` 的方法绑定到原来的方法名，以便最小化修改量。
 
 示例：在工具类构造函数中创建并绑定方法（兼容旧代码）
 
 ```typescript
-import { DAIRClient } from './dair-client.js';
+import { SIIClient } from './sii-client.js';
 
-class YourDAIRTool extends BaseTool<...> {
-  private dairClient: DAIRClient;
+class YourSIITool extends BaseTool<...> {
+  private siiClient: SIIClient;
   // 可选：保留旧的属性/方法签名以减少迁移改动
-  private dairBaseUrl: string;
+  private siiBaseUrl: string;
   private ensureValidToken: (forceRefresh?: boolean) => Promise<string>;
   private makeRequestWithRetry: (requestFn: () => Promise<Response>) => Promise<Response>;
 
   constructor(config: Config) {
     super(...);
-    // 统一从 DAIRClient 读取 base URL 与 token 管理
-    this.dairClient = new DAIRClient(config);
+    // 统一从 SIIClient 读取 base URL 与 token 管理
+    this.siiClient = new SIIClient(config);
 
     // 可选：把 baseUrl 缓存到旧属性，方便直接复用已有字符串拼接逻辑
-    this.dairBaseUrl = this.dairClient.getBaseUrl();
+    this.siiBaseUrl = this.siiClient.getBaseUrl();
 
     // 绑定方法到 this，保持向后兼容（少量改动即可完成迁移）
-    this.ensureValidToken = this.dairClient.ensureValidToken.bind(this.dairClient);
-    this.makeRequestWithRetry = this.dairClient.makeRequestWithRetry.bind(this.dairClient);
+    this.ensureValidToken = this.siiClient.ensureValidToken.bind(this.siiClient);
+    this.makeRequestWithRetry = this.siiClient.makeRequestWithRetry.bind(this.siiClient);
   }
 
   // 后续请求可以继续使用旧写法（示例）：
   async someCall() {
-    const url = `${this.dairBaseUrl}/some/endpoint`;
+    const url = `${this.siiBaseUrl}/some/endpoint`;
     const response = await this.makeRequestWithRetry(async () => {
       const token = await this.ensureValidToken();
       return fetch(url, { headers: { Authorization: `Bearer ${token}` } });
@@ -312,20 +312,20 @@ class YourDAIRTool extends BaseTool<...> {
 }
 ```
 
-或者，直接使用 `dairClient` 的方法（更明确）
+或者，直接使用 `siiClient` 的方法（更明确）
 
 ```typescript
-const url = `${this.dairClient.getBaseUrl()}/some/endpoint`;
-const response = await this.dairClient.makeRequestWithRetry(async () => {
-  const token = await this.dairClient.ensureValidToken();
+const url = `${this.siiClient.getBaseUrl()}/some/endpoint`;
+const response = await this.siiClient.makeRequestWithRetry(async () => {
+  const token = await this.siiClient.ensureValidToken();
   return fetch(url, { headers: { Authorization: `Bearer ${token}` } });
 });
 ```
 
 迁移注意事项与建议：
-- 推荐在第一次迁移时使用“绑定（alias）”方式来减少改动量，然后逐步把文件改为直接调用 `dairClient`，以提高可读性。
-- 除了 `dair-client.ts` 之外，当前仓库已经将以下工具迁移到 `DAIRClient`：`dair-web-search`, `dair-web-fetch`, `dair-cognitions`, `dair-deep-research`。
-- 仍需迁移的工具（示例）：`dair-hybrid-search`。迁移步骤很简单：创建 `DAIRClient` 实例并按上面两种方式之一替换重复逻辑。
+- 推荐在第一次迁移时使用“绑定（alias）”方式来减少改动量，然后逐步把文件改为直接调用 `siiClient`，以提高可读性。
+- 除了 `sii-client.ts` 之外，当前仓库已经将以下工具迁移到 `SIIClient`：`sii-web-search`, `sii-web-fetch`, `sii-cognitions`, `sii-deep-research`。
+- 仍需迁移的工具（示例）：`sii-hybrid-search`。迁移步骤很简单：创建 `SIIClient` 实例并按上面两种方式之一替换重复逻辑。
 
 小结：集中管理 base URL、token 获取和重试逻辑能显著减少重复代码，便于统一调试与增强（例如统一的日志、超时策略、重试策略）。在迁移过程中使用方法别名可以保持向后兼容并快速完成初次改造。
 
@@ -359,7 +359,7 @@ if (!response.ok) {
 
 ```
 [DEBUG] selectYourTool called with authType: undefined
-[DEBUG] AuthType does not match USE_DAIR, returning null
+[DEBUG] AuthType does not match USE_SII, returning null
 ```
 
 **原因**：
@@ -400,7 +400,7 @@ validateToolParams(params: YourToolParams): string | null { ... }
 **症状**：
 
 ```
-DAIR API returned status 400: BAD REQUEST
+SII API returned status 400: BAD REQUEST
 Response: <!doctype html>...
 ```
 
@@ -462,15 +462,15 @@ packages/core/src/tools/
 ```
 
 #### 1.2 类结构标准
-（参见新版 #### 4.6 集中管理 DAIR 客户端与方法别名（可选兼容层））
+（参见新版 #### 4.6 集中管理 SII 客户端与方法别名（可选兼容层））
 
 ### 2. 认证管理
 
 #### 2.1 Token 管理模式
-（参见新版 #### 4.6 集中管理 DAIR 客户端与方法别名（可选兼容层））
+（参见新版 #### 4.6 集中管理 SII 客户端与方法别名（可选兼容层））
 
 #### 2.2 请求重试模式
-（参见新版 #### 4.6 集中管理 DAIR 客户端与方法别名（可选兼容层））
+（参见新版 #### 4.6 集中管理 SII 客户端与方法别名（可选兼容层））
 
 ### 3. 错误处理
 
@@ -615,26 +615,26 @@ describe('YourTool', () => {
 
 ## 附录
 
-### A. 完整的 DAIR Cognitions 工具实现示例
+### A. 完整的 SII Cognitions 工具实现示例
 
 ```typescript
-export class DAIRCognitionsTool extends BaseTool<
-  DAIRCognitionsToolParams,
+export class SIICognitionsTool extends BaseTool<
+  SIICognitionsToolParams,
   ToolResult
 > {
-  static readonly Name: string = 'dair_cognitions';
-  private dairBaseUrl: string;
-  private dairToken: string | null = null;
-  private dairClient: DAIRClient;
+  static readonly Name: string = 'sii_cognitions';
+  private siiBaseUrl: string;
+  private siiToken: string | null = null;
+  private siiClient: SIIClient;
   private ensureValidToken: (forceRefresh?: boolean) => Promise<string>;
   private makeRequestWithRetry: (requestFn: () => Promise<Response>) => Promise<Response>;
 
 
   constructor(private readonly config: Config) {
     super(
-      DAIRCognitionsTool.Name,
-      'DAIRCognitions',
-      'Access and search cognitions from DAIR backend. Only available when authenticated with DAIR.',
+      SIICognitionsTool.Name,
+      'SIICognitions',
+      'Access and search cognitions from SII backend. Only available when authenticated with SII.',
       Icon.LightBulb,
       {
         type: Type.OBJECT,
@@ -663,14 +663,14 @@ export class DAIRCognitionsTool extends BaseTool<
       },
     );
 
-    this.dairBaseUrl = process.env.SII_DAIR_BASE_URL || 'https://hk.opensii.ai/backend';
-    this.dairToken = null; // Will be acquired dynamically
-    this.dairClient = new DAIRClient(this.config, this.dairBaseUrl);
-    this.ensureValidToken = this.dairClient.ensureValidToken.bind(this.dairClient);
-    this.makeRequestWithRetry = this.dairClient.makeRequestWithRetry.bind(this.dairClient);
+    this.siiBaseUrl = process.env.SII_BASE_URL || 'https://hk.opensii.ai/backend';
+    this.siiToken = null; // Will be acquired dynamically
+    this.siiClient = new SIIClient(this.config, this.siiBaseUrl);
+    this.ensureValidToken = this.siiClient.ensureValidToken.bind(this.siiClient);
+    this.makeRequestWithRetry = this.siiClient.makeRequestWithRetry.bind(this.siiClient);
   }
 
-  validateToolParams(params: DAIRCognitionsToolParams): string | null {
+  validateToolParams(params: SIICognitionsToolParams): string | null {
     const errors = SchemaValidator.validate(this.schema.parameters, params);
     if (errors) {
       return errors;
@@ -693,18 +693,18 @@ export class DAIRCognitionsTool extends BaseTool<
     }
 
     // 检查认证凭据
-    const username = process.env.SII_DAIR_USERNAME;
-    const password = process.env.SII_DAIR_PASSWORD;
+    const username = process.env.SII_USERNAME;
+    const password = process.env.SII_PASSWORD;
 
     if (!username || !password) {
-      return 'DAIR credentials not found. Please set SII_DAIR_USERNAME and SII_DAIR_PASSWORD environment variables.';
+      return 'SII credentials not found. Please set SII_USERNAME and SII_PASSWORD environment variables.';
     }
 
     return null;
   }
 
   async execute(
-    params: DAIRCognitionsToolParams,
+    params: SIICognitionsToolParams,
     signal: AbortSignal,
   ): Promise<ToolResult> {
     const validationError = this.validateToolParams(params);
@@ -722,20 +722,20 @@ export class DAIRCognitionsTool extends BaseTool<
         return await this.getCognitionsList(params, signal);
       }
     } catch (error: unknown) {
-      const errorMessage = `Error during DAIR cognitions ${params.action}: ${getErrorMessage(error)}`;
+      const errorMessage = `Error during SII cognitions ${params.action}: ${getErrorMessage(error)}`;
       console.error(errorMessage, error);
       return {
         llmContent: `Error: ${errorMessage}`,
-        returnDisplay: `Error accessing DAIR cognitions.`,
+        returnDisplay: `Error accessing SII cognitions.`,
       };
     }
   }
 
   private async getCognitionsList(
-    params: DAIRCognitionsToolParams,
+    params: SIICognitionsToolParams,
     signal: AbortSignal,
   ): Promise<ToolResult> {
-    const cognitionsUrl = `${this.dairBaseUrl}/engineer/cognitions`;
+    const cognitionsUrl = `${this.siiBaseUrl}/engineer/cognitions`;
 
     const queryParams: Record<string, any> = {
       skip: params.skip || 0,
@@ -768,7 +768,7 @@ export class DAIRCognitionsTool extends BaseTool<
     });
 
     const fullUrl = `${cognitionsUrl}?${searchParams.toString()}`;
-    console.log(`[DEBUG] DAIR Cognitions request URL: ${fullUrl}`);
+    console.log(`[DEBUG] SII Cognitions request URL: ${fullUrl}`);
 
     const response = await this.makeRequestWithRetry(async () => {
       const token = await this.ensureValidToken();
@@ -782,13 +782,13 @@ export class DAIRCognitionsTool extends BaseTool<
       });
     });
 
-    console.log(`[DEBUG] DAIR Cognitions response status: ${response.status}`);
+    console.log(`[DEBUG] SII Cognitions response status: ${response.status}`);
 
     if (!response.ok) {
       const errorText = await response.text().catch(() => 'No response body');
-      console.error(`[DEBUG] DAIR Cognitions error response:`, errorText);
+      console.error(`[DEBUG] SII Cognitions error response:`, errorText);
       throw new Error(
-        `DAIR cognitions API returned status ${response.status}: ${response.statusText}. Response: ${errorText}`,
+        `SII cognitions API returned status ${response.status}: ${response.statusText}. Response: ${errorText}`,
       );
     }
 
@@ -846,17 +846,17 @@ private authToolManager = new AuthToolManager(this);
 // 在模块或 Config 初始化阶段注册工具定义（可集中在某个初始化文件中）
 this.authToolManager.registerToolDefinition({
   id: 'cognitions',
-  toolNames: ['dair_cognitions'],
+  toolNames: ['sii_cognitions'],
   createTool: (authType: AuthType | undefined, config: Config) => {
-    if (authType === AuthType.USE_DAIR) {
-      console.log(`[DEBUG] Creating DAIRCognitionsTool instance`);
-      return new DAIRCognitionsTool(config);
+    if (authType === AuthType.USE_SII) {
+      console.log(`[DEBUG] Creating SIICognitionsTool instance`);
+      return new SIICognitionsTool(config);
     }
     return null;
   },
   getToolInfo: (authType) => ({
-    name: 'DAIR Cognitions',
-    description: 'Access and search cognitions from DAIR backend.',
+    name: 'SII Cognitions',
+    description: 'Access and search cognitions from SII backend.',
   }),
 });
 
@@ -1150,7 +1150,7 @@ private saveAnalysisToFile(content: string, metadata: any): { filePath: string; 
 
 ### 用户确认机制实现
 
-基于 DAIR 工具的实现经验，以下是用户确认机制的最佳实践：
+基于 SII 工具的实现经验，以下是用户确认机制的最佳实践：
 
 #### 1. shouldConfirmExecute 方法实现
 
@@ -1338,10 +1338,10 @@ describe('shouldConfirmExecute', () => {
 
 #### 5. 参考实现模式
 
-**参考 dair-deep-research.ts 的实现**：
+**参考 sii-deep-research.ts 的实现**：
 ```typescript
-// 从 dair-deep-research.ts 学习的模式
-async shouldConfirmExecute(params: DAIRDeepResearchToolParams): Promise<ToolCallConfirmationDetails | false> {
+// 从 sii-deep-research.ts 学习的模式
+async shouldConfirmExecute(params: SIIDeepResearchToolParams): Promise<ToolCallConfirmationDetails | false> {
   if (this.config.getApprovalMode() === ApprovalMode.AUTO_EDIT) {
     return false;
   }
@@ -1402,7 +1402,7 @@ interface ToolDesignDecisions {
   // API 集成策略
   apiIntegration: {
     endpoint: string;
-    authentication: 'DAIR' | 'API_KEY' | 'NONE';
+    authentication: 'SII' | 'API_KEY' | 'NONE';
     retryStrategy: boolean;
     errorHandling: 'graceful' | 'strict';
   };

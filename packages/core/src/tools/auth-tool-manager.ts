@@ -6,12 +6,12 @@
 
 import { Config } from '../config/config.js';
 import { AuthType } from '../core/contentGenerator.js';
-import { DAIRCognitionExtractUploadTool } from './dair-cognition-extract-upload.js';
-import { DAIRCognitionsTool } from './dair-cognitions.js';
-import { DAIRDeepResearchTool } from './dair-deep-research.js';
-import { DAIRHybridSearchTool } from './dair-hybrid-search.js';
-import { DAIRWebFetchTool } from './dair-web-fetch.js';
-import { DAIRWebSearchTool } from './dair-web-search.js';
+import { SIICognitionExtractUploadTool } from './sii-cognition-extract-upload.js';
+import { SIICognitionsTool } from './sii-cognitions.js';
+import { SIIDeepResearchTool } from './sii-deep-research.js';
+import { SIIHybridSearchTool } from './sii-hybrid-search.js';
+import { SIIWebFetchTool } from './sii-web-fetch.js';
+import { SIIWebSearchTool } from './sii-web-search.js';
 import { ToolRegistry } from './tool-registry.js';
 import { Tool } from './tools.js';
 import { WebFetchTool } from './web-fetch.js';
@@ -60,17 +60,17 @@ export class AuthToolManager {
     // Search tool definition
     this.registerToolDefinition({
       id: 'search',
-      toolNames: ['dair_web_search', 'google_web_search'],
+      toolNames: ['sii_web_search', 'google_web_search'],
       createTool: (authType: AuthType | undefined, config: Config) => {
-        if (authType === AuthType.USE_DAIR) {
-          return new DAIRWebSearchTool(config);
+        if (authType === AuthType.USE_SII) {
+          return new SIIWebSearchTool(config);
         }
         return new WebSearchTool(config);
       },
       getToolInfo: (authType: AuthType | undefined) => {
-        if (authType === AuthType.USE_DAIR) {
+        if (authType === AuthType.USE_SII) {
           return {
-            name: 'DAIR Search',
+            name: 'SII Search',
             description: 'Enhanced search service with browsing capabilities',
           };
         }
@@ -82,7 +82,7 @@ export class AuthToolManager {
             authType !== AuthType.USE_VERTEX_AI &&
             authType !== AuthType.LOGIN_WITH_GOOGLE &&
             authType !== AuthType.CLOUD_SHELL
-              ? 'For enhanced search capabilities, consider using DAIR authentication'
+              ? 'For enhanced search capabilities, consider using SII authentication'
               : undefined,
         };
       },
@@ -91,19 +91,19 @@ export class AuthToolManager {
     // Web fetch tool definition
     this.registerToolDefinition({
       id: 'web_fetch',
-      toolNames: ['dair_web_fetch', 'web_fetch'],
+      toolNames: ['sii_web_fetch', 'web_fetch'],
       createTool: (authType: AuthType | undefined, config: Config) => {
-        if (authType === AuthType.USE_DAIR) {
-          return new DAIRWebFetchTool(config);
+        if (authType === AuthType.USE_SII) {
+          return new SIIWebFetchTool(config);
         }
         return new WebFetchTool(config);
       },
       getToolInfo: (authType: AuthType | undefined) => {
-        if (authType === AuthType.USE_DAIR) {
+        if (authType === AuthType.USE_SII) {
           return {
-            name: 'DAIR Web Fetch',
+            name: 'SII Web Fetch',
             description:
-              'Enhanced web content fetching service via DAIR backend',
+              'Enhanced web content fetching service via SII backend',
           };
         }
         return {
@@ -115,71 +115,71 @@ export class AuthToolManager {
             authType !== AuthType.USE_VERTEX_AI &&
             authType !== AuthType.LOGIN_WITH_GOOGLE &&
             authType !== AuthType.CLOUD_SHELL
-              ? 'For enhanced web fetching capabilities, consider using DAIR authentication'
+              ? 'For enhanced web fetching capabilities, consider using SII authentication'
               : undefined,
         };
       },
     });
 
-    // Cognitions tool definition (DAIR-only)
+    // Cognitions tool definition (SII-only)
     this.registerToolDefinition({
       id: 'cognitions',
-      toolNames: ['dair_cognitions'],
+      toolNames: ['sii_cognitions'],
       createTool: (authType: AuthType | undefined, config: Config) => {
-        if (authType === AuthType.USE_DAIR) {
-          // console.log(`[DEBUG] Creating DAIRCognitionsTool instance`);
-          return new DAIRCognitionsTool(config);
+        if (authType === AuthType.USE_SII) {
+          // console.log(`[DEBUG] Creating SIICognitionsTool instance`);
+          return new SIICognitionsTool(config);
         }
-        // console.log(`[DEBUG] AuthType does not match USE_DAIR, returning null`);
+        // console.log(`[DEBUG] AuthType does not match USE_SII, returning null`);
         return null;
       },
     });
 
-    // Deep Research tool definition (DAIR-only)
+    // Deep Research tool definition (SII-only)
     this.registerToolDefinition({
       id: 'deep_research',
-      toolNames: ['dair_deep_research'],
+      toolNames: ['sii_deep_research'],
       createTool: (authType: AuthType | undefined, config: Config) => {
-        if (authType === AuthType.USE_DAIR) {
-          // console.log(`[DEBUG] Creating DAIRDeepResearchTool instance`);
-          return new DAIRDeepResearchTool(config);
+        if (authType === AuthType.USE_SII) {
+          // console.log(`[DEBUG] Creating SIIDeepResearchTool instance`);
+          return new SIIDeepResearchTool(config);
         }
         return null;
       },
     });
 
-    // Hybrid Search tool definition (DAIR-only)
+    // Hybrid Search tool definition (SII-only)
     this.registerToolDefinition({
       id: 'hybrid_search',
-      toolNames: ['dair_hybrid_search'],
+      toolNames: ['sii_hybrid_search'],
       createTool: (authType: AuthType | undefined, config: Config) => {
-        if (authType === AuthType.USE_DAIR) {
-          // console.log(`[DEBUG] Creating DAIRHybridSearchTool instance`);
-          return new DAIRHybridSearchTool(config);
+        if (authType === AuthType.USE_SII) {
+          // console.log(`[DEBUG] Creating SIIHybridSearchTool instance`);
+          return new SIIHybridSearchTool(config);
         }
         return null;
       },
     });
 
   // NOTE: The `youtube_analyse` tool has been intentionally unregistered.
-  // Previously this block created and registered `YoutubeAnalyseTool` for DAIR auth.
+  // Previously this block created and registered `YoutubeAnalyseTool` for SII auth.
   // We keep the implementation file in the repo for reference, but do not register
   // the tool here so it won't be exposed to the runtime tool registry.
 
-    // Cognition Extract & Upload tool definition (DAIR-only)
+    // Cognition Extract & Upload tool definition (SII-only)
     this.registerToolDefinition({
       id: 'cognition_extract_upload',
-      toolNames: ['dair_cognition_extract_upload'],
+      toolNames: ['sii_cognition_extract_upload'],
       createTool: (authType: AuthType | undefined, config: Config) => {
-        if (authType === AuthType.USE_DAIR) {
-          // console.log(`[DEBUG] Creating DAIRCognitionExtractUploadTool instance`);
-          return new DAIRCognitionExtractUploadTool(config);
+        if (authType === AuthType.USE_SII) {
+          // console.log(`[DEBUG] Creating SIICognitionExtractUploadTool instance`);
+          return new SIICognitionExtractUploadTool(config);
         }
         return null;
       },
       getToolInfo: () => ({
         name: 'SII Cognition Extract & Upload',
-        description: 'Extract cognition information from web URLs and upload to DAIR backend. Automatically analyzes content, generates structured cognition data with bilingual support, and saves to the cognition database.',
+        description: 'Extract cognition information from web URLs and upload to SII backend. Automatically analyzes content, generates structured cognition data with bilingual support, and saves to the cognition database.',
       }),
     });
   }
