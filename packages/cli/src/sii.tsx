@@ -15,8 +15,14 @@ import {
   logUserPrompt,
   sessionId,
   ShellTool,
+  ToolCallRequestInfo,
   WriteFileTool
 } from '@gair/sii-cli-core';
+import {
+  Content,
+  FunctionCall,
+  Part,
+} from '@google/genai';
 import { render } from 'ink';
 import { spawn } from 'node:child_process';
 import os from 'node:os';
@@ -187,6 +193,7 @@ export async function main() {
   );
 
   // 使用新的配置管理系统获取遥测设置
+  let originalApprovalMode: ApprovalMode | undefined;
   try {
     const { getGlobalConfigAdapter } = await import('@gair/sii-cli-core');
     const configAdapter = getGlobalConfigAdapter(workspaceRoot);
@@ -303,17 +310,17 @@ export async function main() {
     !!argv.promptInteractive || (process.stdin.isTTY && input?.length === 0);
 
   // Support non-interactive DAIR WS connect mode - takes priority over interactive mode
-  console.log('DEBUG: input=', JSON.stringify(input), 'argv.connectSessionId=', argv.connectSessionId);
+  // console.log('DEBUG: input=', JSON.stringify(input), 'argv.connectSessionId=', argv.connectSessionId);
   if (!input && argv.connectSessionId) {
     // CRITICAL: Initialize config before using geminiClient
-    console.log('[DEBUG] About to initialize config...');
+    // console.log('[DEBUG] About to initialize config...');
     await config.initialize();
-    console.log('[DEBUG] Config initialized successfully');
+    // console.log('[DEBUG] Config initialized successfully');
     // Ensure auth is set to DAIR so GeminiClient is created
     try {
-      console.log('[DEBUG] Refreshing auth to USE_DAIR...');
+      // console.log('[DEBUG] Refreshing auth to USE_DAIR...');
       await config.refreshAuth(AuthType.USE_DAIR);
-      console.log('[DEBUG] Auth refreshed to USE_DAIR');
+      // console.log('[DEBUG] Auth refreshed to USE_DAIR');
     } catch (e) {
       console.error('[DEBUG] Failed to refresh auth to USE_DAIR:', e);
     }
@@ -321,8 +328,8 @@ export async function main() {
     // Test config immediately after initialization
     const testGeminiClient = config.getGeminiClient();
     const testToolRegistry = await config.getToolRegistry();
-    console.log(`[DEBUG] After init - GeminiClient exists: ${!!testGeminiClient}`);
-    console.log(`[DEBUG] After init - ToolRegistry exists: ${!!testToolRegistry}`);
+    // console.log(`[DEBUG] After init - GeminiClient exists: ${!!testGeminiClient}`);
+    // console.log(`[DEBUG] After init - ToolRegistry exists: ${!!testToolRegistry}`);
     
     const { DairWebSocketClient } = await import('./services/dairWebSocketClient.js');
     const clientId = argv.connectClientId || `cli-${Math.random().toString(16).slice(2)}`;
@@ -378,7 +385,7 @@ export async function main() {
               
               // 执行CLI命令
               try {
-                await executeCommandInteractiveStyle(config, command, ws, sessionId);
+                await executeCommandAndStreamSimple(config, command, ws, sessionId);
               } catch (error) {
                 const errorMessage = error instanceof Error ? error.message : String(error);
                 console.log(`\n❌ [ERROR] ${errorMessage}`);
@@ -531,349 +538,286 @@ function setWindowTitle(title: string, settings: LoadedSettings) {
   }
 }
 
-// 🔧 正确的实现：使用与交互式模式相同的高级API
-async function executeCommandInteractiveStyle(config: Config, command: string, ws: any, sessionId: string) {
-  let originalApprovalMode: ApprovalMode | undefined;
+// 🔧 修复：使用与nonInteractive模式相同的工具执行逻辑
+async function executeToolCallsNonInteractive(
+  functionCalls: FunctionCall[],
+  config: Config,
+  toolRegistry: any,
+  signal: AbortSignal,
+  ws: any,
+  sessionId: string,
+  prompt_id: string
+): Promise<Part[]> {
+  const toolResponseParts: Part[] = [];
 
-  try {
-    // 设置为YOLO模式以避免工具确认（临时方案）
-    originalApprovalMode = config.getApprovalMode();
-    config.setApprovalMode(ApprovalMode.YOLO);
-
-    const geminiClient = config.getGeminiClient();
-    const abortController = new AbortController();
-    const prompt_id = `web-cmd-${Date.now()}`;
-
-    console.log(`\n[DEBUG] Starting WebSocket command execution using interactive style`);
-
-    // 🔧 调试：检查工具注册表配置
-    const toolRegistry = await config.getToolRegistry();
-    const availableTools = toolRegistry.getFunctionDeclarations();
-    console.log(`[DEBUG] Available tools: ${availableTools.length}`);
-    console.log(`[DEBUG] Tool names: ${availableTools.map(t => t.name).join(', ')}`);
-
-    // 🔧 关键修复：设置工具到 GeminiClient（这是缺失的关键步骤！）
-    await geminiClient.setTools();
-    console.log(`[DEBUG] Tools set to GeminiClient`);
-
-    // 🔧 关键修复：使用与交互式模式相同的高级方法
-    const stream = geminiClient.sendMessageStream(
-      [{ text: command }],
-      abortController.signal,
-      prompt_id,
-    );
-
-    let allResponseText = '';
-    const toolCallRequests: any[] = [];
-
-    // 🔧 完全按照交互式模式处理事件
-    for await (const event of stream) {
-      if (abortController.signal.aborted) {
-        console.log('[DEBUG] Operation aborted');
-        return;
-      }
-
-      console.log(`[DEBUG] Event type: ${event.type}`);
-
-      switch (event.type) {
-        case 'content':
-          if (event.value) {
-            const textContent = event.value;
-            allResponseText += textContent;
-            process.stdout.write(textContent);
-
-            // 发送文本到web
-            if (textContent.trim().length > 0) {
-              ws.send({
-                agent: 'cli_agent',
-                payload: {
-                  type: 'execution_stream',
-                  content: textContent,
-                  accumulated: allResponseText,
-                  from: 'cli'
-                },
-              }, sessionId);
-            }
-          }
-          break;
-
-        case 'tool_call_request':
-          console.log(`[DEBUG] Tool call requested: ${event.value.name}`);
-          console.log(`[DEBUG] Tool call args:`, JSON.stringify(event.value.args, null, 2));
-          console.log(`[DEBUG] Tool call ID: ${event.value.callId}`);
-          // 🔧 关键修复：像交互式模式一样收集工具调用请求
-          toolCallRequests.push(event.value);
-          console.log(`[DEBUG] Total tool calls collected: ${toolCallRequests.length}`);
-          break;
-
-        case 'tool_call_response':
-        case 'tool_call_confirmation':
-          // 🔧 这些事件不需要处理，因为我们手动执行工具调用
-          break;
-
-        case 'error':
-          console.error(`[DEBUG] Stream error:`, event.value);
-          ws.send({
-            agent: 'cli_agent',
-            payload: {
-              type: 'execution_error',
-              error: event.value.error?.message || 'Unknown error',
-              from: 'cli'
-            },
-          }, sessionId);
-          return;
-
-        case 'finished':
-          // console.log(`[DEBUG] Stream finished`);
-          // console.log(`[DEBUG] Tool calls collected so far: ${toolCallRequests.length}`);
-          // console.log(`[DEBUG] Tool call requests at finish:`, toolCallRequests.map(t => ({ name: t.name, callId: t.callId })));
-          break;
-
-        default:
-          console.log(`[DEBUG] Unhandled event type: ${event.type}`);
-      }
+  for (const fc of functionCalls) {
+    if (signal.aborted) {
+      break;
     }
 
-    console.log(`[DEBUG] Stream completed. Final response length: ${allResponseText.length}`);
-    console.log(`[DEBUG] Tool calls collected during stream: ${toolCallRequests.length}`);
-    console.log(`[DEBUG] Tool call requests array:`, JSON.stringify(toolCallRequests, null, 2));
+    const callId = fc.id ?? `${fc.name}-${Date.now()}`;
+    const toolName = fc.name || 'unknown';
 
-    // 🔧 关键修复：像交互式模式一样处理工具调用
-    if (toolCallRequests.length > 0) {
-      console.log(`[DEBUG] Processing ${toolCallRequests.length} tool calls...`);
-      console.log(`[DEBUG] Tool call details:`, toolCallRequests.map(t => ({ name: t.name, callId: t.callId })));
+    console.log(`\n[DEBUG] Executing tool: ${toolName}(${JSON.stringify(fc.args)})`);
+    
+    // 通知前端工具调用开始
+    ws.send({
+      agent: 'cli_agent',
+      payload: { 
+        type: 'tool_call_start', 
+        tool: toolName,
+        args: fc.args,
+        call_id: callId,
+        from: 'cli' 
+      },
+    }, sessionId);
 
-      // 获取工具注册表
-      const toolRegistry = await config.getToolRegistry();
+    try {
+      const requestInfo: ToolCallRequestInfo = {
+        callId,
+        name: toolName,
+        args: (fc.args ?? {}) as Record<string, unknown>,
+        isClientInitiated: false,
+        prompt_id,
+      };
 
-      for (const toolRequest of toolCallRequests) {
-        // 通知前端工具调用开始
+      const toolResponse = await executeToolCall(
+        config,
+        requestInfo,
+        toolRegistry,
+        signal,
+      );
+
+      if (toolResponse.error) {
+        const isToolNotFound = toolResponse.error.message.includes('not found in registry');
+        const errorMsg = `Error executing tool ${toolName}: ${toolResponse.resultDisplay || toolResponse.error.message}`;
+        console.error(`[DEBUG] ${errorMsg}`);
+
         ws.send({
           agent: 'cli_agent',
           payload: {
-            type: 'tool_call_start',
-            tool: toolRequest.name,
-            args: toolRequest.args,
-            call_id: toolRequest.callId,
-            from: 'cli'
+            type: 'tool_call_error',
+            tool: toolName,
+            call_id: callId,
+            error: errorMsg,
+            from: 'cli',
           },
         }, sessionId);
 
-        try {
-          // 执行工具调用
-          const toolResponse = await executeToolCall(
-            config,
-            toolRequest,
-            toolRegistry,
-            abortController.signal,
-          );
-
-          console.log(`[DEBUG] Tool execution completed: ${toolRequest.name}`);
-
-          // 通知前端工具调用完成
-          ws.send({
-            agent: 'cli_agent',
-            payload: {
-              type: 'tool_call_complete',
-              tool: toolRequest.name,
-              call_id: toolRequest.callId,
-              result: toolResponse.resultDisplay || 'Success',
-              from: 'cli',
-            },
-          }, sessionId);
-
-        } catch (error) {
-          const errorMessage = error instanceof Error ? error.message : String(error);
-          console.error(`[DEBUG] Tool execution failed:`, error);
-
-          ws.send({
-            agent: 'cli_agent',
-            payload: {
-              type: 'tool_call_error',
-              tool: toolRequest.name,
-              call_id: toolRequest.callId,
-              error: errorMessage,
-              from: 'cli',
-            },
-          }, sessionId);
+        if (!isToolNotFound) {
+          throw toolResponse.error; // 严重错误时退出
         }
-      }
-    } else {
-      console.log(`[DEBUG] ❌ No tool calls to process - toolCallRequests.length = ${toolCallRequests.length}`);
-      console.log(`[DEBUG] This means either no tool_call_request events were received, or the array wasn't populated correctly`);
-    }
+      } else {
+        console.log(`[DEBUG] Tool "${toolName}" completed successfully: ${toolResponse.resultDisplay || 'Success'}`);
 
-    process.stdout.write('\n');
-
-    // 🔧 关键修复：添加 Next Speaker 检查机制（多轮对话支持）
-    console.log(`[DEBUG] Checking if conversation should continue...`);
-
-    // 导入 Next Speaker 检查函数
-    const { checkNextSpeaker } = await import('../../core/src/utils/nextSpeakerChecker.js');
-
-    const nextSpeakerCheck = await checkNextSpeaker(
-      geminiClient.getChat(),
-      geminiClient,
-      abortController.signal,
-      config,
-    );
-
-    if (nextSpeakerCheck?.next_speaker === 'model') {
-      console.log(`[DEBUG] Next speaker is model, continuing... Reasoning: ${nextSpeakerCheck.reasoning}`);
-
-      // 🔧 关键修复：模型决定继续时，发送"请继续"消息并递归处理
-      ws.send({
-        agent: 'cli_agent',
-        payload: {
-          type: 'execution_continue',
-          message: 'Model decided to continue...',
-          reasoning: nextSpeakerCheck.reasoning,
-          from: 'cli'
-        },
-      }, sessionId);
-
-      // 递归调用继续对话
-      const continueStream = geminiClient.sendMessageStream(
-        [{ text: 'Please continue.' }],
-        abortController.signal,
-        prompt_id,
-      );
-
-      // 处理继续对话的流事件
-      for await (const event of continueStream) {
-        if (abortController.signal.aborted) {
-          console.log('[DEBUG] Continue operation aborted');
-          break;
-        }
-
-        switch (event.type) {
-          case 'content':
-            if (event.value) {
-              const textContent = event.value;
-              allResponseText += textContent;
-              process.stdout.write(textContent);
-
-              // 发送继续的文本到web
-              if (textContent.trim().length > 0) {
-                ws.send({
-                  agent: 'cli_agent',
-                  payload: {
-                    type: 'execution_stream',
-                    content: textContent,
-                    accumulated: allResponseText,
-                    from: 'cli'
-                  },
-                }, sessionId);
-              }
-            }
-            break;
-
-          case 'tool_call_request':
-            console.log(`[DEBUG] Continue: Tool call requested: ${event.value.name}`);
-            toolCallRequests.push(event.value);
-            break;
-
-          case 'finished':
-            console.log(`[DEBUG] Continue stream finished`);
-            break;
-
-          default:
-            // 处理其他事件类型
-            break;
-        }
+        ws.send({
+          agent: 'cli_agent',
+          payload: {
+            type: 'tool_call_complete',
+            tool: toolName,
+            call_id: callId,
+            result: toolResponse.resultDisplay || 'Success',
+            from: 'cli',
+          },
+        }, sessionId);
       }
 
-      // 如果继续对话中有新的工具调用，执行它们
-      if (toolCallRequests.length > 0) {
-        console.log(`[DEBUG] Processing ${toolCallRequests.length} additional tool calls from continue...`);
-
-        const toolRegistry = await config.getToolRegistry();
-
-        for (const toolRequest of toolCallRequests) {
-          // 通知前端工具调用开始
-          ws.send({
-            agent: 'cli_agent',
-            payload: {
-              type: 'tool_call_start',
-              tool: toolRequest.name,
-              args: toolRequest.args,
-              call_id: toolRequest.callId,
-              from: 'cli'
-            },
-          }, sessionId);
-
-          try {
-            // 执行工具调用
-            const toolResponse = await executeToolCall(
-              config,
-              toolRequest,
-              toolRegistry,
-              abortController.signal,
-            );
-
-            console.log(`[DEBUG] Continue: Tool execution completed: ${toolRequest.name}`);
-
-            // 通知前端工具调用完成
-            ws.send({
-              agent: 'cli_agent',
-              payload: {
-                type: 'tool_call_complete',
-                tool: toolRequest.name,
-                call_id: toolRequest.callId,
-                result: toolResponse.resultDisplay || 'Success',
-                from: 'cli',
-              },
-            }, sessionId);
-
-          } catch (error) {
-            const errorMessage = error instanceof Error ? error.message : String(error);
-            console.error(`[DEBUG] Continue: Tool execution failed:`, error);
-
-            ws.send({
-              agent: 'cli_agent',
-              payload: {
-                type: 'tool_call_error',
-                tool: toolRequest.name,
-                call_id: toolRequest.callId,
-                error: errorMessage,
-                from: 'cli',
-              },
-            }, sessionId);
+      // 🔧 关键修复：使用与nonInteractive相同的响应处理逻辑
+      if (toolResponse.responseParts) {
+        const parts = Array.isArray(toolResponse.responseParts)
+          ? toolResponse.responseParts
+          : [toolResponse.responseParts];
+        
+        for (const part of parts) {
+          if (typeof part === 'string') {
+            toolResponseParts.push({ text: part });
+          } else if (part) {
+            toolResponseParts.push(part);
           }
         }
       }
-    } else {
-      // 🔧 用户应该说话，或者无法确定，任务完成
-      const reasoning = nextSpeakerCheck?.reasoning || 'Unable to determine next speaker';
-      console.log(`[DEBUG] Conversation completed. Reasoning: ${reasoning}`);
+
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      console.error(`[DEBUG] Tool execution exception:`, error);
+
+      ws.send({
+        agent: 'cli_agent',
+        payload: {
+          type: 'tool_call_error',
+          tool: toolName,
+          call_id: callId,
+          error: errorMessage,
+          from: 'cli',
+        },
+      }, sessionId);
+
+      throw error; // 重新抛出异常
+    }
+  }
+
+  return toolResponseParts;
+}
+
+// 完整的命令执行函数，使用与nonInteractive相同的模式
+async function executeCommandAndStreamSimple(config: Config, command: string, ws: any, sessionId: string) {
+  let originalApprovalMode: ApprovalMode | undefined;
+  
+  try {
+    // 临时设置为YOLO模式以验证工具执行
+    originalApprovalMode = config.getApprovalMode();
+    config.setApprovalMode(ApprovalMode.YOLO);
+    
+    // 获取Gemini客户端和工具注册表
+    const geminiClient = config.getGeminiClient();
+    const toolRegistry = await config.getToolRegistry();
+    
+    if (!geminiClient) {
+      throw new Error('GeminiClient not available - please check authentication configuration');
     }
 
-    // 发送完成信号
+    // 🔧 关键修复：使用与nonInteractive相同的聊天获取方式
+    const chat = await geminiClient.getChat();
+    const abortController = new AbortController();
+    const prompt_id = `web-cmd-${Date.now()}`;
+    
+    // 🔧 关键修复：使用与nonInteractive相同的消息处理逻辑
+    let currentMessages: Content[] = [{ role: 'user', parts: [{ text: command }] }];
+    let turnCount = 0;
+    let allResponseText = '';
+
+    console.log(`\n[DEBUG] Starting WebSocket command execution using nonInteractive pattern`);
+
+    while (turnCount < 10) { // 防止无限循环
+      turnCount++;
+      console.log(`\n[DEBUG] Turn ${turnCount}`);
+      
+      if (abortController.signal.aborted) {
+        console.log(`[DEBUG] Operation aborted during turn ${turnCount}`);
+        return;
+      }
+
+      try {
+        const functionCalls: FunctionCall[] = [];
+        let currentTurnContent = '';
+
+        // 🔧 使用与nonInteractive相同的流式处理
+        const responseStream = await chat.sendMessageStream(
+          {
+            message: currentMessages[0]?.parts || [],
+            config: {
+              abortSignal: abortController.signal,
+              tools: [
+                { functionDeclarations: toolRegistry.getFunctionDeclarations() },
+              ],
+            },
+          },
+          prompt_id,
+        );
+
+        // 收集响应和工具调用
+        for await (const resp of responseStream) {
+          if (abortController.signal.aborted) {
+            console.log('Operation cancelled.');
+            return;
+          }
+          
+          const textPart = getResponseText(resp);
+          if (textPart) {
+            currentTurnContent += textPart;
+            process.stdout.write(textPart);
+            
+            // 发送增量文本到web
+            ws.send({
+              agent: 'cli_agent',
+              payload: { 
+                type: 'execution_stream', 
+                content: textPart,
+                accumulated: currentTurnContent,
+                from: 'cli' 
+              },
+            }, sessionId);
+          }
+          
+          if (resp.functionCalls) {
+            functionCalls.push(...resp.functionCalls);
+          }
+        }
+
+        allResponseText += currentTurnContent;
+
+        // 🔧 关键修复：使用与nonInteractive相同的工具处理逻辑
+        if (functionCalls.length > 0) {
+          console.log(`\n[DEBUG] Processing ${functionCalls.length} tool calls...`);
+          
+          const toolResponseParts = await executeToolCallsNonInteractive(
+            functionCalls, 
+            config, 
+            toolRegistry, 
+            abortController.signal, 
+            ws, 
+            sessionId, 
+            prompt_id
+          );
+
+          // 🔧 关键修复：将工具响应作为下一轮的用户消息（与nonInteractive相同）
+          currentMessages = [{ role: 'user', parts: toolResponseParts }];
+          
+          // 工具调用后继续循环，让模型处理工具结果
+          continue;
+        }
+
+        // 🔧 修复：WebSocket 模式简单判断 - 没有工具调用就结束对话
+        console.log(`[DEBUG] Turn ${turnCount}: No tool calls, conversation completed`);
+        break;
+
+      } catch (error) {
+        console.error(`[DEBUG] Error in turn ${turnCount}:`, error);
+        const errorMessage = error instanceof Error ? error.message : String(error);
+        
+        ws.send({
+          agent: 'cli_agent',
+          payload: { 
+            type: 'execution_error', 
+            error: errorMessage,
+            from: 'cli' 
+          },
+        }, sessionId);
+        throw error;
+      }
+    }
+    
+    // 发送完成状态
+    console.log(`\n[DEBUG] Command execution completed after ${turnCount} turns`);
+    
     ws.send({
       agent: 'cli_agent',
-      payload: {
-        type: 'execution_complete',
-        final_response: allResponseText,
-        from: 'cli'
+      payload: { 
+        type: 'execution_complete', 
+        final_content: allResponseText,
+        message: 'Command execution completed successfully',
+        turns: turnCount,
+        from: 'cli' 
       },
     }, sessionId);
-
+    
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : String(error);
-    console.error(`[DEBUG] Command execution failed:`, error);
-
+    
     ws.send({
       agent: 'cli_agent',
-      payload: {
-        type: 'execution_error',
+      payload: { 
+        type: 'execution_error', 
         error: errorMessage,
-        from: 'cli'
+        from: 'cli' 
       },
     }, sessionId);
+    throw error;
   } finally {
-    // 恢复原始的approval模式
     if (originalApprovalMode !== undefined) {
-      config.setApprovalMode(originalApprovalMode);
+      try {
+        config.setApprovalMode(originalApprovalMode);
+      } catch {}
     }
   }
 }

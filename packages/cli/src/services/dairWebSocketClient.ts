@@ -4,8 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import WebSocket from 'ws';
 import { Config } from '@gair/sii-cli-core';
+import WebSocket from 'ws';
 
 export type OutgoingPayload = {
   agent?: string;
@@ -52,7 +52,7 @@ export class DairWebSocketClient {
     this.config = config;
     this.dairBaseUrl = opts.baseUrl || process.env.SII_DAIR_BASE_URL || 'https://hk.opensii.ai/backend';
     this.opts = opts;
-    console.log(`[DEBUG] DairWebSocketClient initialized with baseUrl: ${this.dairBaseUrl}`);
+    // console.log(`[DEBUG] DairWebSocketClient initialized with baseUrl: ${this.dairBaseUrl}`);
   }
 
   async connect(): Promise<void> {
@@ -105,7 +105,7 @@ export class DairWebSocketClient {
     const protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
     const host = url.host; // includes port if any
     const wsUrl = `${protocol}//${host}/cli/ws/${this.opts.clientId}?token=${encodeURIComponent(token)}`;
-    console.log(`[DEBUG] Connecting to WebSocket: ${wsUrl}`);
+    // console.log(`[DEBUG] Connecting to WebSocket: ${wsUrl}`);
     return wsUrl;
   }
 
@@ -125,7 +125,7 @@ export class DairWebSocketClient {
     if (!username || !password) {
       throw new Error('DAIR credentials not found. Set SII_DAIR_USERNAME and SII_DAIR_PASSWORD.');
     }
-    console.log(`[DEBUG] DairWebSocketClient authenticating to: ${this.dairBaseUrl}/auth/login`);
+    // console.log(`[DEBUG] DairWebSocketClient authenticating to: ${this.dairBaseUrl}/auth/login`);
     const resp = await fetch(`${this.dairBaseUrl}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
