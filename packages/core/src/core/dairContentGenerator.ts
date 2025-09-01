@@ -26,6 +26,7 @@ import {
   createConsoleNotificationHandler,
 } from '../types/notifications.js';
 import { ContentGenerator } from './contentGenerator.js';
+import { DAIRDebugLogger, createDAIRLogger } from './dairDebugLogger.js';
 
 // OpenAI API type definitions for logging compatibility
 interface OpenAIToolCall {
@@ -148,6 +149,9 @@ export class DAIRContentGenerator
     function: { name: string; arguments: string };
   }> = [];
 
+  // 集中式 DAIR 调试日志器
+  private logger: DAIRDebugLogger;
+
   constructor(
     _token: string | undefined,
     model: string,
@@ -164,6 +168,9 @@ export class DAIRContentGenerator
 
     // Initialize conversation logger
     conversationLogger.setConfig(config);
+
+    // Initialize DAIR debug logger
+    this.logger = createDAIRLogger(config);
 
     // Initialize without token - will be acquired dynamically
     this.client = new OpenAI({
@@ -225,7 +232,7 @@ export class DAIRContentGenerator
     this.streamingSupported = null;
     this.streamRetryCount = 0;
     this.lastStreamError = null;
-    console.debug('🔄 DAIR流式支持状态已重置');
+    this.logger.debug('🔄 DAIR流式支持状态已重置');
   }
 
   // Method to get current streaming status (for debugging)
@@ -401,7 +408,7 @@ export class DAIRContentGenerator
     try {
       // Ensure we have a valid token before making the request
       const token = await this.ensureValidToken();
-      console.log(
+      this.logger.log(
         `🔑 DAIR: Using token ${token ? `${token.substring(0, 10)}...` : 'None'}`,
       );
 
@@ -424,10 +431,10 @@ export class DAIRContentGenerator
       }
 
       // 详细日志：记录发送到DAIR API的完整请求
-      // console.log('🚀 DAIR API Request Details:');
-      // console.log(`📋 Model: ${createParams.model}`);
-      // console.log(`📝 Messages count: ${createParams.messages?.length || 0}`);
-      // console.log(`🔧 Tools count: ${createParams.tools?.length || 0}`);
+      // this.logger.log('🚀 DAIR API Request Details:');
+      // this.logger.log(`📋 Model: ${createParams.model}`);
+      // this.logger.log(`📝 Messages count: ${createParams.messages?.length || 0}`);
+      // this.logger.log(`🔧 Tools count: ${createParams.tools?.length || 0}`);
 
       // Use the detailed logging helper
       this.logRequestDetails(createParams, false);
@@ -483,7 +490,7 @@ export class DAIRContentGenerator
 
       return response;
     } catch (error: any) {
-      console.error('DAIR API error:', error);
+      this.logger.error('DAIR API error:', error);
 
       // Handle 401 authentication errors specifically
       if (error?.status === 401 || error?.code === 401) {
@@ -509,7 +516,7 @@ export class DAIRContentGenerator
     try {
       // Ensure we have a valid token before making the request
       const token = await this.ensureValidToken();
-      console.log(
+      this.logger.log(
         `🔑 DAIR Stream: Using token ${token ? `${token.substring(0, 10)}...` : 'None'}`,
       );
 
@@ -534,19 +541,19 @@ export class DAIRContentGenerator
       }
 
       // Log request details (same as non-streaming but for stream)
-      // console.log('🚀 DAIR Streaming API Request Details:');
-      // console.log(`📋 Model: ${createParams.model}`);
-      // console.log(`📝 Messages count: ${createParams.messages?.length || 0}`);
-      // console.log(`🔧 Tools count: ${createParams.tools?.length || 0}`);
-      // console.log(`🌊 Stream: true`);
-      // console.log(
+      // this.logger.log('🚀 DAIR Streaming API Request Details:');
+      // this.logger.log(`📋 Model: ${createParams.model}`);
+      // this.logger.log(`📝 Messages count: ${createParams.messages?.length || 0}`);
+      // this.logger.log(`🔧 Tools count: ${createParams.tools?.length || 0}`);
+      // this.logger.log(`🌊 Stream: true`);
+      // this.logger.log(
       //   `📊 Stream options: ${JSON.stringify(createParams.stream_options)}`,
       // );
 
       // Enhanced request logging for streaming
       this.logRequestDetails(createParams);
 
-      // console.log(
+      // this.logger.log(
       //   `🚀 DAIR Stream: Sending streaming request to ${this.dairBaseUrl}/engineer/v1/chat/completions`,
       // );
 
@@ -557,7 +564,7 @@ export class DAIRContentGenerator
         this.client.chat.completions.create(createParams),
       )) as AsyncIterable<any>;
 
-      console.log(
+      this.logger.log(
         '[OK] DAIR Stream: Streaming connection established successfully',
       );
 
@@ -569,7 +576,7 @@ export class DAIRContentGenerator
       return this.createEnhancedStreamGenerator(stream, request, startTime);
     } catch (error: any) {
       const durationMs = Date.now() - startTime;
-      console.error('🚨 DAIR Streaming error details:', {
+      this.logger.error('🚨 DAIR Streaming error details:', {
         message: error?.message,
         status: error?.status,
         code: error?.code,
@@ -594,7 +601,7 @@ export class DAIRContentGenerator
         }
 
         try {
-          console.log(`🔄 DAIR: Streaming fallback to non-streaming mode`);
+          this.logger.log(`🔄 DAIR: Streaming fallback to non-streaming mode`);
           this.notificationHandler.showStreamingFallback(error.message);
           const response = await this.generateContent(request);
           return this.convertNonStreamingToStreaming(response);
@@ -742,7 +749,7 @@ export class DAIRContentGenerator
       // conversationLogger.addApiCall 已经会记录这个信息，避免重复记录
     } catch (error) {
       const durationMs = Date.now() - startTime;
-      console.error('🚨 DAIR Stream: Error in stream processing:', error);
+      this.logger.error('🚨 DAIR Stream: Error in stream processing:', error);
 
       // Estimate token usage even when there's an error (like OpenAI)
       let estimatedUsage;
@@ -805,15 +812,15 @@ export class DAIRContentGenerator
       const encoding = get_encoding('cl100k_base'); // GPT-4 encoding, good estimate for DAIR
       totalTokens = encoding.encode(content).length;
       encoding.free();
-      // console.log(`📊 DAIR: Token count using tiktoken: ${totalTokens}`);
+      // this.logger.log(`📊 DAIR: Token count using tiktoken: ${totalTokens}`);
     } catch (error) {
-      console.warn(
+      this.logger.warn(
         'Failed to load tiktoken, falling back to character approximation:',
         error,
       );
       // Fallback: rough approximation using character count
       totalTokens = Math.ceil(content.length / 4); // Rough estimate: 1 token ≈ 4 characters
-      console.log(`📊 DAIR: Token count fallback estimate: ${totalTokens}`);
+      this.logger.log(`📊 DAIR: Token count fallback estimate: ${totalTokens}`);
     }
 
     return {
@@ -833,9 +840,9 @@ export class DAIRContentGenerator
     const errorMessage = error.message || error.toString() || '';
     const errorStatus = error.status || error.code;
 
-    console.log(`🔍 DAIR: Analyzing error for streaming fallback:`);
-    console.log(`  - Status/Code: ${errorStatus}`);
-    console.log(`  - Message: ${errorMessage}`);
+    this.logger.log(`🔍 DAIR: Analyzing error for streaming fallback:`);
+    this.logger.log(`  - Status/Code: ${errorStatus}`);
+    this.logger.log(`  - Message: ${errorMessage}`);
 
     // Detect known streaming-unsupported error patterns
     const streamingErrorPatterns = [
@@ -853,7 +860,7 @@ export class DAIRContentGenerator
     const hasStreamingErrorPattern = streamingErrorPatterns.some((pattern) => {
       const matches = new RegExp(pattern, 'i').test(errorMessage);
       if (matches) {
-        console.log(`  - Matched streaming error pattern: ${pattern}`);
+        this.logger.log(`  - Matched streaming error pattern: ${pattern}`);
       }
       return matches;
     });
@@ -862,7 +869,7 @@ export class DAIRContentGenerator
     // 501 "Not Implemented" might indicate streaming not supported
     const isServerError = errorStatus === 500 || errorStatus === 501;
     if (isServerError) {
-      console.log(
+      this.logger.log(
         `  - Server error detected (${errorStatus}), likely streaming issue`,
       );
     }
@@ -874,12 +881,12 @@ export class DAIRContentGenerator
         errorMessage.includes('unavailable') ||
         errorMessage.includes('disabled'));
     if (isDairStreamingError) {
-      console.log(`  - DAIR-specific streaming error detected`);
+      this.logger.log(`  - DAIR-specific streaming error detected`);
     }
 
     const result =
       hasStreamingErrorPattern || isServerError || isDairStreamingError;
-    console.log(`  - Is streaming error: ${result}`);
+    this.logger.log(`  - Is streaming error: ${result}`);
 
     return result;
   }
@@ -898,19 +905,19 @@ export class DAIRContentGenerator
     const errorMessage = error.message || error.toString() || 'Unknown error';
     const errorStatus = error.status || error.code;
 
-    console.log(`🔄 DAIR: Streaming fallback decision:`);
-    console.log(`  - Error: ${errorMessage}`);
-    console.log(`  - Status: ${errorStatus}`);
-    console.log(`  - Will retry with non-streaming: ${willRetry}`);
-    console.log(`  - Current retry count: ${this.streamRetryCount}`);
-    console.log(`  - Max retries: ${this.maxStreamRetries}`);
-    console.log(`  - Streaming supported status: ${this.streamingSupported}`);
+    this.logger.log(`🔄 DAIR: Streaming fallback decision:`);
+    this.logger.log(`  - Error: ${errorMessage}`);
+    this.logger.log(`  - Status: ${errorStatus}`);
+    this.logger.log(`  - Will retry with non-streaming: ${willRetry}`);
+    this.logger.log(`  - Current retry count: ${this.streamRetryCount}`);
+    this.logger.log(`  - Max retries: ${this.maxStreamRetries}`);
+    this.logger.log(`  - Streaming supported status: ${this.streamingSupported}`);
 
     if (willRetry) {
-      console.log(`🔄 DAIR: Initiating fallback to non-streaming mode`);
+      this.logger.log(`🔄 DAIR: Initiating fallback to non-streaming mode`);
       this.notificationHandler.showStreamingFallback(errorMessage);
     } else {
-      console.log(`🚨 DAIR: Not retrying - throwing original streaming error`);
+      this.logger.log(`🚨 DAIR: Not retrying - throwing original streaming error`);
       this.notificationHandler.showError('流式请求失败', errorMessage);
     }
 
@@ -976,17 +983,17 @@ export class DAIRContentGenerator
     const messages: OpenAI.Chat.ChatCompletionMessageParam[] = [];
 
     // Debug: Log the entire request.config structure
-    console.log('🔍 DAIR: Request config structure:');
-    console.log(`  - config exists: ${!!request.config}`);
-    console.log(
+    this.logger.log('🔍 DAIR: Request config structure:');
+    this.logger.log(`  - config exists: ${!!request.config}`);
+    this.logger.log(
       `  - systemInstruction exists: ${!!request.config?.systemInstruction}`,
     );
-    console.log(
+    this.logger.log(
       `  - systemInstruction type: ${typeof request.config?.systemInstruction}`,
     );
 
     if (request.config?.systemInstruction) {
-      console.log(
+      this.logger.log(
         `  - systemInstruction content: ${JSON.stringify(request.config.systemInstruction).substring(0, 200)}...`,
       );
     }
@@ -1029,7 +1036,7 @@ export class DAIRContentGenerator
       }
 
       if (systemText) {
-        console.log(
+        this.logger.log(
           `🤖 DAIR: Adding system prompt (${systemText.length} chars)`,
         );
 
@@ -1038,22 +1045,22 @@ export class DAIRContentGenerator
           content: systemText,
         });
       } else {
-        console.log(
+        this.logger.log(
           '⚠️ DAIR: systemInstruction processed but resulted in empty content',
         );
       }
     } else {
-      console.log(
+      this.logger.log(
         '⚠️ DAIR: No valid system instruction found in request.config',
       );
-      console.log('⚠️ DAIR: This may cause identity recognition issues');
+      this.logger.log('⚠️ DAIR: This may cause identity recognition issues');
     }
 
     // Handle contents (EXACTLY like OpenAI with proper tool call handling)
     const contentsLength = Array.isArray(request.contents)
       ? request.contents.length
       : 0;
-    console.log(`🔍 DAIR: Processing ${contentsLength} conversation contents`);
+    this.logger.log(`🔍 DAIR: Processing ${contentsLength} conversation contents`);
 
     if (Array.isArray(request.contents)) {
       for (const content of request.contents) {
@@ -1088,7 +1095,7 @@ export class DAIRContentGenerator
                     ? funcResponse.response
                     : JSON.stringify(funcResponse.response),
               });
-              console.log(
+              this.logger.log(
                 `[OK] DAIR: Added tool response for ${funcResponse.id}`,
               );
             }
@@ -1109,7 +1116,7 @@ export class DAIRContentGenerator
               content: textParts.join('\n') || null,
               tool_calls: toolCalls,
             });
-            console.log(
+            this.logger.log(
               `[OK] DAIR: Added assistant message with ${toolCalls.length} tool calls`,
             );
           }
@@ -1122,11 +1129,11 @@ export class DAIRContentGenerator
             const text = textParts.join('\n');
             if (text) {
               messages.push({ role, content: text });
-              console.log(
+              this.logger.log(
                 `[OK] DAIR: Added ${role} message (${text.length} chars)`,
               );
             } else {
-              console.log(`⚠️ DAIR: Skipped empty text content`);
+              this.logger.log(`⚠️ DAIR: Skipped empty text content`);
             }
           }
         }
@@ -1153,15 +1160,15 @@ export class DAIRContentGenerator
     const finalMessages =
       this.mergeConsecutiveAssistantMessages(cleanedMessages);
 
-    // console.log(
+    // this.logger.log(
     //   `📝 DAIR: Converted ${finalMessages.length} messages for API call`,
     // );
     if (finalMessages.length > 0) {
-      // console.log(
+      // this.logger.log(
       //   `📝 DAIR: First message role: ${finalMessages[0].role}, content length: ${finalMessages[0].content?.length || 0}`,
       // );
       if (finalMessages.length > 1) {
-        // console.log(
+        // this.logger.log(
         //   `📝 DAIR: Last message role: ${finalMessages[finalMessages.length - 1].role}`,
         // );
       }
@@ -1227,7 +1234,7 @@ export class DAIRContentGenerator
         : {}),
     };
 
-    // console.log(
+    // this.logger.log(
     //   `🌡️ DAIR: Sampling params - temp: ${params.temperature}, max_tokens: ${params.max_tokens || 'default'}, top_p: ${params.top_p}`,
     // );
     return params;
@@ -1267,7 +1274,7 @@ export class DAIRContentGenerator
       }
     }
 
-    // console.log(`🔧 DAIR: Converted ${openAITools.length} tools for API call`);
+    // this.logger.log(`🔧 DAIR: Converted ${openAITools.length} tools for API call`);
     return openAITools;
   }
 
@@ -1353,7 +1360,7 @@ export class DAIRContentGenerator
 
     // Handle tool calls - CRITICAL FIX for tool functionality
     if (choice.message?.tool_calls) {
-      // console.log(
+      // this.logger.log(
       //   `🔧 DAIR: Processing ${choice.message.tool_calls.length} tool calls from API response`,
       // );
 
@@ -1363,12 +1370,12 @@ export class DAIRContentGenerator
           if (toolCall.function.arguments) {
             try {
               args = JSON.parse(toolCall.function.arguments);
-              // console.log(
+              // this.logger.log(
               //   `🔧 DAIR: Tool call - ${toolCall.function.name} with args:`,
               //   Object.keys(args),
               // );
             } catch (error) {
-              console.error(
+              this.logger.error(
                 '🚨 DAIR: Failed to parse function arguments:',
                 error,
               );
@@ -1437,16 +1444,16 @@ export class DAIRContentGenerator
         cachedContentTokenCount: cachedTokens,
       };
 
-      console.log(
+      this.logger.log(
         `DAIR Non-stream: Usage metadata set - prompt: ${finalPromptTokens}, completion: ${finalCompletionTokens}, total: ${totalTokens}`,
       );
     } else {
-      console.log('DAIR Non-stream: No usage data in completion response');
+      this.logger.log('DAIR Non-stream: No usage data in completion response');
     }
 
     // Note: text property is computed from parts, not set directly like OpenAI generator
 
-    // console.log(
+    // this.logger.log(
     //   `🔧 DAIR: Converted response - ${parts.length} parts, responseId: ${response.responseId}`,
     // );
     return response;
@@ -1513,16 +1520,16 @@ export class DAIRContentGenerator
           if (accumulatedCall.arguments) {
             try {
               args = JSON.parse(accumulatedCall.arguments);
-              console.log(
+              this.logger.log(
                 `🔧 DAIR Stream: Final tool call - ${accumulatedCall.name} with args:`,
                 Object.keys(args),
               );
             } catch (error) {
-              console.error(
+              this.logger.error(
                 `🚨 DAIR Stream: Failed to parse tool arguments for ${accumulatedCall.name}:`,
                 error,
               );
-              console.error(
+              this.logger.error(
                 `🚨 DAIR Stream: Raw arguments:`,
                 accumulatedCall.arguments,
               );
@@ -1551,11 +1558,11 @@ export class DAIRContentGenerator
             },
           });
 
-          console.log(
+          this.logger.log(
             `[OK] DAIR Stream: Successfully processed tool call: ${accumulatedCall.name} (${toolId})`,
           );
         } else {
-          console.error(
+          this.logger.error(
             '🚨 DAIR Stream: Skipped tool call with invalid/missing name:',
             accumulatedCall,
           );
@@ -1668,7 +1675,7 @@ export class DAIRContentGenerator
           if (/auth|unauthorized|401|403/.test(lower)) vendorHints.push('authentication/permission');
         }
 
-        console.warn(
+        this.logger.warn(
           `DAIR: Unmapped finish reason '${reason}', treating as OTHER. Diagnostics: extractedCode=${extractedCode || 'n/a'}, vendorHints=${JSON.stringify(
             vendorHints,
           )}, parsed=${parsed ? 'yes' : 'no'}`,
@@ -1677,9 +1684,9 @@ export class DAIRContentGenerator
         // If parsed JSON contains common fields, log them separately for convenience
         if (parsed && typeof parsed === 'object') {
           try {
-            console.debug('DAIR: Parsed finish-reason payload:', JSON.stringify(parsed));
+            this.logger.debug('DAIR: Parsed finish-reason payload:', JSON.stringify(parsed));
           } catch (_e) {
-            console.debug('DAIR: Parsed finish-reason payload (non-serializable)');
+            this.logger.debug('DAIR: Parsed finish-reason payload (non-serializable)');
           }
         }
 
@@ -1709,7 +1716,7 @@ export class DAIRContentGenerator
           if (/auth|unauthorized|401|403/.test(lower)) vendorHints.push('authentication/permission');
         }
 
-        console.warn(
+        this.logger.warn(
           `DAIR: Unknown finish reason '${reason}', treating as OTHER. Diagnostics: extractedCode=${extractedCode || 'n/a'}, vendorHints=${JSON.stringify(
             vendorHints,
           )}, parsed=${parsed ? 'yes' : 'no'}`,
@@ -1717,9 +1724,9 @@ export class DAIRContentGenerator
 
         if (parsed && typeof parsed === 'object') {
           try {
-            console.debug('DAIR: Parsed finish-reason payload:', JSON.stringify(parsed));
+            this.logger.debug('DAIR: Parsed finish-reason payload:', JSON.stringify(parsed));
           } catch (_e) {
-            console.debug('DAIR: Parsed finish-reason payload (non-serializable)');
+            this.logger.debug('DAIR: Parsed finish-reason payload (non-serializable)');
           }
         }
 
@@ -1748,12 +1755,12 @@ export class DAIRContentGenerator
 
         // Validate system message is not empty
         if (!content || content.trim().length === 0) {
-          console.error(
+          this.logger.error(
             `🚨 DAIR ${prefix}: EMPTY SYSTEM MESSAGE - This will cause identity loss!`,
           );
         }
       } else if (msg.role === 'user') {
-        console.log(
+        this.logger.log(
           `👤 DAIR ${prefix}: User message: "${typeof msg.content === 'string' ? msg.content.substring(0, 200) : JSON.stringify(msg.content).substring(0, 200)}..."`,
         );
       } else if (msg.role === 'assistant') {
@@ -1763,17 +1770,17 @@ export class DAIRContentGenerator
             : JSON.stringify(msg.content);
 
         if (msg.tool_calls) {
-          console.log(
+          this.logger.log(
             `🔧 DAIR ${prefix}: Assistant has ${msg.tool_calls.length} tool calls`,
           );
           msg.tool_calls.forEach((tc: any, tcIndex: number) => {
-            console.log(
+            this.logger.log(
               `  Tool call ${tcIndex + 1}: ${tc.function?.name || 'UNNAMED'} (${tc.id || 'NO_ID'})`,
             );
           });
         }
       } else if (msg.role === 'tool') {
-        console.log(
+        this.logger.log(
           `🔧 DAIR ${prefix}: Tool response for call_id: ${msg.tool_call_id}, length: ${msg.content?.length || 0}`,
         );
       }
@@ -1788,18 +1795,18 @@ export class DAIRContentGenerator
 
         // Validate tool structure to prevent undefined_tool_name
         if (!tool.function?.name) {
-          console.error(
+          this.logger.error(
             `🚨 DAIR ${prefix}: Tool ${index + 1} has no name - this will cause undefined_tool_name error!`,
           );
         }
         if (!tool.function?.description) {
-          console.warn(
+          this.logger.warn(
             `⚠️ DAIR ${prefix}: Tool ${index + 1} (${name}) has no description`,
           );
         }
       });
     } else {
-      console.log(`🔧 DAIR ${prefix}: No tools in this request`);
+      this.logger.log(`🔧 DAIR ${prefix}: No tools in this request`);
     }
   }
 

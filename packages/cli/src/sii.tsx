@@ -19,9 +19,8 @@ import {
   WriteFileTool
 } from '@gair/sii-cli-core';
 import {
-  Content,
   FunctionCall,
-  Part,
+  Part
 } from '@google/genai';
 import { render } from 'ink';
 import { spawn } from 'node:child_process';
@@ -50,6 +49,33 @@ import { getStartupWarnings } from './utils/startupWarnings.js';
 import { getUserStartupWarnings } from './utils/userStartupWarnings.js';
 import { getCliVersion } from './utils/version.js';
 import { validateNonInteractiveAuth } from './validateNonInterActiveAuth.js';
+
+// 🔧 新增：集中式 WebSocket 调试日志器
+class WebSocketDebugLogger {
+  private config: Config;
+
+  constructor(config: Config) {
+    this.config = config;
+  }
+
+  debug(message: string, ...args: any[]) {
+    if (this.config.getDebugMode()) {
+      console.log(`[DEBUG] ${message}`, ...args);
+    }
+  }
+
+  error(message: string, ...args: any[]) {
+    if (this.config.getDebugMode()) {
+      console.error(`[DEBUG] ${message}`, ...args);
+    }
+  }
+
+  info(message: string, ...args: any[]) {
+    if (this.config.getDebugMode()) {
+      console.log(`[INFO] ${message}`, ...args);
+    }
+  }
+}
 // 本地实现getResponseText函数
 function getResponseText(response: any): string | undefined {
   const parts = response.candidates?.[0]?.content?.parts;
@@ -310,12 +336,9 @@ export async function main() {
     !!argv.promptInteractive || (process.stdin.isTTY && input?.length === 0);
 
   // Support non-interactive DAIR WS connect mode - takes priority over interactive mode
-  // console.log('DEBUG: input=', JSON.stringify(input), 'argv.connectSessionId=', argv.connectSessionId);
-  if (!input && argv.connectSessionId) {
+  if ((!input || input.trim() === '') && argv.connectSessionId) {
     // CRITICAL: Initialize config before using geminiClient
-    // console.log('[DEBUG] About to initialize config...');
     await config.initialize();
-    // console.log('[DEBUG] Config initialized successfully');
     // Ensure auth is set to DAIR so GeminiClient is created
     try {
       // console.log('[DEBUG] Refreshing auth to USE_DAIR...');
@@ -335,10 +358,12 @@ export async function main() {
     const clientId = argv.connectClientId || `cli-${Math.random().toString(16).slice(2)}`;
     const sessionId = argv.connectSessionId;
     
-    console.log(`[CLI-WS] Connecting to session: ${sessionId}`);
-    console.log(`[CLI-WS] Client ID: ${clientId}`);
-    console.log(`[CLI-WS] Commands: /send <message> | /ping | /exit`);
-    console.log('----------------------------------------');
+    if (config.getDebugMode()) {
+      console.log(`[CLI-WS] Connecting to session: ${sessionId}`);
+      console.log(`[CLI-WS] Client ID: ${clientId}`);
+      console.log(`[CLI-WS] Commands: /send <message> | /ping | /exit`);
+      console.log('----------------------------------------');
+    }
     
     // Simple readline interface for commands
     const readline = await import('readline');
@@ -659,147 +684,41 @@ async function executeToolCallsNonInteractive(
   return toolResponseParts;
 }
 
-// 完整的命令执行函数，使用与nonInteractive相同的模式
+// 🔧 完全重构：使用与交互式模式完全一致的架构
 async function executeCommandAndStreamSimple(config: Config, command: string, ws: any, sessionId: string) {
   let originalApprovalMode: ApprovalMode | undefined;
-  
+
   try {
-    // 临时设置为YOLO模式以验证工具执行
+    // 🔧 创建集中式调试日志器
+    const logger = new WebSocketDebugLogger(config);
+
+    // 设置为YOLO模式（唯一与交互式模式的差异）
     originalApprovalMode = config.getApprovalMode();
     config.setApprovalMode(ApprovalMode.YOLO);
-    
-    // 获取Gemini客户端和工具注册表
+
     const geminiClient = config.getGeminiClient();
-    const toolRegistry = await config.getToolRegistry();
-    
     if (!geminiClient) {
       throw new Error('GeminiClient not available - please check authentication configuration');
     }
 
-    // 🔧 关键修复：使用与nonInteractive相同的聊天获取方式
-    const chat = await geminiClient.getChat();
     const abortController = new AbortController();
     const prompt_id = `web-cmd-${Date.now()}`;
-    
-    // 🔧 关键修复：使用与nonInteractive相同的消息处理逻辑
-    let currentMessages: Content[] = [{ role: 'user', parts: [{ text: command }] }];
-    let turnCount = 0;
-    let allResponseText = '';
 
-    console.log(`\n[DEBUG] Starting WebSocket command execution using nonInteractive pattern`);
+    logger.debug('Starting WebSocket command execution using interactive pattern');
 
-    while (turnCount < 10) { // 防止无限循环
-      turnCount++;
-      console.log(`\n[DEBUG] Turn ${turnCount}`);
-      
-      if (abortController.signal.aborted) {
-        console.log(`[DEBUG] Operation aborted during turn ${turnCount}`);
-        return;
-      }
+    // 🔧 关键修复：使用与交互式模式完全相同的流程
+    await processWebSocketCommandInteractive(
+      geminiClient,
+      [{ text: command }],
+      abortController.signal,
+      prompt_id,
+      config,
+      ws,
+      sessionId,
+      logger
+    );
 
-      try {
-        const functionCalls: FunctionCall[] = [];
-        let currentTurnContent = '';
 
-        // 🔧 使用与nonInteractive相同的流式处理
-        const responseStream = await chat.sendMessageStream(
-          {
-            message: currentMessages[0]?.parts || [],
-            config: {
-              abortSignal: abortController.signal,
-              tools: [
-                { functionDeclarations: toolRegistry.getFunctionDeclarations() },
-              ],
-            },
-          },
-          prompt_id,
-        );
-
-        // 收集响应和工具调用
-        for await (const resp of responseStream) {
-          if (abortController.signal.aborted) {
-            console.log('Operation cancelled.');
-            return;
-          }
-          
-          const textPart = getResponseText(resp);
-          if (textPart) {
-            currentTurnContent += textPart;
-            process.stdout.write(textPart);
-            
-            // 发送增量文本到web
-            ws.send({
-              agent: 'cli_agent',
-              payload: { 
-                type: 'execution_stream', 
-                content: textPart,
-                accumulated: currentTurnContent,
-                from: 'cli' 
-              },
-            }, sessionId);
-          }
-          
-          if (resp.functionCalls) {
-            functionCalls.push(...resp.functionCalls);
-          }
-        }
-
-        allResponseText += currentTurnContent;
-
-        // 🔧 关键修复：使用与nonInteractive相同的工具处理逻辑
-        if (functionCalls.length > 0) {
-          console.log(`\n[DEBUG] Processing ${functionCalls.length} tool calls...`);
-          
-          const toolResponseParts = await executeToolCallsNonInteractive(
-            functionCalls, 
-            config, 
-            toolRegistry, 
-            abortController.signal, 
-            ws, 
-            sessionId, 
-            prompt_id
-          );
-
-          // 🔧 关键修复：将工具响应作为下一轮的用户消息（与nonInteractive相同）
-          currentMessages = [{ role: 'user', parts: toolResponseParts }];
-          
-          // 工具调用后继续循环，让模型处理工具结果
-          continue;
-        }
-
-        // 🔧 修复：WebSocket 模式简单判断 - 没有工具调用就结束对话
-        console.log(`[DEBUG] Turn ${turnCount}: No tool calls, conversation completed`);
-        break;
-
-      } catch (error) {
-        console.error(`[DEBUG] Error in turn ${turnCount}:`, error);
-        const errorMessage = error instanceof Error ? error.message : String(error);
-        
-        ws.send({
-          agent: 'cli_agent',
-          payload: { 
-            type: 'execution_error', 
-            error: errorMessage,
-            from: 'cli' 
-          },
-        }, sessionId);
-        throw error;
-      }
-    }
-    
-    // 发送完成状态
-    console.log(`\n[DEBUG] Command execution completed after ${turnCount} turns`);
-    
-    ws.send({
-      agent: 'cli_agent',
-      payload: { 
-        type: 'execution_complete', 
-        final_content: allResponseText,
-        message: 'Command execution completed successfully',
-        turns: turnCount,
-        from: 'cli' 
-      },
-    }, sessionId);
     
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : String(error);
@@ -819,6 +738,332 @@ async function executeCommandAndStreamSimple(config: Config, command: string, ws
         config.setApprovalMode(originalApprovalMode);
       } catch {}
     }
+  }
+}
+
+// 🔧 新增：完全基于交互式模式的 WebSocket 命令处理
+async function processWebSocketCommandInteractive(
+  geminiClient: any,
+  initialQuery: any[],
+  abortSignal: AbortSignal,
+  prompt_id: string,
+  config: any,
+  ws: any,
+  sessionId: string,
+  logger: WebSocketDebugLogger
+) {
+  let allResponseText = '';
+
+  // 🔧 关键：使用与交互式模式相同的递归处理函数
+  await submitWebSocketQuery(
+    geminiClient,
+    initialQuery,
+    abortSignal,
+    prompt_id,
+    config,
+    ws,
+    sessionId,
+    allResponseText,
+    false,
+    logger
+  );
+}
+
+// 🔧 新增：模拟交互式模式的 submitQuery 函数
+async function submitWebSocketQuery(
+  geminiClient: any,
+  query: any,
+  abortSignal: AbortSignal,
+  prompt_id: string,
+  config: any,
+  ws: any,
+  sessionId: string,
+  allResponseText: string,
+  isContinuation: boolean = false,
+  logger: WebSocketDebugLogger
+) {
+  try {
+    // 🔧 关键：使用与交互式模式相同的高级 API
+    const stream = geminiClient.sendMessageStream(
+      query,
+      abortSignal,
+      prompt_id,
+    );
+
+    // 🔧 关键：使用与交互式模式相同的事件处理
+    const processingResult = await processWebSocketStreamEvents(
+      stream,
+      abortSignal,
+      config,
+      ws,
+      sessionId,
+      allResponseText,
+      logger
+    );
+
+    // 🔧 关键：处理工具调用（与交互式模式相同的逻辑）
+    if (processingResult.toolCallRequests.length > 0) {
+      await handleWebSocketToolCalls(
+        processingResult.toolCallRequests,
+        geminiClient,
+        abortSignal,
+        prompt_id,
+        config,
+        ws,
+        sessionId,
+        allResponseText,
+        logger
+      );
+    } else {
+      // 🔧 关键：使用 Next Speaker Check 判断是否继续（与交互式模式相同）
+      const shouldContinue = await checkWebSocketNextSpeaker(
+        geminiClient,
+        abortSignal,
+        config,
+        logger
+      );
+
+      if (shouldContinue) {
+        logger.debug('Next speaker is model, continuing...');
+        // 递归继续对话
+        await submitWebSocketQuery(
+          geminiClient,
+          [{ text: 'Please continue.' }],
+          abortSignal,
+          prompt_id,
+          config,
+          ws,
+          sessionId,
+          allResponseText,
+          true,
+          logger
+        );
+      } else {
+        logger.debug('Conversation completed');
+        // 发送完成信号
+        ws.send({
+          agent: 'cli_agent',
+          payload: {
+            type: 'execution_complete',
+            final_response: allResponseText,
+            from: 'cli'
+          },
+        }, sessionId);
+      }
+    }
+
+  } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    logger.error('Stream processing failed:', error);
+
+    ws.send({
+      agent: 'cli_agent',
+      payload: {
+        type: 'execution_error',
+        error: errorMessage,
+        from: 'cli'
+      },
+    }, sessionId);
+  }
+}
+
+// 🔧 新增：模拟交互式模式的流事件处理
+async function processWebSocketStreamEvents(
+  stream: any,
+  abortSignal: AbortSignal,
+  config: any,
+  ws: any,
+  sessionId: string,
+  allResponseText: string,
+  logger: WebSocketDebugLogger
+) {
+  const toolCallRequests: any[] = [];
+  let responseText = '';
+
+  for await (const event of stream) {
+    if (abortSignal.aborted) {
+      logger.debug('Operation aborted');
+      break;
+    }
+
+    logger.debug(`Event type: ${event.type}`);
+
+    switch (event.type) {
+      case 'content':
+        if (event.value) {
+          const textContent = event.value;
+          responseText += textContent;
+          allResponseText += textContent;
+          process.stdout.write(textContent);
+
+          // 发送文本到web
+          if (textContent.trim().length > 0) {
+            ws.send({
+              agent: 'cli_agent',
+              payload: {
+                type: 'execution_stream',
+                content: textContent,
+                accumulated: allResponseText,
+                from: 'cli'
+              },
+            }, sessionId);
+          }
+        }
+        break;
+
+      case 'tool_call_request':
+        logger.debug(`Tool call requested: ${event.value.name}`);
+        logger.debug(`Tool call ID: ${event.value.callId}`);
+        toolCallRequests.push(event.value);
+        break;
+
+      case 'error':
+        logger.error(`Stream error:`, event.value);
+        ws.send({
+          agent: 'cli_agent',
+          payload: {
+            type: 'execution_error',
+            error: event.value.error?.message || 'Unknown error',
+            from: 'cli'
+          },
+        }, sessionId);
+        break;
+
+      case 'finished':
+        logger.debug('Stream finished');
+        break;
+
+      default:
+        logger.debug(`Unhandled event type: ${event.type}`);
+    }
+  }
+
+  return {
+    toolCallRequests,
+    responseText,
+    allResponseText
+  };
+}
+
+// 🔧 新增：模拟交互式模式的工具调用处理
+async function handleWebSocketToolCalls(
+  toolCallRequests: any[],
+  geminiClient: any,
+  abortSignal: AbortSignal,
+  prompt_id: string,
+  config: any,
+  ws: any,
+  sessionId: string,
+  allResponseText: string,
+  logger: WebSocketDebugLogger
+) {
+  logger.debug(`Processing ${toolCallRequests.length} tool calls...`);
+
+  const toolRegistry = await config.getToolRegistry();
+  const toolResponses: any[] = [];
+
+  for (const toolRequest of toolCallRequests) {
+    // 通知前端工具调用开始
+    ws.send({
+      agent: 'cli_agent',
+      payload: {
+        type: 'tool_call_start',
+        tool: toolRequest.name,
+        args: toolRequest.args,
+        call_id: toolRequest.callId,
+        from: 'cli'
+      },
+    }, sessionId);
+
+    try {
+      // 执行工具调用
+      const toolResponse = await executeToolCall(
+        config,
+        toolRequest,
+        toolRegistry,
+        abortSignal,
+      );
+
+      logger.debug(`Tool execution completed: ${toolRequest.name}`);
+
+      // 通知前端工具调用完成
+      ws.send({
+        agent: 'cli_agent',
+        payload: {
+          type: 'tool_call_complete',
+          tool: toolRequest.name,
+          call_id: toolRequest.callId,
+          result: toolResponse.resultDisplay || 'Success',
+          from: 'cli',
+        },
+      }, sessionId);
+
+      // 🔧 关键：收集工具响应用于继续对话（与交互式模式相同）
+      if (toolResponse.responseParts) {
+        toolResponses.push(toolResponse.responseParts);
+      }
+
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      logger.error('Tool execution failed:', error);
+
+      ws.send({
+        agent: 'cli_agent',
+        payload: {
+          type: 'tool_call_error',
+          tool: toolRequest.name,
+          call_id: toolRequest.callId,
+          error: errorMessage,
+          from: 'cli',
+        },
+      }, sessionId);
+    }
+  }
+
+  // 🔧 关键：工具执行后继续对话（与交互式模式相同）
+  if (toolResponses.length > 0) {
+    logger.debug(`Continuing conversation with ${toolResponses.length} tool responses...`);
+
+    // 递归调用，传递工具响应
+    await submitWebSocketQuery(
+      geminiClient,
+      toolResponses.flat(),
+      abortSignal,
+      prompt_id,
+      config,
+      ws,
+      sessionId,
+      allResponseText,
+      true,
+      logger
+    );
+  }
+}
+
+// 🔧 新增：模拟交互式模式的 Next Speaker Check
+async function checkWebSocketNextSpeaker(
+  geminiClient: any,
+  abortSignal: AbortSignal,
+  config: any,
+  logger: WebSocketDebugLogger
+): Promise<boolean> {
+  try {
+    // 🔧 关键：使用与交互式模式相同的 checkNextSpeaker 逻辑
+    const { checkNextSpeaker } = await import('../../core/src/utils/nextSpeakerChecker.js');
+
+    const chat = await geminiClient.getChat();
+    const nextSpeakerCheck = await checkNextSpeaker(
+      chat,
+      geminiClient,
+      abortSignal,
+      config,
+    );
+
+    return nextSpeakerCheck?.next_speaker === 'model';
+  } catch (error) {
+    logger.error('Next speaker check failed:', error);
+    // 出错时默认结束对话
+    return false;
   }
 }
 
