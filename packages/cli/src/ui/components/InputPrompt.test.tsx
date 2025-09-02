@@ -10,18 +10,18 @@ import * as path from 'path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMockCommandContext } from '../../test-utils/mockCommandContext.js';
 import {
-  CommandContext,
-  CommandKind,
-  SlashCommand,
+    CommandContext,
+    CommandKind,
+    SlashCommand,
 } from '../commands/types.js';
 import { useCompletion, UseCompletionReturn } from '../hooks/useCompletion.js';
 import {
-  useInputHistory,
-  UseInputHistoryReturn,
+    useInputHistory,
+    UseInputHistoryReturn,
 } from '../hooks/useInputHistory.js';
 import {
-  useShellHistory,
-  UseShellHistoryReturn,
+    useShellHistory,
+    UseShellHistoryReturn,
 } from '../hooks/useShellHistory.js';
 import * as clipboardUtils from '../utils/clipboardUtils.js';
 import { InputPrompt, InputPromptProps } from './InputPrompt.js';
@@ -350,7 +350,7 @@ describe('InputPrompt', () => {
     it('should handle Ctrl+V when clipboard has an image', async () => {
       vi.mocked(clipboardUtils.clipboardHasImage).mockResolvedValue(true);
       vi.mocked(clipboardUtils.saveClipboardImage).mockResolvedValue(
-        '/test/.gemini-clipboard/clipboard-123.png',
+        '/test/.sii-clipboard/clipboard-123.png',
       );
 
       const { stdin, unmount } = render(<InputPrompt {...props} />);
@@ -404,7 +404,7 @@ describe('InputPrompt', () => {
     it('should insert image path at cursor position with proper spacing', async () => {
       const imagePath = path.join(
         'test',
-        '.gemini-clipboard',
+        '.sii-clipboard',
         'clipboard-456.png',
       );
       vi.mocked(clipboardUtils.clipboardHasImage).mockResolvedValue(true);

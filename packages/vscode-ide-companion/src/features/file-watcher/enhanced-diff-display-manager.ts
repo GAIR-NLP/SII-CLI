@@ -40,7 +40,7 @@ export class EnhancedDiffDisplayManager implements IDiffDisplayManager {
   // 🔧 新增：diff显示去重机制，防止重复弹窗
   private recentDiffDisplays = new Map<string, number>();
   private readonly DIFF_DISPLAY_COOLDOWN = 1000; // 1秒内不重复显示同一文件的diff
-  // 🔧 临时重新启用以修复远程文件系统问题
+  // 🔧 重新启用：使用方法级别的精确控制
   private readonly DISABLE_LEGACY_DIFF = false;
 
   constructor(
@@ -208,7 +208,20 @@ export class EnhancedDiffDisplayManager implements IDiffDisplayManager {
           preserveExtension: true
         }
       );
-      currentUri = vscode.Uri.file(change.filePath);
+
+      // 🔧 修复：对于远程文件系统，使用工作区URI而非直接文件URI
+      try {
+        const workspaceFolder = vscode.workspace.getWorkspaceFolder(vscode.Uri.file(change.filePath));
+        if (workspaceFolder) {
+          const relativePath = path.relative(workspaceFolder.uri.fsPath, change.filePath);
+          currentUri = vscode.Uri.joinPath(workspaceFolder.uri, relativePath);
+        } else {
+          currentUri = vscode.Uri.file(change.filePath);
+        }
+      } catch (error) {
+        this.logger(`Warning: Failed to resolve workspace URI for ${change.filePath}, using file URI: ${error}`);
+        currentUri = vscode.Uri.file(change.filePath);
+      }
     }
 
     // 构建diff标题
@@ -284,8 +297,20 @@ export class EnhancedDiffDisplayManager implements IDiffDisplayManager {
     // 如果没有提供当前内容，尝试从VSCode工作区读取
     if (!currentContent) {
       try {
-        // 🔧 修复：使用VSCode API读取文件，支持远程文件系统
-        const fileUri = vscode.Uri.file(change.filePath);
+        // 🔧 修复：正确处理远程文件系统URI
+        let fileUri: vscode.Uri;
+
+        // 尝试通过工作区获取正确的URI（支持远程文件系统）
+        const workspaceFolder = vscode.workspace.workspaceFolders?.[0];
+        if (workspaceFolder) {
+          const relativePath = path.relative(workspaceFolder.uri.fsPath, change.filePath);
+          fileUri = vscode.Uri.joinPath(workspaceFolder.uri, relativePath);
+        } else {
+          // 回退到直接文件URI
+          fileUri = vscode.Uri.file(change.filePath);
+        }
+
+        this.logger(`📖 Attempting to read file via URI: ${fileUri.toString()}`);
         const document = await vscode.workspace.openTextDocument(fileUri);
         currentContent = document.getText();
         this.logger(`📖 Read current content via VSCode API (${currentContent.length} chars)`);
@@ -363,12 +388,9 @@ export class EnhancedDiffDisplayManager implements IDiffDisplayManager {
 
     const currentUri = vscode.Uri.file(change.filePath);
 
-    // 智能diff标题
+    // 🔧 修复：使用统一的"SII CLI Changes"标题格式
     const changeStats = this.calculateChangeStats(originalContent, currentContent);
-    let title = `${path.basename(change.filePath)} - Changes`;
-    if (change.source === ChangeSource.SII_CLI) {
-      title = `🤖 ${title}`;
-    }
+    let title = `${path.basename(change.filePath)} - SII CLI Changes`;
     if (changeStats) {
       title += ` (+${changeStats.added}, -${changeStats.removed})`;
     }
@@ -387,11 +409,28 @@ export class EnhancedDiffDisplayManager implements IDiffDisplayManager {
 
   private async showCreatedDiff(change: FileChange, options?: DiffViewOptions): Promise<void> {
     const fileName = path.basename(change.filePath);
-    
-    // 🔧 禁用故障的"SII CLI Created"弹窗
-    if (this.DISABLE_LEGACY_DIFF) {
-      this.logger(`[LEGACY-DIFF] Disabled created diff: ${change.filePath} - using enhanced diff system instead`);
-      return;
+
+    // 🔧 修复：使用统一的"SII CLI Changes"标题格式
+    const popupTitle = options?.title || `${fileName} - SII CLI Changes`;
+    const isCorrectPopup = popupTitle.includes('SII CLI Changes');
+
+    // 如果是正确的"SII CLI Changes"弹窗，直接允许通过
+    if (isCorrectPopup) {
+      this.logger(`✅ Allowing "SII CLI Changes" popup: ${change.filePath}`);
+    } else {
+      // 对于其他标题，检查是否为空白弹窗
+      const isBlankCreationPopup = !change.newContent || change.newContent.length === 0;
+
+      if (isBlankCreationPopup) {
+        this.logger(`[LEGACY-DIFF] Disabled blank creation diff: ${change.filePath} - no content available`);
+        return;
+      }
+
+      // 禁用默认的"Created by SII CLI"标题弹窗
+      if (popupTitle.includes('Created by SII CLI')) {
+        this.logger(`[LEGACY-DIFF] Disabled "Created by SII CLI" popup: ${change.filePath}`);
+        return;
+      }
     }
 
     // ✅ 优先使用虚拟文档服务（无临时文件）
@@ -401,9 +440,25 @@ export class EnhancedDiffDisplayManager implements IDiffDisplayManager {
         let currentContent = change.newContent;
         if (!currentContent) {
           try {
-            currentContent = await fs.readFile(change.filePath, 'utf-8');
+            // 🔧 修复：使用VSCode API读取文件，支持远程文件系统
+            let fileUri: vscode.Uri;
+
+            // 尝试通过工作区获取正确的URI（支持远程文件系统）
+            const workspaceFolder = vscode.workspace.workspaceFolders?.[0];
+            if (workspaceFolder) {
+              const relativePath = path.relative(workspaceFolder.uri.fsPath, change.filePath);
+              fileUri = vscode.Uri.joinPath(workspaceFolder.uri, relativePath);
+            } else {
+              // 回退到直接文件URI
+              fileUri = vscode.Uri.file(change.filePath);
+            }
+
+            this.logger(`📖 Reading created file via URI: ${fileUri.toString()}`);
+            const document = await vscode.workspace.openTextDocument(fileUri);
+            currentContent = document.getText();
           } catch (error) {
             this.logger(`Failed to read created file content: ${error}`);
+            // 🔧 对于新文件创建，文件可能还不存在，使用空内容
             currentContent = '';
           }
         }
@@ -412,7 +467,7 @@ export class EnhancedDiffDisplayManager implements IDiffDisplayManager {
           change.filePath,
           currentContent,
           {
-            title: `🆕 ${fileName} - Created by SII CLI`,
+            title: popupTitle,  // 🔧 使用传递进来的正确标题
             preserveFocus: true,
             viewColumn: vscode.ViewColumn.Beside
           }
@@ -424,11 +479,32 @@ export class EnhancedDiffDisplayManager implements IDiffDisplayManager {
       }
     }
     
-    // 回退到临时文件方案
+    // 🔧 修复：使用临时文件避免远程文件系统URI错误
     const emptyUri = await this.tempFileManager.createSpecialDiffFile('empty', fileName, {
       sessionId: (change as any).sessionId
     });
-    const currentUri = vscode.Uri.file(change.filePath);
+
+    // 🔧 关键修复：为新文件创建临时文件而非使用不存在的文件URI
+    let currentContent = change.newContent;
+    if (!currentContent) {
+      try {
+        currentContent = await fs.readFile(change.filePath, 'utf-8');
+      } catch (error) {
+        this.logger(`Cannot read new file content, using empty: ${error}`);
+        currentContent = '';
+      }
+    }
+
+    const currentUri = await this.tempFileManager.createTempFile(
+      currentContent,
+      fileName,
+      {
+        readonly: true,
+        tags: ['new-file', 'diff'],
+        preserveExtension: true,
+        sessionId: (change as any).sessionId
+      }
+    );
 
     let title = `✨ ${fileName} - New File`;
     if (change.source === ChangeSource.SII_CLI) {

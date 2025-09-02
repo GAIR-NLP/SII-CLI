@@ -133,7 +133,7 @@ describe('gemini.tsx main function', () => {
       settings: {},
     };
     const workspaceSettingsFile: SettingsFile = {
-      path: '/workspace/.gemini/settings.json',
+      path: '/workspace/.sii/settings.json',
       settings: {},
     };
     const systemSettingsFile: SettingsFile = {

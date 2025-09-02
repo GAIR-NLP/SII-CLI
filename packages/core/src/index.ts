@@ -14,6 +14,8 @@ export * from './config/configPersistenceManager.js';
 export * from './config/configSchema.js';
 export * from './config/configStatusChecker.js';
 export * from './config/configTemplates.js';
+export * from './config/defaults.js';
+export * from './config/envFileManager.js';
 export * from './config/environmentHandler.js';
 export * from './config/firstTimeSetupGuide.js';
 export * from './config/siiEnvironmentManager.js';
@@ -60,8 +62,10 @@ export * from './services/fileDiscoveryService.js';
 export * from './services/gitService.js';
 
 // Export IDE specific logic
+export * from './ide/file-change-notifier.js';
 export * from './ide/ide-client.js';
 export * from './ide/ideContext.js';
+export * from './ide/tool-call-notifier.js';
 
 // Export Shell Execution Service
 export * from './services/shellExecutionService.js';

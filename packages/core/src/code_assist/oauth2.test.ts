@@ -4,23 +4,23 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach, Mock } from 'vitest';
-import { getOauthClient } from './oauth2.js';
-import {
-  getCachedGoogleAccount,
-  cacheGoogleAccount,
-  clearCachedGoogleAccount,
-} from '../utils/user_account.js';
-import { OAuth2Client, Compute } from 'google-auth-library';
-import * as fs from 'fs';
-import * as path from 'path';
-import http from 'http';
-import open from 'open';
 import crypto from 'crypto';
-import * as os from 'os';
-import { AuthType } from '../core/contentGenerator.js';
-import { Config } from '../config/config.js';
+import * as fs from 'fs';
+import { Compute, OAuth2Client } from 'google-auth-library';
+import http from 'http';
 import readline from 'node:readline';
+import open from 'open';
+import * as os from 'os';
+import * as path from 'path';
+import { afterEach, beforeEach, describe, expect, it, Mock, vi } from 'vitest';
+import { Config } from '../config/config.js';
+import { AuthType } from '../core/contentGenerator.js';
+import {
+    cacheGoogleAccount,
+    clearCachedGoogleAccount,
+    getCachedGoogleAccount,
+} from '../utils/user_account.js';
+import { getOauthClient } from './oauth2.js';
 
 vi.mock('os', async (importOriginal) => {
   const os = await importOriginal<typeof import('os')>();
@@ -122,7 +122,7 @@ describe('oauth2', () => {
       // Create the google_accounts.json file in the test directory
       const googleAccountPath = path.join(
         tempHomeDir,
-        '.gemini',
+        '.sii',
         'google_accounts.json',
       );
       await fs.promises.mkdir(path.dirname(googleAccountPath), {
@@ -202,7 +202,7 @@ describe('oauth2', () => {
     // Verify Google Account was cached
     const googleAccountPath = path.join(
       tempHomeDir,
-      '.gemini',
+      '.sii',
       'google_accounts.json',
     );
     expect(fs.existsSync(googleAccountPath)).toBe(true);
@@ -303,7 +303,7 @@ describe('oauth2', () => {
 
     it('should attempt to load cached credentials first', async () => {
       const cachedCreds = { refresh_token: 'cached-token' };
-      const credsPath = path.join(tempHomeDir, '.gemini', 'oauth_creds.json');
+      const credsPath = path.join(tempHomeDir, '.sii', 'oauth_creds.json');
       await fs.promises.mkdir(path.dirname(credsPath), { recursive: true });
       await fs.promises.writeFile(credsPath, JSON.stringify(cachedCreds));
 
@@ -341,7 +341,7 @@ describe('oauth2', () => {
 
       await getOauthClient(AuthType.CLOUD_SHELL, mockConfig);
 
-      const credsPath = path.join(tempHomeDir, '.gemini', 'oauth_creds.json');
+      const credsPath = path.join(tempHomeDir, '.sii', 'oauth_creds.json');
       expect(fs.existsSync(credsPath)).toBe(false);
     });
 
@@ -393,7 +393,7 @@ describe('oauth2', () => {
         // Create the google_accounts.json file in the test directory
         const googleAccountPath = path.join(
           tempHomeDir,
-          '.gemini',
+          '.sii',
           'google_accounts.json',
         );
         await fs.promises.mkdir(path.dirname(googleAccountPath), {
@@ -429,7 +429,7 @@ describe('oauth2', () => {
       // Verify Google Account was cached
       const googleAccountPath = path.join(
         tempHomeDir,
-        '.gemini',
+        '.sii',
         'google_accounts.json',
       );
       const cachedContent = fs.readFileSync(googleAccountPath, 'utf-8');
@@ -459,7 +459,7 @@ describe('oauth2', () => {
 
       // Make it fall through to cached credentials path
       const cachedCreds = { refresh_token: 'cached-token' };
-      const credsPath = path.join(tempHomeDir, '.gemini', 'oauth_creds.json');
+      const credsPath = path.join(tempHomeDir, '.sii', 'oauth_creds.json');
       await fs.promises.mkdir(path.dirname(credsPath), { recursive: true });
       await fs.promises.writeFile(credsPath, JSON.stringify(cachedCreds));
 
@@ -490,7 +490,7 @@ describe('oauth2', () => {
 
       // Make it fall through to cached credentials path
       const cachedCreds = { refresh_token: 'cached-token' };
-      const credsPath = path.join(tempHomeDir, '.gemini', 'oauth_creds.json');
+      const credsPath = path.join(tempHomeDir, '.sii', 'oauth_creds.json');
       await fs.promises.mkdir(path.dirname(credsPath), { recursive: true });
       await fs.promises.writeFile(credsPath, JSON.stringify(cachedCreds));
 

@@ -82,7 +82,7 @@ class SIIClient {
   private baseUrl: string;
   private token: string | null = null;
 
-  constructor(baseUrl: string = 'https://hk.opensii.ai/backend') {
+  constructor(baseUrl: string = 'https://www.opensii.ai/backend') {
     this.baseUrl = baseUrl;
   }
 
@@ -156,8 +156,8 @@ export class SIIContentGenerator
   ) {
     this.model = model || 'gpt-4';
     this.config = config;
-    this.siiBaseUrl =
-      process.env.SII_BASE_URL || 'https://hk.opensii.ai/backend';
+    // 动态获取 SII_BASE_URL，避免构造时的时序问题
+    this.siiBaseUrl = this.getSIIBaseUrl();
     this.siiClient = new SIIClient(this.siiBaseUrl);
     this.notificationHandler =
       notificationHandler || createConsoleNotificationHandler();
@@ -172,6 +172,21 @@ export class SIIContentGenerator
       timeout: 120000,
       maxRetries: 3,
     });
+  }
+
+  /**
+   * 动态获取 SII Base URL，确保能读取到最新的环境变量
+   */
+  private getSIIBaseUrl(): string {
+    // 优先使用环境变量，然后使用默认值
+    return process.env.SII_BASE_URL || 'https://www.opensii.ai/backend';
+  }
+
+  /**
+   * 动态获取 SII 用户名，确保能读取到最新的环境变量
+   */
+  private getSIIUsername(): string {
+    return process.env.SII_USERNAME || 'Unknown';
   }
 
   // Authentication method for interactive login
@@ -345,7 +360,8 @@ export class SIIContentGenerator
 
       if (response.ok) {
         // Since we can't access /auth/me, extract username from environment
-        const username = process.env.SII_USERNAME || 'Unknown';
+        // 动态获取用户名，确保能读取到最新的环境变量
+        const username = this.getSIIUsername();
         return {
           isAuthenticated: true,
           method: 'SII',
@@ -353,7 +369,7 @@ export class SIIContentGenerator
           connectionStatus: 'connected',
           lastChecked: new Date(),
           serviceInfo: {
-            baseUrl: this.siiBaseUrl,
+            baseUrl: this.getSIIBaseUrl(), // 也动态获取 baseUrl
             model: this.model,
           },
         };

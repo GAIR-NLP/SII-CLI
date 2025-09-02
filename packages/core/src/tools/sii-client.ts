@@ -16,7 +16,7 @@ export class SIIClient {
   private siiToken: string | null = null;
 
   constructor(private readonly config: Config, baseUrl?: string) {
-    this.siiBaseUrl = baseUrl || process.env.SII_BASE_URL || 'https://hk.opensii.ai/backend';
+    this.siiBaseUrl = baseUrl || process.env.SII_BASE_URL || 'https://www.opensii.ai/backend';
     this.siiToken = null;
   }
 

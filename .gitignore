@@ -3,10 +3,10 @@
 .env~
 
 # gemini-cli settings
-.gemini/
+.sii/
 !gemini/config.yaml
 
-# Note: .gemini-clipboard/ is NOT in gitignore so Gemini can access pasted images
+# Note: .sii-clipboard/ is NOT in gitignore so Gemini can access pasted images
 
 # Dependency directory
 node_modules
@@ -74,3 +74,6 @@ task
 CLAUDE.subagent.md
 test.txt
 test_file.txt
+debug.log
+CLAUDE.extension.md
+DEV.log

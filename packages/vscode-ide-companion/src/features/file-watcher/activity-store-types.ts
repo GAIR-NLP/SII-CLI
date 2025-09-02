@@ -65,7 +65,7 @@ export interface Command {
   /** 完成时间 */
   completedAt?: number;
   /** 执行状态 */
-  status: 'running' | 'success' | 'failed';
+  status: 'pending_confirmation' | 'awaiting_approval' | 'approved' | 'running' | 'executing' | 'success' | 'failed' | 'cancelled';
   /** 影响的文件ID列表 */
   affectedFileIds: string[];
   /** 跨进程关联键（可选） */
@@ -75,7 +75,7 @@ export interface Command {
     /** 命令类型（如sii、git等） */
     commandType?: string;
     /** 具体操作类型 */
-    operationType?: 'write_file' | 'edit_file' | 'run_shell' | 'other';
+    operationType?: 'write_file' | 'edit_file' | 'run_shell' | 'other' | 'pending';
     /** 退出码 */
     exitCode?: number;
     /** 错误信息 */
@@ -84,6 +84,22 @@ export interface Command {
     processingNote?: string;
     /** 一般备注 */
     note?: string;
+    /** 命令状态（用于工具调用） */
+    status?: 'pending_confirmation' | 'awaiting_approval' | 'approved' | 'running' | 'executing' | 'success' | 'failed' | 'cancelled';
+    /** 工具名称（用于工具调用） */
+    toolName?: string;
+    /** 工具参数（用于工具调用） */
+    parameters?: Record<string, any>;
+    /** 取消时间（用于工具调用） */
+    cancelledAt?: number;
+    /** 完成时间（用于工具调用） */
+    completedAt?: number;
+    /** 失败时间（用于工具调用） */
+    failedAt?: number;
+    /** 执行结果（用于工具调用） */
+    result?: any;
+    /** 执行耗时（毫秒） */
+    durationMs?: number;
     /** 命令输出日志 */
     output?: {
       /** 标准输出（最多1000行） */
@@ -103,6 +119,21 @@ export interface Command {
       operationType: 'create' | 'modify' | 'delete' | 'rename';
       /** 操作描述 */
       description?: string;
+    };
+    /** 操作的具体增量差异数据（用于精确显示每次操作的变更） */
+    operationDiff?: {
+      /** 影响的文件路径 */
+      filePath: string;
+      /** 操作前的文件内容 */
+      before: string;
+      /** 操作后的文件内容 */
+      after: string;
+      /** 变更类型 */
+      changeType: 'created' | 'modified' | 'deleted';
+      /** 是否为新文件创建 */
+      isNewFile?: boolean;
+      /** 操作时间戳 */
+      timestamp: number;
     };
   };
 }
@@ -289,7 +320,7 @@ export interface IActivityStore {
 
   // === Command 管理 ===
   startCommand(command: Omit<Command, 'status' | 'affectedFileIds'>): Command;
-  endCommand(commandId: string, status: 'success' | 'failed', metadata?: Partial<Command['metadata']>): void;
+  endCommand(commandId: string, status: 'success' | 'failed' | 'cancelled' | 'pending_confirmation' | 'awaiting_approval' | 'approved' | 'executing', metadata?: Partial<Command['metadata']>): void;
   getCommand(commandId: string): Command | undefined;
   getCommands(filter?: Partial<QueryFilter>): Command[];
 

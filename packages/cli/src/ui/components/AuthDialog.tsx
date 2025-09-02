@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { AuthType, ConfigPersistenceManager } from '@gair/sii-cli-core';
+import { AuthType, ConfigPersistenceManager, SII_DEFAULTS } from '@gair/sii-cli-core';
 import { Box, Text, useInput } from 'ink';
 import React, { useState } from 'react';
 import {
@@ -189,6 +189,17 @@ export function AuthDialog({
       const persistResult =
         await ConfigPersistenceManager.persistSIIEnvironmentVariables(envVars);
 
+      // 立即同步所有 SII 环境变量到 process.env（确保全局一致性）
+      try {
+        const { EnvFileManager } = await import('@gair/sii-cli-core');
+        const syncResult = EnvFileManager.syncAllSIIVariablesToProcessEnv();
+        if (syncResult.success && syncResult.syncedVars.length > 0) {
+          console.log(`[INFO] Synced ${syncResult.syncedVars.length} SII variables to process.env`);
+        }
+      } catch (syncError) {
+        console.warn('[WARN] Failed to sync SII variables to process.env:', syncError);
+      }
+
       let resultMessage = '[OK] Configuration completed!\n\n';
 
       if (persistResult.success) {
@@ -249,10 +260,12 @@ export function AuthDialog({
   const handleSIILoginSubmit = async (
     username: string,
     password: string,
-    baseUrl: string,
-    model: string,
   ) => {
     try {
+      // 使用默认的 baseUrl 和 model
+      const baseUrl = SII_DEFAULTS.BASE_URL;
+      const model = SII_DEFAULTS.MODEL;
+
       console.log(`[DEBUG] SII login attempt - URL: ${baseUrl}/auth/login`);
       console.log(`[DEBUG] SII login attempt - Username: ${username}`);
       console.log(
@@ -314,6 +327,17 @@ export function AuthDialog({
               await ConfigPersistenceManager.persistSIIEnvironmentVariables(
                 envVars,
               );
+
+            // 立即同步所有 SII 环境变量到 process.env（确保全局一致性）
+            try {
+              const { EnvFileManager } = await import('@gair/sii-cli-core');
+              const syncResult = EnvFileManager.syncAllSIIVariablesToProcessEnv();
+              if (syncResult.success && syncResult.syncedVars.length > 0) {
+                console.log(`[INFO] Synced ${syncResult.syncedVars.length} SII variables to process.env`);
+              }
+            } catch (syncError) {
+              console.warn('[WARN] Failed to sync SII variables to process.env:', syncError);
+            }
 
             let resultMessage = '[OK] Configuration completed!\n\n';
 

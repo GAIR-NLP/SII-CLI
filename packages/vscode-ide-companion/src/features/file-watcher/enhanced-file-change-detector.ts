@@ -391,8 +391,17 @@ export class EnhancedFileChangeDetector implements IFileChangeDetector {
       size: newContent ? Buffer.from(newContent, 'utf-8').length : 0
     };
     
-    // 发射增强事件
-    this._onEnhancedFileChange.fire(enhancedChange);
+    // 🔧 精准修复：重新启用detector事件，但加入智能去重
+    // 只有当这不是来自SII CLI的重复事件时才发射
+    const isRecentSIIChange = this.isRecentSIIChange(base.filePath);
+    if (!isRecentSIIChange) {
+      // 这是用户手动操作或其他工具操作，需要记录
+      this._onEnhancedFileChange.fire(enhancedChange);
+      this.logger(`[DETECTOR] User/external change detected: ${base.filePath}`);
+    } else {
+      // 这是SII CLI操作的副作用，跳过以避免重复
+      this.logger(`[DETECTOR] SII CLI change detected, skipping to avoid duplication: ${base.filePath}`);
+    }
     
     // ❌ 临时注释兼容事件发射，避免重复处理
     // this._onFileChange.fire({
@@ -732,11 +741,13 @@ export class EnhancedFileChangeDetector implements IFileChangeDetector {
   public cleanupCompletedSessions(): void {
     const maxAge = 60000; // 1分钟
     const now = Date.now();
-    
+
     for (const [sessionId, session] of this.activeSessions) {
       if (session.status === 'completed' && (now - (session.endTime || session.startTime)) > maxAge) {
         this.activeSessions.delete(sessionId);
       }
     }
   }
+
+
 }

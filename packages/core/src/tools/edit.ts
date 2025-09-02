@@ -12,7 +12,6 @@ import * as path from 'path';
 import { ApprovalMode, Config } from '../config/config.js';
 import { vscodeDiffClient } from '../ide/vscode-diff-client.js';
 // 🔧 重新启用：导入文件变更通知器
-import { fileChangeNotifier } from '../ide/file-change-notifier.js';
 import { ensureCorrectEdit } from '../utils/editCorrector.js';
 import { isNodeError } from '../utils/errors.js';
 import { isWithinRoot } from '../utils/fileUtils.js';
@@ -319,8 +318,8 @@ Expectation for required parameters:
     console.log(`[EditTool] Checking IDE mode...`);
     console.log(`[EditTool] Debug info:`, vscodeDiffClient.getDebugInfo());
 
-    // 🔧 临时重新启用以修复远程文件系统问题
-    const DISABLE_LEGACY_DIFF = false;
+    // 🔧 精确禁用：只禁用空白的"SII CLI Edited"弹窗，保留"SII CLI Changes"机制
+    const DISABLE_LEGACY_DIFF = true;
 
     if (vscodeDiffClient.isIdeMode()) {
       if (DISABLE_LEGACY_DIFF) {
@@ -418,6 +417,9 @@ Expectation for required parameters:
     params: EditToolParams,
     signal: AbortSignal,
   ): Promise<ToolResult> {
+    // 生成唯一的操作ID用于幂等性控制和去重
+    const operationId = randomUUID();
+
     const validationError = this.validateToolParams(params);
     if (validationError) {
       return {
@@ -482,26 +484,45 @@ Expectation for required parameters:
         );
       }
 
-      // 🔧 重新启用MCP通知：确保edit_file操作触发"SII CLI Changes"弹窗
-      if (editData.isNewFile) {
-        fileChangeNotifier.notifyFileCreated(
-          params.file_path,
-          EditTool.Name,
-          editData.newContent,
-          { occurrences: editData.occurrences }
-        );
-      } else {
-        const fileDiff = typeof displayResult === 'object' && 'fileDiff' in displayResult
-          ? displayResult.fileDiff
-          : undefined;
-        fileChangeNotifier.notifyFileModified(
-          params.file_path,
-          EditTool.Name,
-          editData.currentContent ?? undefined,
-          editData.newContent,
-          fileDiff,
-          { occurrences: editData.occurrences }
-        );
+      // 🔧 根本修复：将通知逻辑包装在独立的try-catch中，防止通知异常影响工具执行
+      try {
+        const { fileChangeNotifier } = await import('../ide/file-change-notifier.js');
+
+        if (editData.isNewFile) {
+          console.log(`[EDIT] Notifying file created: ${params.file_path} (${editData.newContent?.length || 0} chars)`);
+          fileChangeNotifier.notifyFileCreated(
+            params.file_path,
+            EditTool.Name,
+            editData.newContent,
+            {
+              occurrences: editData.occurrences,
+              operationId: operationId,
+              isSIIOperation: true
+            }
+          );
+        } else {
+          console.log(`[EDIT] Notifying file modified: ${params.file_path} (${editData.occurrences} occurrences)`);
+          const fileDiff = typeof displayResult === 'object' && 'fileDiff' in displayResult
+            ? displayResult.fileDiff
+            : undefined;
+          fileChangeNotifier.notifyFileModified(
+            params.file_path,
+            EditTool.Name,
+            editData.currentContent ?? undefined,
+            editData.newContent,
+            fileDiff,
+            {
+              occurrences: editData.occurrences,
+              operationId: operationId,
+              isSIIOperation: true
+            }
+          );
+        }
+        console.log(`[EDIT] ✅ File change notification sent successfully for: ${params.file_path}`);
+      } catch (notificationError) {
+        // 🔧 关键修复：通知失败不应该影响工具执行，只记录错误
+        console.error(`[EDIT] ❌ Failed to send file change notification for ${params.file_path}:`, notificationError);
+        console.error(`[EDIT] Notification error details:`, notificationError instanceof Error ? notificationError.stack : String(notificationError));
       }
 
       return {

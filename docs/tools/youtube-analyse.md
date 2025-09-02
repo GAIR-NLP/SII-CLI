@@ -21,7 +21,7 @@ YouTube分析工具是一个专门用于分析YouTube视频的工具，它可以
 - 需要设置以下环境变量：
   - `SII_USERNAME`: SII用户名
   - `SII_PASSWORD`: SII密码
-  - `SII_BASE_URL`: SII服务基础URL（可选，默认为 https://hk.opensii.ai/backend）
+  - `SII_BASE_URL`: SII服务基础URL（可选，默认为 http://www.opensii.ai:8001）
 
 ### 支持的URL格式
 - `https://www.youtube.com/watch?v=VIDEO_ID`

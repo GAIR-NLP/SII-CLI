@@ -569,6 +569,16 @@ export class Config {
   async initialize(): Promise<void> {
     // Initialize centralized FileDiscoveryService
     this.getFileService();
+    
+    // Diagnose IDE Client status
+    if (this.debugMode) {
+      console.log('[CORE-CONFIG] IDE Integration Status:');
+      console.log(`  - IDE Mode: ${this.ideMode}`);
+      console.log(`  - IDE Client: ${this.ideClient ? 'available' : 'NOT AVAILABLE'}`);
+      if (!this.ideClient) {
+        console.warn('[CORE-CONFIG] WARNING: Tool call notifications will be lost (no IDE client)');
+      }
+    }
     if (this.getCheckpointingEnabled()) {
       await this.getGitService();
     }

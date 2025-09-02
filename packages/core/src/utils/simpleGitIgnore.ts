@@ -40,9 +40,9 @@ export class SimpleGitIgnore {
       const gitignoreContent = this.generateGitIgnoreContent();
       fs.writeFileSync(this.gitignoreFile, gitignoreContent, 'utf-8');
 
-      console.log(
-        `[OK] ${GEMINI_DIR}/.gitignore configured — conversation records will be automatically ignored by Git.`,
-      );
+      // console.log(
+      //   `[OK] ${GEMINI_DIR}/.gitignore configured — conversation records will be automatically ignored by Git.`,
+      // );
     } catch (error) {
       // 静默处理错误，不影响主程序运行
       console.warn('Warning: Failed to create .sii/.gitignore file:', error);

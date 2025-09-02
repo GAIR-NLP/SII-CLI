@@ -2,7 +2,7 @@
   "name": "sii-cli-vscode-ide-companion",
   "displayName": "SII Cli Companion",
   "description": "Enable SII Cli with direct access to your VS Code workspace.",
-  "version": "0.0.16",
+  "version": "0.0.18",
   "publisher": "GAIR-NLP",
   "icon": "assets/icon.png",
   "repository": {
@@ -133,6 +133,18 @@
         "title": "Show Debug Logs",
         "category": "SII CLI Debug",
         "icon": "$(output)"
+      },
+      {
+        "command": "siiCli.approveToolCall",
+        "title": "Approve Tool Call",
+        "category": "SII CLI",
+        "icon": "$(check)"
+      },
+      {
+        "command": "siiCli.cancelToolCall",
+        "title": "Cancel Tool Call",
+        "category": "SII CLI",
+        "icon": "$(close)"
       }
     ],
     "views": {
@@ -181,28 +193,6 @@
         }
       ]
     },
-    "viewsWelcome": [
-      {
-        "view": "siiCliSessionControl",
-        "contents": "🎯 Session Control Center\n\n[🔄 Switch Session](command:sii-cli.sessionFilter.showQuickPick)\n[➕ New Terminal Session](command:sii-cli.sessions.createTerminal)\n[New Chat Session](command:sii-cli.sessions.createChat)\n\n---\n\n[⚙️ Toggle File Watcher](command:sii-cli.fileWatcher.toggleWatcher)\n[🧹 Clear History](command:sii-cli.fileWatcher.clearHistory)",
-        "when": "siiCli.fileWatcher.enabled"
-      },
-      {
-        "view": "siiCliFileChanges",
-        "contents": "📄 **No file changes detected yet.**\n\n💡 File monitoring will show changes made by SII CLI and other tools.\n\n[⚙️ Toggle File Watcher](command:sii-cli.fileWatcher.toggleWatcher)",
-        "when": "!siiCli.fileWatcher.active || siiCli.fileChanges.empty"
-      },
-      {
-        "view": "siiCliCommands",
-        "contents": "⚡ **No commands executed yet.**\n\n💡 Command history will appear here when you run SII CLI commands.\n\n[🔄 Switch Session](command:sii-cli.sessionFilter.showQuickPick)",
-        "when": "siiCli.commands.empty"
-      },
-      {
-        "view": "siiCliSessions",
-        "contents": "🔗 **No active sessions.**\n\n[➕ New Terminal Session](command:sii-cli.sessions.createTerminal)\n[New Chat Session](command:sii-cli.sessions.createChat)\n\n💡 Sessions help organize your work across different projects.",
-        "when": "siiCli.sessions.empty"
-      }
-    ],
     "menus": {
       "view/title": [
         {
@@ -271,6 +261,16 @@
           "command": "sii-cli.fileWatcher.openDiff",
           "when": "view == siiCliFileChanges && viewItem == fileGroup",
           "group": "1_diff@1"
+        },
+        {
+          "command": "siiCli.approveToolCall",
+          "when": "view == siiCliCommandHistory && viewItem == command-pending_confirmation",
+          "group": "1_approval@1"
+        },
+        {
+          "command": "siiCli.cancelToolCall",
+          "when": "view == siiCliCommandHistory && viewItem == command-pending_confirmation",
+          "group": "1_approval@2"
         }
       ],
       "commandPalette": [
@@ -284,6 +284,14 @@
         },
         {
           "command": "sii-cli.fileWatcher.openDiff",
+          "when": "false"
+        },
+        {
+          "command": "siiCli.approveToolCall",
+          "when": "false"
+        },
+        {
+          "command": "siiCli.cancelToolCall",
           "when": "false"
         }
       ]

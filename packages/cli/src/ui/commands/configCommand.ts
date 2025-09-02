@@ -1430,5 +1430,285 @@ export const configCommand: SlashCommand = {
         }
       },
     },
+    {
+      name: 'migrate-to-env',
+      description: '将环境变量从 shell 配置文件迁移到 .env 文件',
+      kind: CommandKind.BUILT_IN,
+      action: async (context) => {
+        try {
+          const { EnvFileManager } = await import('@gair/sii-cli-core');
+
+          // 执行迁移
+          const migrationResult = await EnvFileManager.migrateFromShellConfig();
+
+          if (migrationResult.success) {
+            let resultMessage = '✅ 环境变量迁移成功！\n\n';
+            resultMessage += `迁移了 ${migrationResult.migratedCount} 个环境变量：\n`;
+            migrationResult.migratedVars.forEach(varName => {
+              resultMessage += `  - ${varName}\n`;
+            });
+            resultMessage += `\n目标文件：${migrationResult.targetFile}\n`;
+
+            if (migrationResult.backup?.created) {
+              resultMessage += `备份文件：${migrationResult.backup.path}\n`;
+            }
+
+            resultMessage += '\n💡 建议：\n';
+            resultMessage += '1. 重启终端或运行 `source ~/.bashrc` 使配置生效\n';
+            resultMessage += '2. 验证环境变量：运行 `/config env-status`\n';
+            resultMessage += '3. 如有问题，可从备份文件恢复\n';
+
+            context.ui.addItem(
+              {
+                type: MessageType.INFO,
+                text: resultMessage,
+              },
+              Date.now(),
+            );
+          } else {
+            let errorMessage = '❌ 环境变量迁移失败\n\n';
+            errorMessage += `错误：${migrationResult.error}\n\n`;
+            errorMessage += '💡 可能的原因：\n';
+            errorMessage += '1. 没有找到需要迁移的 shell 配置\n';
+            errorMessage += '2. 没有有效的 SII 环境变量\n';
+            errorMessage += '3. .env 文件写入权限问题\n\n';
+            errorMessage += '请检查您的配置或手动设置环境变量。';
+
+            context.ui.addItem(
+              {
+                type: MessageType.ERROR,
+                text: errorMessage,
+              },
+              Date.now(),
+            );
+          }
+        } catch (error) {
+          context.ui.addItem(
+            {
+              type: MessageType.ERROR,
+              text: `迁移过程中出错: ${error}`,
+            },
+            Date.now(),
+          );
+        }
+      },
+    },
+    {
+      name: 'env-file-status',
+      description: '检查 .env 文件状态和环境变量配置',
+      kind: CommandKind.BUILT_IN,
+      action: async (context) => {
+        try {
+          const { EnvFileManager, SIIEnvironmentManager } = await import('@gair/sii-cli-core');
+
+          // 查找 .env 文件
+          const envFilePath = EnvFileManager.findBestEnvFilePath();
+          const envFileExists = require('fs').existsSync(envFilePath);
+
+          let statusMessage = '📋 .env 文件状态报告\n\n';
+
+          // .env 文件状态
+          statusMessage += '📁 .env 文件信息：\n';
+          statusMessage += `  路径：${envFilePath}\n`;
+          statusMessage += `  存在：${envFileExists ? '✅ 是' : '❌ 否'}\n`;
+
+          if (envFileExists) {
+            // 验证文件语法
+            const validation = EnvFileManager.validateEnvFile(envFilePath);
+            statusMessage += `  语法：${validation.valid ? '✅ 有效' : '❌ 无效'}\n`;
+            if (!validation.valid) {
+              statusMessage += `  错误：${validation.errors.join(', ')}\n`;
+            }
+
+            // 读取 .env 文件中的 SII 变量
+            const envFileVars = EnvFileManager.readEnvFile(envFilePath);
+            const siiVarsInFile = Object.keys(envFileVars).filter(key => key.startsWith('SII_'));
+            statusMessage += `  SII 变量数量：${siiVarsInFile.length}\n`;
+          }
+
+          statusMessage += '\n';
+
+          // 当前环境变量状态
+          const envStatus = SIIEnvironmentManager.getEnvironmentStatus();
+          statusMessage += '🔧 当前环境变量状态：\n';
+          statusMessage += `  配置完整性：${envStatus.isComplete ? '✅ 完整' : '❌ 不完整'}\n`;
+          statusMessage += `  API 密钥：${envStatus.hasValidApiKey ? '✅ 已设置' : '❌ 未设置'}\n`;
+          statusMessage += `  模型配置：${envStatus.hasModel ? '✅ 已设置' : '❌ 未设置'}\n`;
+
+          // 获取所有 SII 环境变量
+          const allSiiVars = EnvFileManager.getSIIEnvironmentVariables(envFilePath);
+          statusMessage += `  SII 变量总数：${Object.keys(allSiiVars).length}\n`;
+
+          if (Object.keys(allSiiVars).length > 0) {
+            statusMessage += '\n📝 当前 SII 环境变量：\n';
+            Object.entries(allSiiVars).forEach(([key, value]) => {
+              // 对敏感信息进行掩码处理
+              let displayValue = value;
+              if (key.includes('KEY') || key.includes('PASSWORD')) {
+                displayValue = value.length > 8 ?
+                  `${value.substring(0, 4)}...${value.substring(value.length - 4)}` :
+                  '***';
+              }
+              statusMessage += `  ${key}: ${displayValue}\n`;
+            });
+          }
+
+          // 迁移建议
+          if (!envFileExists && envStatus.isComplete) {
+            statusMessage += '\n💡 建议：\n';
+            statusMessage += '检测到您有完整的环境变量配置，但没有 .env 文件。\n';
+            statusMessage += '运行 `/config migrate-to-env` 将配置迁移到 .env 文件。\n';
+          }
+
+          context.ui.addItem(
+            {
+              type: MessageType.INFO,
+              text: statusMessage,
+            },
+            Date.now(),
+          );
+        } catch (error) {
+          context.ui.addItem(
+            {
+              type: MessageType.ERROR,
+              text: `检查 .env 文件状态时出错: ${error}`,
+            },
+            Date.now(),
+          );
+        }
+      },
+    },
+    {
+      name: 'reload-env',
+      description: '立即重新加载 .env 文件并同步到当前进程环境变量',
+      kind: CommandKind.BUILT_IN,
+      action: async (context) => {
+        try {
+          const { EnvFileManager } = await import('@gair/sii-cli-core');
+
+          // 重新加载 .env 文件
+          const reloadResult = EnvFileManager.reloadEnvFile();
+
+          if (reloadResult.success) {
+            // 同步所有 SII 变量到 process.env
+            const syncResult = EnvFileManager.syncAllSIIVariablesToProcessEnv();
+
+            let resultMessage = '✅ 环境变量重新加载成功！\n\n';
+            resultMessage += `📁 .env 文件加载了 ${reloadResult.loadedVars.length} 个变量\n`;
+            resultMessage += `🔄 同步了 ${syncResult.syncedVars.length} 个 SII 变量到进程环境\n\n`;
+
+            if (reloadResult.loadedVars.length > 0) {
+              resultMessage += '📝 加载的变量：\n';
+              reloadResult.loadedVars.forEach(varName => {
+                const displayValue = varName.includes('KEY') || varName.includes('PASSWORD') ?
+                  '***' : process.env[varName] || '';
+                resultMessage += `  - ${varName}: ${displayValue}\n`;
+              });
+            }
+
+            resultMessage += '\n💡 配置已立即生效，无需重启应用！\n';
+
+            context.ui.addItem(
+              {
+                type: MessageType.INFO,
+                text: resultMessage,
+              },
+              Date.now(),
+            );
+          } else {
+            let errorMessage = '❌ 环境变量重新加载失败\n\n';
+            errorMessage += `错误：${reloadResult.error}\n\n`;
+            errorMessage += '💡 可能的原因：\n';
+            errorMessage += '1. .env 文件不存在或无法读取\n';
+            errorMessage += '2. .env 文件语法错误\n';
+            errorMessage += '3. 文件权限问题\n\n';
+            errorMessage += '请检查您的 .env 文件或运行 `/config env-file-status` 查看详细状态。';
+
+            context.ui.addItem(
+              {
+                type: MessageType.ERROR,
+                text: errorMessage,
+              },
+              Date.now(),
+            );
+          }
+        } catch (error) {
+          context.ui.addItem(
+            {
+              type: MessageType.ERROR,
+              text: `重新加载环境变量时出错: ${error}`,
+            },
+            Date.now(),
+          );
+        }
+      },
+    },
+    {
+      name: 'sync-env',
+      description: '强制同步所有 SII 环境变量到当前进程（用于调试配置问题）',
+      kind: CommandKind.BUILT_IN,
+      action: async (context) => {
+        try {
+          const { EnvFileManager } = await import('@gair/sii-cli-core');
+
+          // 获取环境状态
+          const envStatus = EnvFileManager.getEnvironmentStatus();
+
+          // 强制同步所有变量
+          const syncResult = EnvFileManager.syncAllSIIVariablesToProcessEnv();
+
+          let resultMessage = '🔄 SII 环境变量同步报告\n\n';
+
+          // 显示 .env 文件状态
+          resultMessage += `📁 .env 文件状态：\n`;
+          resultMessage += `  路径：${envStatus.envFile.path}\n`;
+          resultMessage += `  存在：${envStatus.envFile.exists ? '✅' : '❌'}\n`;
+          resultMessage += `  变量数量：${Object.keys(envStatus.envFile.variables).length}\n\n`;
+
+          // 显示同步结果
+          if (syncResult.success) {
+            resultMessage += `✅ 同步成功！\n`;
+            resultMessage += `🔄 同步了 ${syncResult.syncedVars.length} 个变量\n\n`;
+
+            if (syncResult.syncedVars.length > 0) {
+              resultMessage += '📝 同步的变量：\n';
+              syncResult.syncedVars.forEach(varName => {
+                resultMessage += `  - ${varName}\n`;
+              });
+              resultMessage += '\n';
+            }
+          } else {
+            resultMessage += `❌ 同步失败：${syncResult.error}\n\n`;
+          }
+
+          // 显示差异分析
+          if (envStatus.differences.different.length > 0) {
+            resultMessage += '⚠️  发现配置差异：\n';
+            envStatus.differences.different.forEach(diff => {
+              resultMessage += `  - ${diff.key}: 文件值与进程值不同\n`;
+            });
+            resultMessage += '\n';
+          }
+
+          resultMessage += '💡 如果仍有问题，请检查 .env 文件内容或重启应用。\n';
+
+          context.ui.addItem(
+            {
+              type: syncResult.success ? MessageType.INFO : MessageType.ERROR,
+              text: resultMessage,
+            },
+            Date.now(),
+          );
+        } catch (error) {
+          context.ui.addItem(
+            {
+              type: MessageType.ERROR,
+              text: `同步环境变量时出错: ${error}`,
+            },
+            Date.now(),
+          );
+        }
+      },
+    },
   ],
 };

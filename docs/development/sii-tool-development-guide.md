@@ -663,7 +663,7 @@ export class SIICognitionsTool extends BaseTool<
       },
     );
 
-    this.siiBaseUrl = process.env.SII_BASE_URL || 'https://hk.opensii.ai/backend';
+    this.siiBaseUrl = process.env.SII_BASE_URL || 'http://www.opensii.ai:8001';
     this.siiToken = null; // Will be acquired dynamically
     this.siiClient = new SIIClient(this.config, this.siiBaseUrl);
     this.ensureValidToken = this.siiClient.ensureValidToken.bind(this.siiClient);

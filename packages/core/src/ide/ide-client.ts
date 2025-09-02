@@ -6,8 +6,11 @@
 
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import * as fs from 'fs';
+import * as path from 'path';
 import { ideContext, OpenFilesNotificationSchema } from '../ide/ideContext.js';
 import { FileChangeEvent, fileChangeNotifier } from './file-change-notifier.js';
+import { ToolCallNotificationEvent, toolCallNotifier } from './tool-call-notifier.js';
 
 const logger = {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -33,14 +36,14 @@ export class IdeClient {
   connectionStatus: IDEConnectionStatus = IDEConnectionStatus.Disconnected;
 
   constructor() {
-    console.log('[IdeClient] Initializing IdeClient...');
+    // console.log('[IdeClient] Initializing IdeClient...');
 
-    // 检查环境变量
-    const idePort = process.env['GEMINI_CLI_IDE_SERVER_PORT'];
+    // 尝试从多个来源获取IDE端口
+    const idePort = this.getIdePort();
     if (!idePort) {
-      console.warn('[IdeClient] GEMINI_CLI_IDE_SERVER_PORT not set, IDE features may not work');
+      console.warn('[IdeClient] No IDE port found, IDE features may not work');
     } else {
-      console.log(`[IdeClient] Using IDE port: ${idePort}`);
+      // console.log(`[IdeClient] Using IDE port: ${idePort}`);
     }
 
     this.connectToMcpServer().catch((err) => {
@@ -49,12 +52,48 @@ export class IdeClient {
     });
 
     // 订阅文件变化通知
-    console.log('[IdeClient] Subscribing to file change notifications...');
+    // console.log('[IdeClient] Subscribing to file change notifications...');
     fileChangeNotifier.subscribe((event) => {
       console.log('[IdeClient] Received file change event:', event);
       this.sendFileChangeNotification(event);
     });
-    console.log('[IdeClient] IdeClient initialized successfully');
+
+    // 订阅工具调用通知
+    // console.log('[IdeClient] Subscribing to tool call notifications...');
+    toolCallNotifier.subscribe((event) => {
+      console.log('[IdeClient] Received tool call event:', event);
+      this.sendToolCallNotification(event);
+    });
+    // console.log('[IdeClient] IdeClient initialized successfully');
+  }
+
+  /**
+   * 获取IDE服务器端口，优先从.sii目录读取端口文件，回退到环境变量
+   */
+  private getIdePort(): string | undefined {
+    // 优先从.sii目录读取端口文件
+    try {
+      const portFile = path.join(process.cwd(), '.sii', 'ide-port');
+      if (fs.existsSync(portFile)) {
+        const portStr = fs.readFileSync(portFile, 'utf8').trim();
+        const port = parseInt(portStr, 10);
+        if (!isNaN(port)) {
+          // console.log(`[IdeClient] Found IDE port in .sii/ide-port: ${port}`);
+          return port.toString();
+        }
+      }
+    } catch (error) {
+      console.warn(`[IdeClient] Failed to read .sii/ide-port: ${error}`);
+    }
+
+    // 回退到环境变量
+    const envPort = process.env['GEMINI_CLI_IDE_SERVER_PORT'];
+    if (envPort) {
+      // console.log(`[IdeClient] Found IDE port in environment variable: ${envPort}`);
+      return envPort;
+    }
+
+    return undefined;
   }
 
   getConnectionStatus(): {
@@ -63,8 +102,9 @@ export class IdeClient {
   } {
     let details: string | undefined;
     if (this.connectionStatus === IDEConnectionStatus.Disconnected) {
-      if (!process.env['GEMINI_CLI_IDE_SERVER_PORT']) {
-        details = 'GEMINI_CLI_IDE_SERVER_PORT environment variable is not set.';
+      const idePort = this.getIdePort();
+      if (!idePort) {
+        details = 'No IDE port found in .sii/ide-port file or GEMINI_CLI_IDE_SERVER_PORT environment variable.';
       }
     }
     return {
@@ -75,10 +115,10 @@ export class IdeClient {
 
   async connectToMcpServer(): Promise<void> {
     this.connectionStatus = IDEConnectionStatus.Connecting;
-    const idePort = process.env['GEMINI_CLI_IDE_SERVER_PORT'];
+    const idePort = this.getIdePort();
     if (!idePort) {
       logger.debug(
-        'Unable to connect to IDE mode MCP server. GEMINI_CLI_IDE_SERVER_PORT environment variable is not set.',
+        'Unable to connect to IDE mode MCP server. No IDE port found in .sii/ide-port or environment variable.',
       );
       this.connectionStatus = IDEConnectionStatus.Disconnected;
       return;
@@ -151,6 +191,33 @@ export class IdeClient {
     } catch (error) {
       console.error('[IdeClient] Failed to send file change notification:', error);
       logger.debug('Failed to send file change notification:', error);
+    }
+  }
+
+  /**
+   * 发送工具调用通知到IDE
+   */
+  private async sendToolCallNotification(event: ToolCallNotificationEvent): Promise<void> {
+    console.log(`[IdeClient] Attempting to send tool call notification for: ${event.callId} (${event.status})`);
+    console.log(`[IdeClient] Connection status: ${this.connectionStatus}, Client available: ${!!this.client}`);
+
+    if (this.connectionStatus !== IDEConnectionStatus.Connected || !this.client) {
+      console.warn('[IdeClient] Cannot send tool call notification: IDE not connected');
+      logger.debug('Cannot send tool call notification: IDE not connected');
+      return;
+    }
+
+    try {
+      // 发送MCP通知
+      await this.client.notification({
+        method: 'ide/toolCalled',
+        params: event
+      });
+      console.log('[IdeClient] Successfully sent tool call notification:', event);
+      logger.debug('Sent tool call notification:', event);
+    } catch (error) {
+      console.error('[IdeClient] Failed to send tool call notification:', error);
+      logger.debug('Failed to send tool call notification:', error);
     }
   }
 }

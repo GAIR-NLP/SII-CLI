@@ -320,7 +320,7 @@ export class SIIApiClient {
   private retryConfig: RetryConfig;
   private token: string | null = null;
 
-  constructor(baseUrl: string = 'https://hk.opensii.ai/backend') {
+  constructor(baseUrl: string = 'https://www.opensii.ai/backend') {
     this.baseUrl = baseUrl;
     this.retryConfig = {
       maxRetries: 3,

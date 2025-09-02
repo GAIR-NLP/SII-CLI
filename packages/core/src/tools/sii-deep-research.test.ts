@@ -196,7 +196,7 @@ describe('SIIDeepResearchTool', () => {
     beforeEach(() => {
       process.env.SII_USERNAME = 'test';
       process.env.SII_PASSWORD = 'test';
-      process.env.SII_BASE_URL = 'https://hk.opensii.ai/backend';
+      process.env.SII_BASE_URL = 'https://www.opensii.ai/backend';
     });
 
     it('should handle validation errors', async () => {

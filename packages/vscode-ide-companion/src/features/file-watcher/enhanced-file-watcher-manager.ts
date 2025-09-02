@@ -481,11 +481,23 @@ export class EnhancedFileWatcherManager implements IFeature {
         actualSessionId = sessionId;
         this.logger(`✅ Found existing session for sessionId: ${sessionId}`);
       } else {
-        // ❌ 临时注释：不再回退到UI状态，避免数据关联错误
-        // session = this.sessionManager.getSelectedSessionForUI() ||
-        //          this.createDefaultSession();
-        actualSessionId = undefined;
-        this.logger(`⚠️ SessionId ${sessionId} not found in existing sessions, setting to undefined`);
+        // 🔧 修复：对于虚假CLI sessionId，尝试映射到真实VSCode会话
+        if (sessionId && sessionId.startsWith('cli-diff-session-')) {
+          // 这是diff-api生成的虚假sessionId，映射到最近的CLI会话
+          const activeSessions = this.sessionManager.getActiveSessions()
+            .filter(s => s.metadata.startedFromCLI && s.type === 'terminal');
+          if (activeSessions.length > 0) {
+            const mostRecent = activeSessions.sort((a, b) => b.createdAt - a.createdAt)[0];
+            actualSessionId = mostRecent.id;
+            this.logger(`🔧 Mapped fake sessionId ${sessionId} to most recent CLI session: ${actualSessionId}`);
+          } else {
+            actualSessionId = undefined;
+            this.logger(`⚠️ Fake sessionId ${sessionId} cannot be mapped, no CLI sessions active`);
+          }
+        } else {
+          actualSessionId = undefined;
+          this.logger(`⚠️ SessionId ${sessionId} not found in existing sessions, setting to undefined`);
+        }
       }
     } else {
       // 没有sessionId就设为undefined，不要猜测
@@ -496,7 +508,8 @@ export class EnhancedFileWatcherManager implements IFeature {
     // ✅ 修复：只有明确的sessionId才创建命令记录
     let commandId: string | undefined;
     if (actualSessionId) {
-      const commandText = enhancedChange.sourceDetails?.command || 'Unknown Command';
+      // 🔧 修复命令文本提取：从多个来源尝试获取真实命令文本
+      const commandText = this.extractRealCommandText(enhancedChange);
       commandId = this.getOrCreateCommandForChange(actualSessionId, commandText, enhancedChange);
     }
 
@@ -561,9 +574,13 @@ export class EnhancedFileWatcherManager implements IFeature {
       this.logger(`  - 新内容可用：${!!newContent} (${newContent?.length || 0} chars)`);
 
       // 转换为 Legacy 格式，包含完整的内容数据
+      // 🔧 修复：根据原始内容判断是创建还是修改
+      const isNewFile = !originalContent || originalContent.length === 0;
+      const changeType = isNewFile ? FileChangeType.CREATED : FileChangeType.MODIFIED;
+
       const legacyChange: TypesFileChange = {
         filePath: filePath,
-        changeType: FileChangeType.MODIFIED,
+        changeType: changeType,
         timestamp: enhancedChange.timestamp || Date.now(),
         source: ChangeSource.SII_CLI,
         size: newContent?.length || 0,
@@ -573,7 +590,7 @@ export class EnhancedFileWatcherManager implements IFeature {
       };
 
       await this.diffManager.showDiff(legacyChange, {
-        title: 'SII CLI File Change',
+        title: `${path.basename(filePath)} - SII CLI Changes`,
         autoFocus: true
       });
 
@@ -633,20 +650,64 @@ export class EnhancedFileWatcherManager implements IFeature {
       'sii-cli.fileChange.showDiff',
       async (fileChange: FileChange) => {
         try {
-          this.logger(`显示文件diff: ${fileChange.fileUri.fsPath} (${fileChange.changeType})`);
+          this.logger(`🔍 显示文件变更diff: ${fileChange.fileUri.fsPath} (${fileChange.changeType})`);
           
-          // 转换为 diffManager 期望的 TypesFileChange 格式（types.ts中的）
-          const typesDotTsChange: TypesFileChange = {
-            filePath: fileChange.fileUri.fsPath,
-            changeType: this.mapActivityStoreChangeTypeToTypesEnum(fileChange.changeType),
-            timestamp: fileChange.timestamp,
-            source: this.mapActivityStoreSourceToTypesEnum(fileChange.source),
-            size: fileChange.size
-          };
+          // 🔧 关键修复：优先使用FileChange中的原始内容和新内容进行增量显示
+          if (fileChange.originalContent !== undefined && fileChange.newContent !== undefined) {
+            this.logger(`  - 使用FileChange中的增量数据显示diff`);
+            this.logger(`  - 原始内容: ${fileChange.originalContent?.length || 0} chars`);
+            this.logger(`  - 新内容: ${fileChange.newContent?.length || 0} chars`);
+            
+            // 创建包含具体内容的变更对象
+            const typesDotTsChange: TypesFileChange = {
+              filePath: fileChange.fileUri.fsPath,
+              changeType: this.mapActivityStoreChangeTypeToTypesEnum(fileChange.changeType),
+              timestamp: fileChange.timestamp,
+              source: this.mapActivityStoreSourceToTypesEnum(fileChange.source),
+              size: fileChange.size,
+              // 🔧 关键：包含具体的增量内容数据
+              originalContent: fileChange.originalContent,
+              newContent: fileChange.newContent
+            };
 
-          await this.diffManager.showDiff(typesDotTsChange);
+            await this.diffManager.showDiff(typesDotTsChange, {
+              title: `${require('path').basename(fileChange.fileUri.fsPath)} - SII CLI Changes`,
+              autoFocus: true
+            });
+          } 
+          // 🔧 回退方案：如果FileChange没有内容数据，尝试从关联的Command获取
+          else if (fileChange.commandId) {
+            const command = this.activityStore.getCommand(fileChange.commandId);
+            if (command?.metadata.operationDiff) {
+              this.logger(`  - 使用关联Command中的operationDiff数据显示diff`);
+              await this.showOperationDiff(command.metadata.operationDiff, command.text);
+            } else {
+              this.logger(`  - 没有找到增量数据，回退到文件系统比较`);
+              // 回退到原有逻辑
+              const typesDotTsChange: TypesFileChange = {
+                filePath: fileChange.fileUri.fsPath,
+                changeType: this.mapActivityStoreChangeTypeToTypesEnum(fileChange.changeType),
+                timestamp: fileChange.timestamp,
+                source: this.mapActivityStoreSourceToTypesEnum(fileChange.source),
+                size: fileChange.size
+              };
+              await this.diffManager.showDiff(typesDotTsChange);
+            }
+          } 
+          // 最后的回退方案：使用文件系统比较
+          else {
+            this.logger(`  - 没有增量数据，回退到文件系统比较`);
+            const typesDotTsChange: TypesFileChange = {
+              filePath: fileChange.fileUri.fsPath,
+              changeType: this.mapActivityStoreChangeTypeToTypesEnum(fileChange.changeType),
+              timestamp: fileChange.timestamp,
+              source: this.mapActivityStoreSourceToTypesEnum(fileChange.source),
+              size: fileChange.size
+            };
+            await this.diffManager.showDiff(typesDotTsChange);
+          }
         } catch (error) {
-          this.logger(`显示diff失败: ${error}`);
+          this.logger(`❌ 显示diff失败: ${error}`);
           vscode.window.showErrorMessage(`Failed to show diff: ${error}`);
         }
       }
@@ -675,7 +736,7 @@ export class EnhancedFileWatcherManager implements IFeature {
             timestamp: Date.now(),
             source: ChangeSource.SII_CLI,
             size: 0,
-            originalContent: firstChange.originalContent || '(初始状态)',
+            originalContent: firstChange.originalContent || '',
             newContent: lastChange.newContent || '(最终状态)'
           };
 
@@ -979,6 +1040,24 @@ export class EnhancedFileWatcherManager implements IFeature {
     );
     this.disposables.push(switchFileChangesFilterCmd);
 
+    // 🔧 新增：用户确认工具调用命令
+    const approveToolCallCmd = vscode.commands.registerCommand(
+      'siiCli.approveToolCall',
+      async (commandId: string) => {
+        await this.handleApproveToolCall(commandId);
+      }
+    );
+    this.disposables.push(approveToolCallCmd);
+
+    // 🔧 新增：用户取消工具调用命令
+    const cancelToolCallCmd = vscode.commands.registerCommand(
+      'siiCli.cancelToolCall', 
+      async (commandId: string) => {
+        await this.handleCancelToolCall(commandId);
+      }
+    );
+    this.disposables.push(cancelToolCallCmd);
+
     // 调试命令
     const testCommunicationCmd = vscode.commands.registerCommand(
       'sii-cli.debug.testCommunication',
@@ -1099,112 +1178,29 @@ export class EnhancedFileWatcherManager implements IFeature {
           return;
         }
 
-        if (command.affectedFileIds.length === 0) {
-          vscode.window.showInformationMessage('No files affected by this command');
+        // 🔧 关键修复：使用Command中存储的operationDiff而不是FileChange的总状态
+        this.logger(`🔧 [SHOW-COMMAND-DIFF] Processing command: ${command.text} (${commandId})`);
+        this.logger(`🔧 [SHOW-COMMAND-DIFF] Command metadata keys: ${Object.keys(command.metadata)}`);
+        this.logger(`🔧 [SHOW-COMMAND-DIFF] operationType: ${command.metadata.operationType}`);
+        
+        const operationDiff = command.metadata.operationDiff;
+        this.logger(`🔧 [SHOW-COMMAND-DIFF] operationDiff available: ${!!operationDiff}`);
+        
+        if (!operationDiff) {
+          this.logger(`🔧 [SHOW-COMMAND-DIFF] ❌ No operationDiff found in command metadata`);
+          this.logger(`🔧 [SHOW-COMMAND-DIFF] Full metadata: ${JSON.stringify(command.metadata, null, 2)}`);
+          vscode.window.showInformationMessage('No operation diff data available for this command');
           return;
         }
 
-        // 获取相关的文件变更
-        const fileChanges = this.activityStore.getFileChanges({ commandId });
-        if (fileChanges.length === 0) {
-          vscode.window.showInformationMessage('No file changes found for this command');
-          return;
-        }
+        this.logger(`🔍 显示命令${command.text}的具体操作差异：`);
+        this.logger(`  - 文件路径: ${operationDiff.filePath}`);
+        this.logger(`  - 变更类型: ${operationDiff.changeType}`);
+        this.logger(`  - 操作前内容: ${!!operationDiff.before} (${operationDiff.before?.length || 0} chars)`);
+        this.logger(`  - 操作后内容: ${!!operationDiff.after} (${operationDiff.after?.length || 0} chars)`);
 
-        // 如果只有一个文件，直接显示diff
-        if (fileChanges.length === 1) {
-          const change = fileChanges[0];
-
-          // 🔧 修复：确保文件路径正确处理
-          let filePath = change.fileUri.fsPath;
-
-          // 验证文件路径是否存在
-          try {
-            const fs = require('fs');
-            if (!fs.existsSync(filePath)) {
-              // 尝试相对路径解析
-              const path = require('path');
-              const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-              if (workspaceRoot) {
-                const relativePath = path.relative(workspaceRoot, filePath);
-                const absolutePath = path.resolve(workspaceRoot, relativePath);
-                if (fs.existsSync(absolutePath)) {
-                  filePath = absolutePath;
-                  this.logger(`🔧 Fixed file path: ${change.fileUri.fsPath} → ${filePath}`);
-                } else {
-                  this.logger(`❌ File not found: ${filePath} (original: ${change.fileUri.fsPath})`);
-                  vscode.window.showErrorMessage(`File not found: ${path.basename(filePath)}`);
-                  return;
-                }
-              }
-            }
-          } catch (error) {
-            this.logger(`❌ Error checking file path: ${error}`);
-            vscode.window.showErrorMessage(`Error accessing file: ${require('path').basename(filePath)}`);
-            return;
-          }
-
-          const legacyChange = {
-            filePath: filePath, // 使用修复后的路径
-            changeType: 'modified' as any,
-            timestamp: change.timestamp,
-            source: change.source.toLowerCase() as any,
-            size: change.size
-          };
-          await this.diffManager.showDiff(legacyChange);
-        } else {
-          // 多个文件，显示选择器
-          const items = fileChanges.map(change => ({
-            label: require('path').basename(change.fileUri.fsPath),
-            description: `${change.changeType} • ${change.source}`,
-            detail: change.fileUri.fsPath,
-            change
-          }));
-
-          const selected = await vscode.window.showQuickPick(items, {
-            placeHolder: 'Select file to view diff'
-          });
-
-          if (selected) {
-            // 🔧 修复：确保文件路径正确处理
-            let filePath = selected.change.fileUri.fsPath;
-
-            // 验证文件路径是否存在
-            try {
-              const fs = require('fs');
-              if (!fs.existsSync(filePath)) {
-                // 尝试相对路径解析
-                const path = require('path');
-                const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-                if (workspaceRoot) {
-                  const relativePath = path.relative(workspaceRoot, filePath);
-                  const absolutePath = path.resolve(workspaceRoot, relativePath);
-                  if (fs.existsSync(absolutePath)) {
-                    filePath = absolutePath;
-                    this.logger(`🔧 Fixed file path: ${selected.change.fileUri.fsPath} → ${filePath}`);
-                  } else {
-                    this.logger(`❌ File not found: ${filePath} (original: ${selected.change.fileUri.fsPath})`);
-                    vscode.window.showErrorMessage(`File not found: ${path.basename(filePath)}`);
-                    return;
-                  }
-                }
-              }
-            } catch (error) {
-              this.logger(`❌ Error checking file path: ${error}`);
-              vscode.window.showErrorMessage(`Error accessing file: ${require('path').basename(filePath)}`);
-              return;
-            }
-
-            const legacyChange = {
-              filePath: filePath, // 使用修复后的路径
-              changeType: 'modified' as any,
-              timestamp: selected.change.timestamp,
-              source: selected.change.source.toLowerCase() as any,
-              size: selected.change.size
-            };
-            await this.diffManager.showDiff(legacyChange);
-          }
-        }
+        // 使用operationDiff中的具体数据创建虚拟diff显示
+        await this.showOperationDiff(operationDiff, command.text);
       }
     );
     this.disposables.push(showCommandDiffCmd);
@@ -1631,23 +1627,74 @@ export class EnhancedFileWatcherManager implements IFeature {
   }
   
   /**
+   * 从增强变更数据中提取真实的命令文本
+   */
+  private extractRealCommandText(enhancedChange: any): string {
+    // 尝试从多个来源获取命令文本
+    if (enhancedChange.sourceDetails?.command) {
+      return enhancedChange.sourceDetails.command;
+    }
+
+    // 从MCP通知中提取
+    if (enhancedChange.mcpNotification?.command) {
+      return enhancedChange.mcpNotification.command;
+    }
+
+    // 从操作类型推断命令文本
+    if (enhancedChange.operationType) {
+      const fileName = this.getFileNameFromPath(enhancedChange.filePath || enhancedChange.base?.filePath || '');
+      switch (enhancedChange.operationType) {
+        case 'write_file':
+          return `SII CLI create operation (${fileName})`;
+        case 'edit_file':
+          return `SII CLI modify operation (${fileName})`;
+        case 'run_shell':
+          return `SII CLI shell operation`;
+        default:
+          return `SII CLI ${enhancedChange.operationType} operation (${fileName})`;
+      }
+    }
+
+    // 最后的回退选项
+    const fileName = this.getFileNameFromPath(enhancedChange.filePath || enhancedChange.base?.filePath || '');
+    return `SII CLI operation (${fileName})`;
+  }
+
+  /**
+   * 从文件路径中提取文件名
+   */
+  private getFileNameFromPath(filePath: string): string {
+    if (!filePath) {
+      return 'unknown';
+    }
+    return filePath.split('/').pop() || filePath.split('\\').pop() || 'unknown';
+  }
+
+  /**
    * 获取或创建命令记录
    */
   private getOrCreateCommandForChange(sessionId: string, commandText: string, enhancedChange?: any): string {
-    // ✅ 修复：改进命令匹配逻辑，确保独立记录
+    // ✅ 修复：改进命令匹配逻辑，大幅缩短时间窗口防止重复
     const recentCommands = this.activityStore.getCommands({
       sessionId,
-      limit: 5 // 减少查找范围，避免过度匹配
+      limit: 3 // 进一步减少查找范围
     });
-    
-    // ✅ 缩短匹配时间窗口从30秒到3秒，避免不同操作被错误关联
+
+    // 🔧 修复：进一步缩短到20毫秒时间窗口，避免重复命令创建
     const matchingCommand = recentCommands.find(cmd => {
       const timeDiff = Date.now() - cmd.startedAt;
-      const isRecentRunning = cmd.status === 'running' && timeDiff < 3000; // 3秒内
+      const isVeryRecent = timeDiff < 20; // 进一步缩短到20毫秒
       const isSameCommand = cmd.text === commandText;
-      
-      // ✅ 增强匹配条件：必须是相同命令且确实在运行中
-      return isSameCommand && isRecentRunning;
+
+      // 🔧 增强：基于文件路径+操作类型+内容hash的精确匹配
+      const operationType = this.identifyCommandType(commandText);
+      const isSameOperationType = cmd.metadata.operationType === operationType;
+
+      // 🔧 新增：基于文件路径的精确匹配
+      const filePath = enhancedChange?.filePath || enhancedChange?.base?.filePath;
+      const isSameFile = filePath && cmd.metadata.fileOperations?.targetFiles?.includes(filePath);
+
+      return isSameCommand && isVeryRecent && isSameOperationType && (isSameFile || !filePath);
     });
     
     if (matchingCommand) {
@@ -1686,7 +1733,9 @@ export class EnhancedFileWatcherManager implements IFeature {
         operationType,
         output,
         fileOperations,
-        processingNote: initialStatus.note
+        processingNote: initialStatus.note,
+        // 🔧 关键修复：添加operationDiff用于记录该次操作的具体增量变更
+        operationDiff: enhancedChange ? this.extractOperationDiff(enhancedChange) : undefined
       }
     };
     
@@ -1707,46 +1756,136 @@ export class EnhancedFileWatcherManager implements IFeature {
   }
   
   /**
+   * 从增强文件变更事件中提取操作的具体diff数据
+   */
+  private extractOperationDiff(enhancedChange: any): any | undefined {
+    this.logger(`🔧 [OPERATION-DIFF] Extracting diff data from enhanced change...`);
+    
+    const filePath = enhancedChange.filePath || enhancedChange.base?.filePath;
+    this.logger(`🔧 [OPERATION-DIFF] File path: ${filePath}`);
+    
+    if (!filePath || filePath === 'unknown') {
+      this.logger(`🔧 [OPERATION-DIFF] ❌ Invalid file path, skipping diff extraction`);
+      return undefined;
+    }
+
+    // 获取操作前后的内容
+    const originalContent = enhancedChange.originalContent || enhancedChange.siiContext?.diff?.before;
+    const newContent = enhancedChange.newContent || enhancedChange.siiContext?.diff?.after;
+    
+    this.logger(`🔧 [OPERATION-DIFF] originalContent available: ${originalContent !== undefined} (${originalContent?.length || 0} chars)`);
+    this.logger(`🔧 [OPERATION-DIFF] newContent available: ${newContent !== undefined} (${newContent?.length || 0} chars)`);
+    this.logger(`🔧 [OPERATION-DIFF] enhancedChange.siiContext?.diff?.before: ${!!enhancedChange.siiContext?.diff?.before} (${enhancedChange.siiContext?.diff?.before?.length || 0} chars)`);
+    this.logger(`🔧 [OPERATION-DIFF] enhancedChange.siiContext?.diff?.after: ${!!enhancedChange.siiContext?.diff?.after} (${enhancedChange.siiContext?.diff?.after?.length || 0} chars)`);
+    
+    // 确定变更类型
+    const isNewFile = !originalContent || originalContent.length === 0;
+    const changeType = isNewFile ? 'created' : 'modified';
+    
+    this.logger(`🔧 [OPERATION-DIFF] Determined changeType: ${changeType} (isNewFile: ${isNewFile})`);
+    
+    // 只有在有具体内容数据时才返回diff
+    if (originalContent !== undefined && newContent !== undefined) {
+      const result = {
+        filePath: filePath,
+        before: originalContent,
+        after: newContent,
+        changeType: changeType,
+        isNewFile: isNewFile,
+        timestamp: enhancedChange.timestamp || Date.now()
+      };
+      this.logger(`🔧 [OPERATION-DIFF] ✅ Successfully extracted operationDiff for ${filePath}`);
+      return result;
+    }
+    
+    this.logger(`🔧 [OPERATION-DIFF] ❌ Missing content data, cannot extract operationDiff`);
+    return undefined;
+  }
+
+  /**
+   * 显示操作的具体增量diff（使用虚拟文档方式）
+   */
+  private async showOperationDiff(operationDiff: any, commandText: string): Promise<void> {
+    try {
+      const path = require('path');
+      const fileName = path.basename(operationDiff.filePath);
+      
+      // 🔧 关键：使用与SII CLI Changes相同的标题格式确保统一显示
+      const title = `${fileName} - SII CLI Changes`;
+      
+      this.logger(`🔍 显示操作差异: ${title}`);
+      this.logger(`  - 命令: ${commandText}`);
+      this.logger(`  - 文件: ${operationDiff.filePath}`);
+      this.logger(`  - 变更类型: ${operationDiff.changeType}`);
+      
+      // 创建符合现有机制的legacyChange对象，包含完整的操作前后内容
+      const legacyChange: any = {
+        filePath: operationDiff.filePath,
+        changeType: operationDiff.changeType === 'created' ? 'created' : 'modified',
+        timestamp: operationDiff.timestamp,
+        source: 'sii-cli',
+        size: operationDiff.after?.length || 0,
+        // 🔧 关键：包含operationDiff中的具体前后内容，而不是文件系统的当前状态
+        originalContent: operationDiff.before,
+        newContent: operationDiff.after
+      };
+      
+      // 使用现有的diffManager，它会使用虚拟文档方式显示
+      await this.diffManager.showDiff(legacyChange, {
+        title: title,
+        autoFocus: true
+      });
+      
+    } catch (error) {
+      this.logger(`❌ Error showing operation diff: ${error}`);
+      vscode.window.showErrorMessage(`Failed to show operation diff: ${error}`);
+    }
+  }
+  
+  /**
    * ✅ 根据操作类型确定命令初始状态
    */
   private determineInitialCommandStatus(operationType: string, enhancedChange?: any): { status: 'running' | 'success'; note?: string } {
-    // 文件操作通常是瞬时完成的
+    // 🔧 修复：所有文件操作都应该立即完成，不保持running状态
     if (operationType === 'write_file' || operationType === 'edit_file') {
       return {
         status: 'success',
         note: 'File operation completed immediately'
       };
     }
-    
-    // shell命令可能需要时间运行
+
+    // 🔧 修复：shell命令如果已经有输出，说明已完成
     if (operationType === 'run_shell') {
+      const hasOutput = enhancedChange?.output || enhancedChange?.sourceDetails?.output;
       return {
-        status: 'running',
-        note: 'Shell command in progress'
+        status: hasOutput ? 'success' : 'running',
+        note: hasOutput ? 'Shell command completed' : 'Shell command in progress'
       };
     }
-    
+
+    // 🔧 修复：其他操作默认为立即完成，避免长期pending
     return {
-      status: 'running',
-      note: 'Command processing'
+      status: 'success',
+      note: 'Operation completed immediately'
     };
   }
 
   /**
-   * ✅ 识别命令操作类型
+   * ✅ 识别命令操作类型 - 基于实际工具名称
    */
   private identifyCommandType(commandText: string): 'write_file' | 'edit_file' | 'run_shell' | 'other' {
     const lowerText = commandText.toLowerCase();
     
-    if (lowerText.includes('write_file') || lowerText.includes('writefile')) {
+    // 🔧 修复：基于实际CLI工具名称识别
+    if (lowerText.includes('write_file')) {  // WriteFileTool.Name = 'write_file'
       return 'write_file';
     }
     
-    if (lowerText.includes('edit_file') || lowerText.includes('editfile')) {
+    if (lowerText.includes('replace')) {  // EditTool.Name = 'replace'
       return 'edit_file';
     }
     
-    if (lowerText.includes('run_shell') || lowerText.includes('shell') || lowerText.includes('bash') || lowerText.includes('exec')) {
+    if (lowerText.includes('run_shell_command') || lowerText.includes('shell') || lowerText.includes('bash') || lowerText.includes('exec')) {
       return 'run_shell';
     }
     
@@ -2216,5 +2355,286 @@ export class EnhancedFileWatcherManager implements IFeature {
     }
     
     return activity;
+  }
+
+  /**
+   * 🔧 新增：处理工具调用事件
+   */
+  async handleToolCallEvent(toolCallEvent: any): Promise<void> {
+    this.logger(`[TOOL-CALL-EVENT] Processing tool call: ${toolCallEvent.callId} (${toolCallEvent.status})`);
+    this.logger(`  - Tool Name: ${toolCallEvent.toolName}`);
+    this.logger(`  - Session ID: ${toolCallEvent.sessionId || 'none'}`);
+    this.logger(`  - Status: ${toolCallEvent.status}`);
+    this.logger(`  - Timestamp: ${new Date(toolCallEvent.timestamp).toLocaleString()}`);
+
+    try {
+      // 🔧 映射会话ID - 处理多种会话ID格式
+      let actualSessionId = toolCallEvent.sessionId;
+      
+      // 处理假会话ID（如cli-diff-session-xxx） 
+      // 🔧 重要：不再依赖UI选择状态，而是寻找真实的活跃CLI会话
+      if (actualSessionId && actualSessionId.startsWith('cli-diff-session-')) {
+        const activeSessions = this.sessionManager.getActiveSessions()
+          .filter(s => s.metadata.startedFromCLI && s.type === 'terminal');
+        if (activeSessions.length > 0) {
+          // 选择最近创建的CLI会话
+          const mostRecent = activeSessions.sort((a, b) => b.createdAt - a.createdAt)[0];
+          actualSessionId = mostRecent.id;
+          this.logger(`🔧 Mapped fake sessionId ${toolCallEvent.sessionId} to most recent CLI session: ${actualSessionId}`);
+        }
+      }
+      
+      // 处理带掩码的CLI会话ID（如shell-session-xxx########0）
+      if (actualSessionId && actualSessionId.includes('########')) {
+        const cleanSessionId = actualSessionId.split('########')[0];
+        this.logger(`🔧 Cleaned masked sessionId ${toolCallEvent.sessionId} to: ${cleanSessionId}`);
+        actualSessionId = cleanSessionId;
+      }
+      
+      // 确保会话存在，如果不存在则创建占位符会话
+      if (actualSessionId && !this.sessionManager.getSessionById(actualSessionId)) {
+        this.logger(`⚠️ Session ${actualSessionId} not found, creating it to avoid data loss`);
+        // 🔧 重要：直接创建会话而不依赖UI状态
+        // 每个工具调用都必须有明确的会话归属，即使会话不存在也要创建
+        this.ensureSessionExists(actualSessionId);
+        this.logger(`✅ Created placeholder session for data integrity: ${actualSessionId}`);
+      }
+
+      // 🔧 基于工具调用状态处理
+      switch (toolCallEvent.status) {
+        case 'awaiting_approval':
+          await this.handleToolCallAwaitingApproval(toolCallEvent, actualSessionId);
+          break;
+        case 'approved':
+          await this.handleToolCallApproved(toolCallEvent, actualSessionId);
+          break;
+        case 'cancelled':
+          await this.handleToolCallCancelled(toolCallEvent, actualSessionId);
+          break;
+        case 'executing':
+          await this.handleToolCallExecuting(toolCallEvent, actualSessionId);
+          break;
+        case 'completed':
+          await this.handleToolCallCompleted(toolCallEvent, actualSessionId);
+          break;
+        case 'failed':
+          await this.handleToolCallFailed(toolCallEvent, actualSessionId);
+          break;
+        default:
+          this.logger(`[TOOL-CALL-EVENT] Unknown status: ${toolCallEvent.status}`);
+      }
+
+    } catch (error) {
+      this.logger(`[TOOL-CALL-EVENT] Error processing tool call event: ${error}`);
+    }
+  }
+
+  /**
+   * 处理工具调用等待确认
+   */
+  private async handleToolCallAwaitingApproval(toolCallEvent: any, sessionId?: string): Promise<void> {
+    this.logger(`🔧 [TOOL-CALL] Creating pending command: ${toolCallEvent.callId}`);
+    
+    // 🔧 确保会话存在
+    if (sessionId) {
+      this.ensureSessionExists(sessionId);
+    }
+
+    // 🔧 创建等待确认的命令记录
+    const command = this.activityStore.startCommand({
+      id: toolCallEvent.callId,
+      sessionId: sessionId || 'unknown',
+      text: `${toolCallEvent.toolName} (awaiting confirmation)`,
+      startedAt: toolCallEvent.timestamp,
+      metadata: {
+        toolName: toolCallEvent.toolName,
+        status: 'awaiting_approval',
+        parameters: toolCallEvent.parameters,
+        operationType: 'pending'
+      }
+    });
+
+    this.logger(`📝 Created pending command record: ${command.text} (${command.id}) for session ${sessionId}`);
+  }
+
+  /**
+   * 处理工具调用确认
+   */
+  private async handleToolCallApproved(toolCallEvent: any, sessionId?: string): Promise<void> {
+    this.logger(`🔧 [TOOL-CALL] Approving command: ${toolCallEvent.callId}`);
+    
+    // 🔧 更新命令状态为已确认，等待执行
+    const existingCommand = this.activityStore.getCommand(toolCallEvent.callId);
+    if (existingCommand) {
+      existingCommand.metadata.status = 'approved';
+      existingCommand.text = `${toolCallEvent.toolName} (approved, waiting for execution)`;
+      this.logger(`📝 Updated command status to approved: ${existingCommand.id}`);
+    }
+  }
+
+  /**
+   * 处理工具调用取消
+   */
+  private async handleToolCallCancelled(toolCallEvent: any, sessionId?: string): Promise<void> {
+    this.logger(`🔧 [TOOL-CALL] Cancelling command: ${toolCallEvent.callId}`);
+    
+    // 🔧 结束命令并标记为取消
+    this.activityStore.endCommand(toolCallEvent.callId, 'cancelled', {
+      error: toolCallEvent.error || 'User cancelled',
+      cancelledAt: toolCallEvent.timestamp
+    });
+
+    this.logger(`📝 Marked command as cancelled: ${toolCallEvent.callId}`);
+  }
+
+  /**
+   * 处理工具调用执行中
+   */
+  private async handleToolCallExecuting(toolCallEvent: any, sessionId?: string): Promise<void> {
+    this.logger(`🔧 [TOOL-CALL] Executing command: ${toolCallEvent.callId}`);
+    
+    // 🔧 更新命令状态为执行中
+    const existingCommand = this.activityStore.getCommand(toolCallEvent.callId);
+    if (existingCommand) {
+      existingCommand.metadata.status = 'executing';
+      existingCommand.text = `${toolCallEvent.toolName} (executing...)`;
+      this.logger(`📝 Updated command status to executing: ${existingCommand.id}`);
+    }
+  }
+
+  /**
+   * 处理工具调用完成
+   */
+  private async handleToolCallCompleted(toolCallEvent: any, sessionId?: string): Promise<void> {
+    this.logger(`🔧 [TOOL-CALL] Completing command: ${toolCallEvent.callId}`);
+    
+    // 🔧 结束命令并标记为成功
+    this.activityStore.endCommand(toolCallEvent.callId, 'success', {
+      result: toolCallEvent.result,
+      durationMs: toolCallEvent.durationMs,
+      completedAt: toolCallEvent.timestamp
+    });
+
+    this.logger(`📝 Marked command as completed: ${toolCallEvent.callId}`);
+  }
+
+  /**
+   * 处理工具调用失败
+   */
+  private async handleToolCallFailed(toolCallEvent: any, sessionId?: string): Promise<void> {
+    this.logger(`🔧 [TOOL-CALL] Failing command: ${toolCallEvent.callId}`);
+    
+    // 🔧 结束命令并标记为失败
+    this.activityStore.endCommand(toolCallEvent.callId, 'failed', {
+      error: toolCallEvent.error,
+      durationMs: toolCallEvent.durationMs,
+      failedAt: toolCallEvent.timestamp
+    });
+
+    this.logger(`📝 Marked command as failed: ${toolCallEvent.callId} - ${toolCallEvent.error}`);
+  }
+
+  /**
+   * 确保会话存在
+   */
+  private ensureSessionExists(sessionId: string): void {
+    const existingSession = this.activityStore.getSession(sessionId);
+    if (!existingSession) {
+      this.logger(`[TOOL-CALL] Creating session: ${sessionId}`);
+      this.activityStore.upsertSession({
+        id: sessionId,
+        rootUri: vscode.Uri.file(process.cwd()),
+        type: 'terminal',
+        status: 'active',
+        createdAt: Date.now(),
+        metadata: {
+          name: `CLI Session -${sessionId.slice(-7)}`,
+          terminalId: sessionId,
+          lastActiveAt: Date.now(),
+          commandCount: 0,
+          fileChangeCount: 0,
+          startedFromCLI: true,
+          cliSessionId: sessionId,
+          sessionType: 'terminal'
+        }
+      });
+    }
+  }
+
+  /**
+   * 🔧 处理用户确认工具调用
+   */
+  private async handleApproveToolCall(commandId: string): Promise<void> {
+    this.logger(`[APPROVE-TOOL-CALL] Approving command: ${commandId}`);
+    
+    try {
+      const command = this.activityStore.getCommand(commandId);
+      if (!command) {
+        vscode.window.showErrorMessage(`Command not found: ${commandId}`);
+        return;
+      }
+
+      if (command.status !== 'pending_confirmation') {
+        vscode.window.showWarningMessage(`Command ${commandId} is not pending confirmation (current status: ${command.status})`);
+        return;
+      }
+
+      // 🔧 这里需要发送确认消息给CLI
+      // TODO: 实现与CLI的通信机制来发送确认
+      this.logger(`[APPROVE-TOOL-CALL] ✅ User approved command: ${commandId}`);
+      
+      // 🔧 临时：直接更新状态为已确认
+      command.status = 'approved';
+      command.metadata.status = 'approved';
+      command.text = `${command.metadata.toolName || 'Tool'} (approved, waiting for execution)`;
+      
+      // 刷新UI
+      this.commandsProvider.refresh();
+      
+      vscode.window.showInformationMessage(`已确认执行命令: ${command.metadata.toolName || 'Tool'}`);
+      
+    } catch (error) {
+      this.logger(`[APPROVE-TOOL-CALL] Error: ${error}`);
+      vscode.window.showErrorMessage(`Failed to approve command: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  /**
+   * 🔧 处理用户取消工具调用
+   */
+  private async handleCancelToolCall(commandId: string): Promise<void> {
+    this.logger(`[CANCEL-TOOL-CALL] Cancelling command: ${commandId}`);
+    
+    try {
+      const command = this.activityStore.getCommand(commandId);
+      if (!command) {
+        vscode.window.showErrorMessage(`Command not found: ${commandId}`);
+        return;
+      }
+
+      if (command.status !== 'pending_confirmation') {
+        vscode.window.showWarningMessage(`Command ${commandId} is not pending confirmation (current status: ${command.status})`);
+        return;
+      }
+
+      // 🔧 这里需要发送取消消息给CLI
+      // TODO: 实现与CLI的通信机制来发送取消
+      this.logger(`[CANCEL-TOOL-CALL] ❌ User cancelled command: ${commandId}`);
+      
+      // 🔧 直接更新状态为已取消
+      this.activityStore.endCommand(commandId, 'cancelled', {
+        error: 'User cancelled',
+        cancelledAt: Date.now()
+      });
+      
+      // 刷新UI
+      this.commandsProvider.refresh();
+      
+      vscode.window.showInformationMessage(`已取消命令: ${command.metadata.toolName || 'Tool'}`);
+      
+    } catch (error) {
+      this.logger(`[CANCEL-TOOL-CALL] Error: ${error}`);
+      vscode.window.showErrorMessage(`Failed to cancel command: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 }

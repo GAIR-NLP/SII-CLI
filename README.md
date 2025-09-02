@@ -4,6 +4,28 @@ s# SII CLI
 
 SII CLI is an interactive command-line tool developed by GAIR-NLP, specifically designed for software engineering tasks. It is an AI-powered intelligent assistant that helps developers complete various programming tasks efficiently and securely.
 
+## 📦 Standalone Executables (No Node.js Required!)
+
+**NEW**: You can now use SII CLI without installing Node.js! Download the standalone executable for your platform:
+
+| Platform | Download | Size | 
+|----------|----------|------|
+| 🐧 Linux (x64) | `sii-linux` | ~111MB |
+| 🍎 macOS (Intel) | `sii-macos` | ~75MB |
+| 🍎 macOS (Apple Silicon) | `sii-macos-arm64` | ~69MB |
+| 🪟 Windows (x64) | `sii-windows.exe` | ~125MB |
+
+### Quick Start with Executables
+
+1. **Download** the appropriate executable for your system
+2. **Make it executable** (Linux/macOS): `chmod +x sii-*`
+3. **Run directly**: `./sii-linux --help` or `sii-windows.exe --help`
+
+**No Node.js, npm, or any dependencies needed!** 🎉
+
+For detailed instructions, see: [Standalone Executables Guide](./STANDALONE_EXECUTABLES.md)
+For building instructions, see: [Build Guide](./BUILD_EXECUTABLES_GUIDE.md)
+
 ## Background
 
 The development of `sii-cli` follows a unique technological evolution:

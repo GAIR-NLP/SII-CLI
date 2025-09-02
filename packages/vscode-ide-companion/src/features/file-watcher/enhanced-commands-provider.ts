@@ -378,13 +378,9 @@ export class EnhancedCommandsProvider implements vscode.TreeDataProvider<Command
         contextValue: 'fileChange',
         collapsibleState: vscode.TreeItemCollapsibleState.None,
         command: {
-          command: 'vscode.diff',
-          title: '查看差异',
-          arguments: [
-            vscode.Uri.file(filePath + '.before'),
-            vscode.Uri.file(filePath),
-            `${this.getFileName(filePath)} - 变更对比`
-          ]
+          command: 'siiCli.showCommandDiff',
+          title: '查看文件差异',
+          arguments: [command.id]
         }
       });
     }
@@ -589,11 +585,16 @@ export class EnhancedCommandsProvider implements vscode.TreeDataProvider<Command
     return `${Math.floor(ms / 3600000)}h ${Math.floor((ms % 3600000) / 60000)}m`;
   }
 
-  private getStatusLabel(status: 'running' | 'success' | 'failed'): string {
+  private getStatusLabel(status: 'pending_confirmation' | 'awaiting_approval' | 'approved' | 'running' | 'executing' | 'success' | 'failed' | 'cancelled'): string {
     switch (status) {
+      case 'pending_confirmation': return '等待确认';
+      case 'awaiting_approval': return '等待批准';
+      case 'approved': return '已确认';
       case 'running': return '运行中';
+      case 'executing': return '执行中';
       case 'success': return '成功';
       case 'failed': return '失败';
+      case 'cancelled': return '已取消';
       default: return status;
     }
   }
@@ -612,12 +613,14 @@ export class EnhancedCommandsProvider implements vscode.TreeDataProvider<Command
     return filePath.split(/[/\\]/).pop() || filePath;
   }
 
-  private getOperationTypeLabel(operationType: 'write_file' | 'edit_file' | 'run_shell' | 'other'): string {
+  private getOperationTypeLabel(operationType: 'write_file' | 'edit_file' | 'run_shell' | 'other' | 'pending'): string {
     switch (operationType) {
       case 'write_file':
         return '创建文件';
       case 'edit_file':
         return '编辑文件';
+      case 'pending':
+        return '等待确认';
       case 'run_shell':
         return '执行命令';
       case 'other':
@@ -629,14 +632,24 @@ export class EnhancedCommandsProvider implements vscode.TreeDataProvider<Command
 
   // === 图标方法 ===
 
-  private getCommandIcon(status: 'running' | 'success' | 'failed'): vscode.ThemeIcon {
+  private getCommandIcon(status: 'pending_confirmation' | 'awaiting_approval' | 'approved' | 'running' | 'executing' | 'success' | 'failed' | 'cancelled'): vscode.ThemeIcon {
     switch (status) {
+      case 'pending_confirmation':
+        return new vscode.ThemeIcon('question', new vscode.ThemeColor('charts.yellow'));
+      case 'awaiting_approval':
+        return new vscode.ThemeIcon('clock', new vscode.ThemeColor('charts.orange'));
+      case 'approved':
+        return new vscode.ThemeIcon('check-all', new vscode.ThemeColor('charts.green'));
       case 'running':
         return new vscode.ThemeIcon('loading~spin');
+      case 'executing':
+        return new vscode.ThemeIcon('gear~spin', new vscode.ThemeColor('charts.blue'));
       case 'success':
         return new vscode.ThemeIcon('check', new vscode.ThemeColor('testing.iconPassed'));
       case 'failed':
         return new vscode.ThemeIcon('error', new vscode.ThemeColor('testing.iconFailed'));
+      case 'cancelled':
+        return new vscode.ThemeIcon('circle-slash', new vscode.ThemeColor('charts.red'));
       default:
         return new vscode.ThemeIcon('terminal');
     }

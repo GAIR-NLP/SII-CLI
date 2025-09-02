@@ -278,15 +278,11 @@ export class EnhancedFileChangesProvider implements vscode.TreeDataProvider<File
           arguments: [filePath, fileChanges]
         };
       } else {
-        // 单个文件变更的diff
+        // 🔧 修复：单个文件变更使用正确的diff显示命令
         clickCommand = {
-          command: 'vscode.diff',
-          title: '查看变更',
-          arguments: [
-            vscode.Uri.file(filePath + '.before'),
-            vscode.Uri.file(filePath),
-            `${fileName} - 变更对比`
-          ]
+          command: 'sii-cli.fileChange.showDiff',
+          title: '查看SII CLI变更',
+          arguments: [latestChange]
         };
       }
       

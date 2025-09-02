@@ -62,6 +62,14 @@ export async function activate(context: vscode.ExtensionContext) {
     fileWatcherManager = new FileWatcherManager(log, context, ideServer);
   }
 
+  // 🔧 关键修复：将fileWatcherManager设置给IDE server以支持工具调用通知
+  if (useEnhancedArchitecture && fileWatcherManager) {
+    ideServer.fileWatcherManager = fileWatcherManager as EnhancedFileWatcherManager;
+    log('✅ Enhanced File Watcher Manager connected to IDE Server for tool call notifications');
+  } else {
+    log('⚠️ Legacy File Watcher Manager does not support tool call notifications');
+  }
+
   featureManager.registerFeature(fileWatcherManager);
 
   // 激活所有功能

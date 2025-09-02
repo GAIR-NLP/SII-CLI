@@ -122,7 +122,7 @@ export class ActivityStore extends EventEmitter implements IActivityStore {
     return fullCommand;
   }
 
-  endCommand(commandId: string, status: 'success' | 'failed', metadata?: Partial<Command['metadata']>): void {
+  endCommand(commandId: string, status: 'success' | 'failed' | 'cancelled', metadata?: Partial<Command['metadata']>): void {
     const command = this.commands.get(commandId);
     if (!command) {
       this.logger(`Cannot end command: ${commandId} not found`);
@@ -470,13 +470,17 @@ export class ActivityStore extends EventEmitter implements IActivityStore {
       }
     }
     
+    // 🔧 修复：禁用自动命令创建，避免与enhanced-file-watcher-manager重复
+    // 现在由enhanced-file-watcher-manager统一管理命令创建
     // 4. 对于 CLI 源的变更，尝试创建或关联命令
     if (enhancedChange.source === 'CLI' && enhancedChange.sessionId && !enhancedChange.commandId) {
-      const commandId = this.getOrCreateCommandForCLIChange(enhancedChange);
-      if (commandId) {
-        enhancedChange.commandId = commandId;
-        this.logger(`Created/found command for CLI change: ${commandId}`);
+      // 🔧 只查找现有命令，不创建新命令
+      const existingCommandId = this.findExistingCommandForCLIChange(enhancedChange);
+      if (existingCommandId) {
+        enhancedChange.commandId = existingCommandId;
+        this.logger(`Found existing command for CLI change: ${existingCommandId}`);
       }
+      // 不再自动创建命令，由enhanced-file-watcher-manager负责
     }
     
     return enhancedChange;
@@ -563,7 +567,41 @@ export class ActivityStore extends EventEmitter implements IActivityStore {
   }
   
   /**
-   * 为 CLI 变更获取或创建命令记录 - 优化版本
+   * 🔧 新增：只查找现有命令，不创建新命令
+   */
+  private findExistingCommandForCLIChange(change: FileChange): string | undefined {
+    if (!change.sessionId || change.source !== 'CLI') {
+      return undefined;
+    }
+
+    // 查找最近的命令（缩短时间窗口到1秒）
+    const recentCommands = this.getCommands({
+      sessionId: change.sessionId,
+      limit: 5
+    }).filter(cmd => {
+      const timeDiff = Math.abs(change.timestamp - cmd.startedAt);
+      return timeDiff < 1000; // 1秒时间窗口
+    });
+
+    if (recentCommands.length > 0) {
+      // 优先选择运行中的命令，其次选择最近的命令
+      const runningCmd = recentCommands.find(cmd => cmd.status === 'running');
+      if (runningCmd) {
+        this.logger(`✅ Found running command for CLI change: ${runningCmd.text} (${runningCmd.id})`);
+        return runningCmd.id;
+      }
+
+      // 选择时间上最接近的命令
+      recentCommands.sort((a, b) => Math.abs(change.timestamp - a.startedAt) - Math.abs(change.timestamp - b.startedAt));
+      this.logger(`✅ Found recent command for CLI change: ${recentCommands[0].text} (${recentCommands[0].id})`);
+      return recentCommands[0].id;
+    }
+
+    return undefined;
+  }
+
+  /**
+   * 为 CLI 变更获取或创建命令记录 - 优化版本（已废弃，保留用于兼容性）
    * 1. 扩大查找范围，不仅限于 'running' 状态
    * 2. 基于时间窗口匹配最近的命令
    * 3. 避免创建无意义的"Auto-created"命令
@@ -675,9 +713,9 @@ export class ActivityStore extends EventEmitter implements IActivityStore {
       }
     }
 
-    // 策略2：🔧 修复：放宽时间窗口，只阻止极短时间内的重复
+    // 策略2：🔧 修复：进一步放宽时间窗口，允许正常的后续操作
     if (change.sessionId) {
-      const timeWindow = 100; // 🔧 从2000ms减少到100ms，只阻止极短时间内的重复
+      const timeWindow = 30; // 🔧 进一步缩短到30ms，只阻止几乎同时的重复
       const sessionBasedDuplicates = Array.from(this.fileChanges.values()).filter(existing =>
         existing.sessionId === change.sessionId &&
         existing.fileUri.fsPath === change.fileUri.fsPath &&
@@ -687,13 +725,13 @@ export class ActivityStore extends EventEmitter implements IActivityStore {
       );
 
       if (sessionBasedDuplicates.length > 0) {
-        this.logger(`Duplicate detected by sessionId+fileUri+time (strict): session=${change.sessionId}, file=${change.fileUri.fsPath}, time_diff=${Math.min(...sessionBasedDuplicates.map(d => Math.abs(d.timestamp - change.timestamp)))}ms`);
+        this.logger(`Duplicate detected by sessionId+fileUri+time (very strict): session=${change.sessionId}, file=${change.fileUri.fsPath}, time_diff=${Math.min(...sessionBasedDuplicates.map(d => Math.abs(d.timestamp - change.timestamp)))}ms`);
         return true;
       }
     }
 
-    // 策略3：🔧 修复：进一步缩短紧急去重时间窗口
-    const emergencyTimeWindow = 50; // 🔧 从500ms减少到50ms，只阻止几乎同时的重复
+    // 策略3：🔧 修复：极短紧急去重时间窗口，只阻止真正的重复
+    const emergencyTimeWindow = 20; // 🔧 进一步缩短到20ms，只阻止真正同时的重复
     const emergencyDuplicates = Array.from(this.fileChanges.values()).filter(existing =>
       existing.fileUri.fsPath === change.fileUri.fsPath &&
       existing.changeType === change.changeType &&
@@ -702,7 +740,7 @@ export class ActivityStore extends EventEmitter implements IActivityStore {
     );
 
     if (emergencyDuplicates.length > 0) {
-      this.logger(`Duplicate detected by emergency dedupe (very strict): file=${change.fileUri.fsPath}, time_diff=${Math.min(...emergencyDuplicates.map(d => Math.abs(d.timestamp - change.timestamp)))}ms`);
+      this.logger(`Duplicate detected by emergency dedupe (ultra strict): file=${change.fileUri.fsPath}, time_diff=${Math.min(...emergencyDuplicates.map(d => Math.abs(d.timestamp - change.timestamp)))}ms`);
       return true;
     }
 

@@ -7,8 +7,8 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import {
-    isInitializeRequest,
-    type JSONRPCNotification,
+  isInitializeRequest,
+  type JSONRPCNotification,
 } from '@modelcontextprotocol/sdk/types.js';
 import express, { Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
@@ -18,14 +18,15 @@ import * as net from 'node:net';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
+import type { EnhancedFileWatcherManager } from './features/file-watcher/enhanced-file-watcher-manager.js';
 import { OperationDeduplicator } from './features/file-watcher/operation-deduplicator.js';
 import {
-    SIIEnhancedFileChange,
-    SIIFileChangeNotification,
-    SIIFileChangeRequest,
-    SIIFileChangeResponse
+  SIIEnhancedFileChange,
+  SIIFileChangeNotification,
+  SIIFileChangeRequest,
+  SIIFileChangeResponse
 } from './features/file-watcher/sii-cli-types.js';
-import { ChangeSource } from './features/file-watcher/types.js';
+import { ChangeSource, FileChangeType } from './features/file-watcher/types.js';
 import { RecentFilesManager } from './recent-files-manager.js';
 import { VSCodeDiffService } from './services/vscode-diff-service.js';
 
@@ -39,6 +40,20 @@ interface FileChangeEvent {
   diff?: string;
   originalContent?: string;
   newContent?: string;
+  metadata?: Record<string, any>;
+}
+
+// 工具调用事件类型定义（本地定义，对应core包中的ToolCallNotificationEvent）
+interface ToolCallEvent {
+  callId: string;
+  sessionId?: string;
+  toolName: string;
+  status: 'started' | 'awaiting_approval' | 'approved' | 'cancelled' | 'executing' | 'completed' | 'failed';
+  timestamp: number;
+  parameters?: Record<string, any>;
+  result?: any;
+  error?: string;
+  durationMs?: number;
   metadata?: Record<string, any>;
 }
 
@@ -129,6 +144,7 @@ export class IDEServer {
   private log: (message: string) => void;
   private fileChangeEmitter: vscode.EventEmitter<SIIEnhancedFileChange> = new vscode.EventEmitter();
   private diffService: VSCodeDiffService | undefined;
+  public fileWatcherManager: EnhancedFileWatcherManager | undefined;
 
   // 公开文件变化事件供其他组件监听
   readonly onSIIFileChange = this.fileChangeEmitter.event;
@@ -139,10 +155,14 @@ export class IDEServer {
   // 旧的操作ID机制（保留用于兼容性）
   private processedOperations = new Set<string>();
 
+  // 移除复杂的去重机制，通过统一事件源解决重复问题
+
   constructor(log: (message: string) => void) {
     this.log = log;
     this.operationDeduplicator = new OperationDeduplicator(log);
   }
+
+  // 移除复杂的去重方法，通过统一事件源解决重复问题
 
   /**
    * 获取当前IDE服务器端口
@@ -157,7 +177,7 @@ export class IDEServer {
     
     // 如果服务器未运行，尝试从文件读取
     try {
-      const portFile = path.join(os.tmpdir(), 'sii-cli-ide-port');
+      const portFile = path.join(vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? process.cwd(), '.sii', 'ide-port');
       if (fs.existsSync(portFile)) {
         const portStr = fs.readFileSync(portFile, 'utf8').trim();
         const port = parseInt(portStr, 10);
@@ -178,7 +198,7 @@ export class IDEServer {
 
     // 清理可能存在的旧端口文件
     try {
-      const portFile = path.join(os.tmpdir(), 'sii-cli-ide-port');
+      const portFile = path.join(vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? process.cwd(), '.sii', 'ide-port');
       if (fs.existsSync(portFile)) {
         fs.unlinkSync(portFile);
         this.log(`Cleaned up old port file: ${portFile}`);
@@ -260,7 +280,7 @@ export class IDEServer {
       }
 
       try {
-        // 拦截MCP通知 - 检查是否是文件变化通知
+        // 拦截MCP通知 - 检查是否是文件变化通知或工具调用通知
         if (req.body && req.body.method === 'ide/fileChanged') {
           this.log(`[MCP-INTERCEPT] Intercepted file change notification: ${JSON.stringify(req.body.params)}`);
           
@@ -286,6 +306,11 @@ export class IDEServer {
               // 重复操作，直接跳过，不进行后续处理
             } else {
               this.log(`[MCP-INTERCEPT] Processing new MCP operation (${deduplicationResult.operationKey}) for file: ${fileChangeEvent.filePath}`);
+
+              // 🔧 Linus式修复：MCP拦截只收集数据，不发射事件
+              // 数据会通过SII通知统一处理，避免重复事件
+              this.log(`[MCP-INTERCEPT] Data collected, will be processed via SII notification: ${fileChangeEvent.filePath}`);
+
               // 🔧 调试：检查原始内容数据
               this.log(`[MCP-INTERCEPT] Original content available: ${!!fileChangeEvent.originalContent} (${fileChangeEvent.originalContent?.length || 0} chars)`);
               this.log(`[MCP-INTERCEPT] New content available: ${!!fileChangeEvent.newContent} (${fileChangeEvent.newContent?.length || 0} chars)`);
@@ -333,6 +358,24 @@ export class IDEServer {
             
           } catch (error) {
             this.log(`[MCP-INTERCEPT] Error processing intercepted notification: ${error}`);
+          }
+        }
+
+        // 🔧 处理工具调用通知
+        if (req.body && req.body.method === 'ide/toolCalled') {
+          this.log(`[MCP-INTERCEPT] Intercepted tool call notification: ${JSON.stringify(req.body.params)}`);
+          
+          try {
+            const toolCallEvent: ToolCallEvent = req.body.params;
+            
+            // 发送工具调用事件给增强文件监视器
+            if (this.fileWatcherManager) {
+              await this.fileWatcherManager.handleToolCallEvent(toolCallEvent);
+            }
+            
+            this.log(`[MCP-INTERCEPT] Successfully processed tool call event: ${toolCallEvent.callId} (${toolCallEvent.status})`);
+          } catch (error) {
+            this.log(`[MCP-INTERCEPT] Error processing tool call notification: ${error}`);
           }
         }
         
@@ -522,35 +565,32 @@ export class IDEServer {
             this.processedOperations.add(operationId);
           }
 
-          const siiNotification: SIIFileChangeNotification = {
-          type: 'sii-cli-file-change',
-          sessionId: `cli-diff-session-${Date.now()}`,
-          timestamp: Date.now(),
-          status: 'complete',
-          command: {
-            full: `SII CLI ${operation} operation`,
-            operation: operation === 'create' ? 'WriteFile' : operation === 'modify' ? 'EditFile' : 'DeleteFile',
-            workingDirectory: process.cwd()
-          },
-          changes: [{
-            filePath: filePath,
-            relativePath: filePath.replace(process.cwd(), '').slice(1) || filePath,
-            type: operation === 'create' ? 'created' as any : operation === 'modify' ? 'modified' as any : 'deleted' as any,
-            reason: `SII CLI ${operation} operation via diff API`,
-            diff: originalContent && newContent ? {
-              before: originalContent,
-              after: newContent
-            } : undefined,
-            stats: {
-              size: newContent?.length || originalContent?.length || 0,
-              modifiedTime: Date.now()
-            }
-          }]
-        };
+          // 🔧 Linus式修复：直接发射事件，不通过SII通知处理
+          // 避免重复处理导致的双重命令创建
+          const tempSessionId = `cli-diff-session-${Date.now()}`;
 
-          this.log(`[DIFF] Recording file change to history: ${filePath}`);
-          this.handleSIIFileChangeNotification(siiNotification);
-          this.log(`[DIFF] Diff displayed and recorded for file: ${filePath}`);
+          const enhancedChange: SIIEnhancedFileChange = {
+            base: {
+              filePath: filePath,
+              changeType: operation === 'create' ? FileChangeType.CREATED : operation === 'modify' ? FileChangeType.MODIFIED : FileChangeType.DELETED,
+              timestamp: Date.now(),
+              source: ChangeSource.SII_CLI
+            },
+            siiContext: {
+              sessionId: tempSessionId,
+              command: `SII CLI ${operation} operation`,
+              operation: operation === 'create' ? 'WriteFile' : operation === 'modify' ? 'EditFile' : 'DeleteFile',
+              diff: (originalContent !== undefined && newContent !== undefined) ? {
+                before: originalContent,
+                after: newContent
+              } : undefined,
+              reason: `SII CLI ${operation} operation via diff API`
+            }
+          };
+
+          this.log(`[DIFF-API] 📨 Firing enhanced file change event for: ${filePath}`);
+          this.fileChangeEmitter.fire(enhancedChange);
+          this.log(`[DIFF-API] ✅ Event fired directly, avoiding duplicate processing`);
         } else {
           this.log(`[DIFF] Diff displayed (duplicate operation skipped) for file: ${filePath}`);
         }
@@ -727,9 +767,17 @@ export class IDEServer {
       if (address && typeof address !== 'string') {
         const actualPort = address.port;
 
-        // 只写入端口信息到临时文件（CLI工具读取）
+        // 只写入端口信息到.sii目录（CLI工具读取）
         try {
-          const portFile = path.join(os.tmpdir(), 'sii-cli-ide-port');
+          const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? process.cwd();
+          const siiDir = path.join(workspaceRoot, '.sii');
+          const portFile = path.join(siiDir, 'ide-port');
+          
+          // 确保.sii目录存在
+          if (!fs.existsSync(siiDir)) {
+            fs.mkdirSync(siiDir, { recursive: true });
+          }
+          
           fs.writeFileSync(portFile, actualPort.toString(), 'utf8');
           this.log(`✅ IDE server listening on port ${actualPort}, written to ${portFile}`);
           
@@ -809,7 +857,10 @@ export class IDEServer {
     for (let i = 0; i < notification.changes.length; i++) {
       const change = notification.changes[i];
       this.log(`   - Change ${i + 1}: ${change.filePath} (${change.type})`);
-      
+
+      // 🔧 Linus式修复：SII通知是权威事件源，不需要去重
+      // 如果有重复，说明其他路径有问题，应该修复其他路径而不是在这里去重
+
       const enhancedChange: SIIEnhancedFileChange = {
         base: {
           filePath: change.filePath,
@@ -825,7 +876,7 @@ export class IDEServer {
           reason: change.reason
         }
       };
-      
+
       // 发射文件变化事件
       this.log(`📨 Firing enhanced file change event for: ${change.filePath}`);
       this.fileChangeEmitter.fire(enhancedChange);
@@ -856,7 +907,7 @@ export class IDEServer {
 
     // 清理端口文件
     try {
-      const portFile = path.join(os.tmpdir(), 'sii-cli-ide-port');
+      const portFile = path.join(vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? process.cwd(), '.sii', 'ide-port');
       if (fs.existsSync(portFile)) {
         fs.unlinkSync(portFile);
         this.log(`Cleaned up port file: ${portFile}`);

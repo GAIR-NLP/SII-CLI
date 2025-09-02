@@ -8,13 +8,13 @@ import { Content } from '@google/genai';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import {
-  afterAll,
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
+    afterAll,
+    afterEach,
+    beforeEach,
+    describe,
+    expect,
+    it,
+    vi,
 } from 'vitest';
 import { LogEntry, Logger, MessageSenderType } from './logger.js';
 
@@ -97,7 +97,7 @@ describe('Logger', () => {
   });
 
   describe('initialize', () => {
-    it('should create .gemini directory and an empty log file if none exist', async () => {
+    it('should create .sii directory and an empty log file if none exist', async () => {
       const dirExists = await fs
         .access(TEST_GEMINI_DIR)
         .then(() => true)

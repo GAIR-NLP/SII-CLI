@@ -5,7 +5,7 @@
  */
 
 import { Box, Text } from 'ink';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { Colors } from '../colors.js';
 import { Key, useKeypress } from '../hooks/useKeypress.js';
 
@@ -13,8 +13,6 @@ interface SIILoginPromptProps {
   onSubmit: (
     username: string,
     password: string,
-    baseUrl: string,
-    model: string,
   ) => void | Promise<void>;
   onCancel: () => void;
   errorMessage?: string;
@@ -27,25 +25,16 @@ export function SIILoginPrompt({
 }: SIILoginPromptProps): React.JSX.Element {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [baseUrl, setBaseUrl] = useState('https://hk.opensii.ai/backend');
-  const [model, setModel] = useState('');
   const [currentField, setCurrentField] = useState<
-    'username' | 'password' | 'baseUrl' | 'model'
+    'username' | 'password'
   >('username');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Per-field cursor positions for richer editing (left/right/home/end/delete)
   const [usernameCursor, setUsernameCursor] = useState(0);
   const [passwordCursor, setPasswordCursor] = useState(0);
-  const [baseUrlCursor, setBaseUrlCursor] = useState(0);
-  const [modelCursor, setModelCursor] = useState(0);
 
-  type Field = 'username' | 'password' | 'baseUrl' | 'model';
-
-  // Initialize baseUrl cursor to end on mount (since baseUrl has a default)
-  useEffect(() => {
-    setBaseUrlCursor(baseUrl.length);
-  }, []);
+  type Field = 'username' | 'password';
 
   const getValueForField = (field: Field): string => {
     switch (field) {
@@ -53,10 +42,6 @@ export function SIILoginPrompt({
         return username;
       case 'password':
         return password;
-      case 'baseUrl':
-        return baseUrl;
-      case 'model':
-        return model;
     }
   };
 
@@ -68,12 +53,6 @@ export function SIILoginPrompt({
       case 'password':
         setPassword(value);
         break;
-      case 'baseUrl':
-        setBaseUrl(value);
-        break;
-      case 'model':
-        setModel(value);
-        break;
     }
   };
 
@@ -83,28 +62,20 @@ export function SIILoginPrompt({
         return usernameCursor;
       case 'password':
         return passwordCursor;
-      case 'baseUrl':
-        return baseUrlCursor;
-      case 'model':
-        return modelCursor;
     }
   };
 
   const setCursorForField = (field: Field, pos: number) => {
-    const len = getValueForField(field).length;
-    const clamped = Math.max(0, Math.min(pos, len));
+    // 不要用当前值的长度来限制光标位置，因为在字符输入过程中
+    // 新的字符串长度可能还没有反映到 getValueForField 中
+    // 只确保光标位置不为负数，上限检查在渲染时处理
+    const clamped = Math.max(0, pos);
     switch (field) {
       case 'username':
         setUsernameCursor(clamped);
         break;
       case 'password':
         setPasswordCursor(clamped);
-        break;
-      case 'baseUrl':
-        setBaseUrlCursor(clamped);
-        break;
-      case 'model':
-        setModelCursor(clamped);
         break;
     }
   };
@@ -203,20 +174,13 @@ export function SIILoginPrompt({
           moveFocusTo('password');
           return;
         } else if (currentField === 'password') {
-          moveFocusTo('baseUrl');
-          return;
-        } else if (currentField === 'baseUrl') {
-          moveFocusTo('model');
-          return;
-        } else if (currentField === 'model') {
+          // 简化后只有两个字段，密码后直接提交
           if (username.trim() && password.trim()) {
             setIsSubmitting(true);
             try {
               const result = onSubmit(
                 username.trim(),
                 password.trim(),
-                baseUrl.trim(),
-                model.trim(),
               );
               // 如果返回 Promise，等待完成
               if (result instanceof Promise) {
@@ -266,10 +230,6 @@ export function SIILoginPrompt({
         if (currentField === 'username') {
           moveFocusTo('password');
         } else if (currentField === 'password') {
-          moveFocusTo('baseUrl');
-        } else if (currentField === 'baseUrl') {
-          moveFocusTo('model');
-        } else if (currentField === 'model') {
           moveFocusTo('username');
         }
         return;
@@ -277,13 +237,9 @@ export function SIILoginPrompt({
 
       if (key.name === 'up') {
         if (currentField === 'username') {
-          moveFocusTo('model');
+          moveFocusTo('password');
         } else if (currentField === 'password') {
           moveFocusTo('username');
-        } else if (currentField === 'baseUrl') {
-          moveFocusTo('password');
-        } else if (currentField === 'model') {
-          moveFocusTo('baseUrl');
         }
         return;
       }
@@ -291,14 +247,19 @@ export function SIILoginPrompt({
       if (key.name === 'left') {
         const field = currentField;
         const cursor = getCursorForField(field);
-        setCursorForField(field, cursor - 1);
+        if (cursor > 0) {
+          setCursorForField(field, cursor - 1);
+        }
         return;
       }
 
       if (key.name === 'right') {
         const field = currentField;
+        const value = getValueForField(field);
         const cursor = getCursorForField(field);
-        setCursorForField(field, cursor + 1);
+        if (cursor < value.length) {
+          setCursorForField(field, cursor + 1);
+        }
         return;
       }
 
@@ -337,15 +298,11 @@ export function SIILoginPrompt({
       currentField,
       username,
       password,
-      baseUrl,
-      model,
       onSubmit,
       onCancel,
       isSubmitting,
-    usernameCursor,
-    passwordCursor,
-    baseUrlCursor,
-    modelCursor,
+      usernameCursor,
+      passwordCursor,
     ],
   );
 
@@ -417,26 +374,7 @@ export function SIILoginPrompt({
         </Box>
   <Box flexGrow={1}>{renderField('password', password, { mask: true })}</Box>
       </Box>
-      <Box marginTop={1} flexDirection="row">
-        <Box width={12}>
-          <Text
-            color={currentField === 'baseUrl' ? Colors.AccentBlue : Colors.Gray}
-          >
-            Server URL:
-          </Text>
-        </Box>
-  <Box flexGrow={1}>{renderField('baseUrl', baseUrl)}</Box>
-      </Box>
-      <Box marginTop={1} flexDirection="row">
-        <Box width={12}>
-          <Text
-            color={currentField === 'model' ? Colors.AccentBlue : Colors.Gray}
-          >
-            Model:
-          </Text>
-        </Box>
-  <Box flexGrow={1}>{renderField('model', model)}</Box>
-      </Box>
+
       {errorMessage && (
         <Box marginTop={1}>
           <Text color={Colors.AccentRed}>Error: {errorMessage}</Text>

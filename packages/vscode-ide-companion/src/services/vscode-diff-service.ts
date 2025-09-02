@@ -21,7 +21,7 @@ export interface DiffOptions {
 export class VSCodeDiffService {
   private diffProvider: SIIDiffProvider;
   private logger: (message: string) => void;
-  // 🔧 临时重新启用以修复远程文件系统问题
+  // 🔧 精确控制：根据标题区分空白弹窗和正确弹窗
   private readonly DISABLE_LEGACY_DIFF = false;
 
   constructor(logger: (message: string) => void) {
@@ -50,11 +50,17 @@ export class VSCodeDiffService {
     newContent?: string,
     options?: DiffOptions
   ): Promise<void> {
-    // 🔧 禁用故障的"SII CLI Modified"弹窗
-    if (this.DISABLE_LEGACY_DIFF) {
-      this.logger(`[LEGACY-DIFF] Disabled: ${filePath} - using enhanced diff system instead`);
+    // 🔧 精确禁用：只禁用空白弹窗，保留"SII CLI Changes"弹窗
+    const title = options?.title || `${path.basename(filePath)} (SII CLI Modified)`;
+    const isBlankPopup = title.includes('(SII CLI Modified)') || title.includes('(SII CLI Edited)');
+    const isCorrectPopup = title.includes('SII CLI Changes');
+
+    if (isBlankPopup && !isCorrectPopup) {
+      this.logger(`[LEGACY-DIFF] Disabled blank popup: ${title} for ${filePath}`);
       return;
     }
+
+    this.logger(`[DIFF] Showing diff: ${title} for ${filePath}`);
 
     try {
       // 存储原始内容到虚拟文档
@@ -62,13 +68,14 @@ export class VSCodeDiffService {
       
       // 目标文件URI（修改后的内容）
       let targetUri: vscode.Uri;
-      if (newContent) {
+      if (newContent !== undefined) {
         // 如果提供了新内容，创建临时虚拟文档
         targetUri = this.createTempContentUri(filePath, newContent);
       } else {
-        // 🔧 修复：正确处理远程文件系统URI
+        // 🔧 修复：正确处理远程文件系统URI，特别是新文件创建场景
         try {
-          // 尝试通过VSCode工作区获取正确的URI
+          // 对于新文件创建（originalContent为空字符串），文件可能还不存在
+          // 先检查文件是否存在
           const workspaceFolder = vscode.workspace.getWorkspaceFolder(vscode.Uri.file(filePath));
           if (workspaceFolder) {
             // 计算相对路径并使用工作区URI
@@ -78,9 +85,23 @@ export class VSCodeDiffService {
             // 回退到直接文件URI
             targetUri = vscode.Uri.file(filePath);
           }
+
+          // 🔧 新增：对于新文件创建，如果文件不存在，使用虚拟文档
+          if (originalContent === '') {
+            // 这是新文件创建，尝试读取文件内容，如果失败则使用空内容
+            try {
+              const document = await vscode.workspace.openTextDocument(targetUri);
+              // 文件存在，使用实际文件URI
+            } catch (error) {
+              // 文件不存在，创建虚拟文档
+              this.logger(`New file does not exist yet, using virtual document: ${filePath}`);
+              targetUri = this.createTempContentUri(filePath, '');
+            }
+          }
         } catch (error) {
-          this.logger(`Warning: Failed to resolve workspace URI for ${filePath}, using file URI: ${error}`);
-          targetUri = vscode.Uri.file(filePath);
+          this.logger(`Warning: Failed to resolve workspace URI for ${filePath}, using virtual document: ${error}`);
+          // 对于新文件，使用虚拟文档作为回退
+          targetUri = this.createTempContentUri(filePath, originalContent === '' ? '' : 'Error reading file');
         }
       }
 
@@ -133,16 +154,20 @@ export class VSCodeDiffService {
     newContent: string,
     options?: DiffOptions
   ): Promise<void> {
-    // 🔧 禁用故障的"SII CLI Modified"弹窗
-    if (this.DISABLE_LEGACY_DIFF) {
-      this.logger(`[LEGACY-DIFF] Disabled creation diff: ${filePath} - using enhanced diff system instead`);
+    // 🔧 精确禁用：只禁用空白的"SII CLI Created"弹窗
+    const title = options?.title || `${path.basename(filePath)} (Created by AI)`;
+    const isBlankCreationPopup = title.includes('SII CLI Created') || title.includes('Created by AI') || title.includes('Created by SII CLI');
+    const isCorrectPopup = title.includes('SII CLI Changes');
+
+    if (isBlankCreationPopup && !isCorrectPopup) {
+      this.logger(`[LEGACY-DIFF] Disabled blank creation popup: ${title} for ${filePath}`);
       return;
     }
 
-    await this.showFileDiff(filePath, '', newContent, {
-      ...options,
-      title: options?.title || `${path.basename(filePath)} (Created by AI)`
-    });
+    this.logger(`[DIFF] Showing creation diff: ${title} for ${filePath}`);
+
+    // 🔧 修复：保持原始标题，不要重新设置为"Created by AI"
+    await this.showFileDiff(filePath, '', newContent, options);
   }
 
   /**

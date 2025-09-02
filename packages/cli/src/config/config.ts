@@ -83,7 +83,8 @@ export interface CliArgs {
   experimentalAcp: boolean | undefined;
   extensions: string[] | undefined;
   listExtensions: boolean | undefined;
-  ideMode: boolean | undefined;
+  ideMode?: boolean | undefined;
+  noIdeMode?: boolean | undefined;
   openaiLogging: boolean | undefined;
   openaiApiKey: string | undefined;
   openaiBaseUrl: string | undefined;
@@ -309,13 +310,23 @@ export async function loadCliConfig(
     );
 
   const ideMode =
-    (argv.ideMode ?? settings.ideMode ?? false) &&
-    process.env.TERM_PROGRAM === 'vscode' &&
-    !process.env.SANDBOX;
+    (process.env.TERM_PROGRAM === 'vscode' && !process.env.SANDBOX) &&
+    !(argv.noIdeMode ?? settings.noIdeMode ?? false);
+
+  if (debugMode) {
+    console.log('[CONFIG] IDE Mode Analysis:');
+    console.log(`  - TERM_PROGRAM: ${process.env.TERM_PROGRAM}`);
+    console.log(`  - SANDBOX: ${process.env.SANDBOX}`);
+    console.log(`  - noIdeMode: ${argv.noIdeMode ?? settings.noIdeMode ?? false}`);
+    console.log(`  - Final ideMode: ${ideMode}`);
+  }
 
   let ideClient: IdeClient | undefined;
   if (ideMode) {
+    // console.log('[CONFIG] Creating IdeClient - tool call notifications will be available');
     ideClient = new IdeClient();
+  } else {
+    // console.log('[CONFIG] IdeClient not created - tool call notifications will be lost');
   }
 
   const allExtensions = annotateActiveExtensions(

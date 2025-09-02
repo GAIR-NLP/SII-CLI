@@ -69,7 +69,7 @@ export class SIIWebSearchTool extends BaseTool<
       },
     );
 
-  const siiBase = process.env.SII_BASE_URL || 'https://hk.opensii.ai/backend';
+  const siiBase = process.env.SII_BASE_URL || 'https://www.opensii.ai/backend';
   this.siiClient = new SIIClient(this.config, siiBase);
   this.ensureValidToken = this.siiClient.ensureValidToken.bind(this.siiClient);
   this.makeRequestWithRetry = this.siiClient.makeRequestWithRetry.bind(this.siiClient);

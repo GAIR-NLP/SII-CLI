@@ -1,0 +1,402 @@
+name: Build Cross-Platform Executables
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v1
+        with:
+          bun-version: latest
+          
+      - name: Install dependencies
+        run: |
+          bun install
+          npm run build
+          
+      - name: Build Windows executable with icon
+        run: |
+          # 确保目录存在
+          if (!(Test-Path "dist")) { New-Item -ItemType Directory -Path "dist" }
+          
+          # 修复 bundle 文件
+          $content = Get-Content "bundle/sii.js" -Raw
+          $content = $content -replace '^#!.*\n', ''
+          
+          # 处理重复的 createRequire 导入
+          $lines = $content -split '\n'
+          $fixedLines = @()
+          $createRequireFound = $false
+          
+          foreach ($line in $lines) {
+            if ($line -match 'import \{ createRequire \} from ["\']module["\']') {
+              if ($createRequireFound) {
+                continue
+              } else {
+                $createRequireFound = $true
+              }
+            }
+            $fixedLines += $line
+          }
+          
+          $fixedContent = $fixedLines -join "`n"
+          Set-Content -Path "dist/sii-fixed.js" -Value $fixedContent
+          
+          # 构建带图标的 Windows 可执行文件
+          bun build dist/sii-fixed.js --compile --target=bun-windows-x64 --outfile=dist/sii-windows.exe --windows-icon=packages/vscode-ide-companion/assets/icon.png --windows-title="SII CLI" --windows-publisher="SII CLI Team" --windows-version=1.0.0.0 --windows-description="SII Command Line Interface Tool"
+          
+      - name: Create Windows installer script
+        run: |
+          @'
+          @echo off
+          echo Installing SII CLI...
+          
+          REM Create program directory
+          if not exist "%USERPROFILE%\SII-CLI" mkdir "%USERPROFILE%\SII-CLI"
+          
+          REM Copy executable
+          copy /Y "sii-windows.exe" "%USERPROFILE%\SII-CLI\sii.exe"
+          
+          REM Add to PATH for current user
+          setx PATH "%PATH%;%USERPROFILE%\SII-CLI"
+          
+          REM Create desktop shortcut
+          powershell -Command "$WshShell = New-Object -comObject WScript.Shell; $Shortcut = $WshShell.CreateShortcut('%USERPROFILE%\Desktop\SII CLI.lnk'); $Shortcut.TargetPath = '%USERPROFILE%\SII-CLI\sii.exe'; $Shortcut.Save()"
+          
+          echo Installation completed!
+          echo You can now:
+          echo 1. Double-click the desktop shortcut
+          echo 2. Run 'sii' from any command prompt
+          pause
+          '@ | Out-File -FilePath "dist/install-windows.bat" -Encoding ASCII
+          
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: sii-windows
+          path: |
+            dist/sii-windows.exe
+            dist/install-windows.bat
+
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v1
+        with:
+          bun-version: latest
+          
+      - name: Install dependencies
+        run: |
+          bun install
+          npm run build
+          
+      - name: Build macOS executables
+        run: |
+          mkdir -p dist
+          
+          # 修复 bundle 文件
+          sed '1d' bundle/sii.js > temp.js
+          
+          # 处理重复导入
+          awk '
+          /import \{ createRequire \} from ["\x27]module["\x27]/ {
+            if (!seen) {
+              print $0
+              seen = 1
+            }
+            next
+          }
+          { print }
+          ' temp.js > dist/sii-fixed.js
+          
+          rm temp.js
+          
+          # 构建 macOS 可执行文件
+          bun build dist/sii-fixed.js --compile --target=bun-darwin-x64 --outfile=dist/sii-macos-intel
+          bun build dist/sii-fixed.js --compile --target=bun-darwin-arm64 --outfile=dist/sii-macos-apple-silicon
+          
+      - name: Create macOS app bundles
+        run: |
+          # 为 Intel Mac 创建 app bundle
+          create_app_bundle() {
+            local executable=$1
+            local app_name=$2
+            
+            mkdir -p "dist/${app_name}.app/Contents/MacOS"
+            mkdir -p "dist/${app_name}.app/Contents/Resources"
+            
+            cp "$executable" "dist/${app_name}.app/Contents/MacOS/sii-cli"
+            chmod +x "dist/${app_name}.app/Contents/MacOS/sii-cli"
+            
+            # 转换图标为 icns 格式
+            if command -v sips &> /dev/null; then
+              sips -s format icns packages/vscode-ide-companion/assets/icon.png --out "dist/${app_name}.app/Contents/Resources/app.icns"
+            else
+              cp packages/vscode-ide-companion/assets/icon.png "dist/${app_name}.app/Contents/Resources/app.png"
+            fi
+            
+            # 创建 Info.plist
+            cat > "dist/${app_name}.app/Contents/Info.plist" << EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+              <key>CFBundleExecutable</key>
+              <string>sii-cli</string>
+              <key>CFBundleIdentifier</key>
+              <string>com.sii.cli</string>
+              <key>CFBundleName</key>
+              <string>SII CLI</string>
+              <key>CFBundleVersion</key>
+              <string>1.0</string>
+              <key>CFBundleShortVersionString</key>
+              <string>1.0</string>
+              <key>CFBundleIconFile</key>
+              <string>app</string>
+              <key>CFBundlePackageType</key>
+              <string>APPL</string>
+              <key>LSApplicationCategoryType</key>
+              <string>public.app-category.developer-tools</string>
+          </dict>
+          </plist>
+          EOF
+          }
+          
+          create_app_bundle "dist/sii-macos-intel" "SII-CLI-Intel"
+          create_app_bundle "dist/sii-macos-apple-silicon" "SII-CLI-AppleSilicon"
+          
+      - name: Create macOS installer
+        run: |
+          cat > dist/install-macos.sh << 'EOF'
+          #!/bin/bash
+          echo "Installing SII CLI for macOS..."
+          
+          # 检测处理器架构
+          if [[ $(uname -m) == "arm64" ]]; then
+              APP_NAME="SII-CLI-AppleSilicon.app"
+              echo "Detected Apple Silicon Mac"
+          else
+              APP_NAME="SII-CLI-Intel.app"
+              echo "Detected Intel Mac"
+          fi
+          
+          # 复制到 Applications 文件夹
+          if [ -d "$APP_NAME" ]; then
+              cp -R "$APP_NAME" /Applications/
+              echo "✅ Installed to Applications folder"
+              echo "You can now find 'SII CLI' in your Applications"
+          else
+              echo "❌ App bundle not found: $APP_NAME"
+              exit 1
+          fi
+          
+          # 创建命令行链接（可选）
+          sudo ln -sf "/Applications/$APP_NAME/Contents/MacOS/sii-cli" /usr/local/bin/sii 2>/dev/null || echo "Note: Command line access requires admin privileges"
+          
+          echo "✅ Installation completed!"
+          echo "You can:"
+          echo "1. Find 'SII CLI' in Applications"
+          echo "2. Run 'sii' in Terminal (if admin access was granted)"
+          EOF
+          
+          chmod +x dist/install-macos.sh
+          
+      - name: Create DMG (Optional)
+        run: |
+          # 创建一个简单的 DMG 文件
+          mkdir -p dist/dmg-contents
+          cp -R dist/*.app dist/dmg-contents/
+          cp dist/install-macos.sh dist/dmg-contents/
+          
+          # 如果有 create-dmg 工具就使用，否则跳过
+          if command -v create-dmg &> /dev/null; then
+            create-dmg \
+              --volname "SII CLI" \
+              --window-pos 200 120 \
+              --window-size 800 400 \
+              --icon-size 100 \
+              --app-drop-link 600 185 \
+              "dist/SII-CLI.dmg" \
+              "dist/dmg-contents/"
+          fi
+          
+      - name: Upload macOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: sii-macos
+          path: |
+            dist/*.app
+            dist/install-macos.sh
+            dist/SII-CLI.dmg
+
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v1
+        with:
+          bun-version: latest
+          
+      - name: Install dependencies
+        run: |
+          bun install
+          npm run build
+          
+      - name: Build Linux executable
+        run: |
+          mkdir -p dist
+          
+          # 修复 bundle 文件
+          sed '1d' bundle/sii.js > temp.js
+          
+          # 处理重复导入
+          awk '
+          /import \{ createRequire \} from ["\x27]module["\x27]/ {
+            if (!seen) {
+              print $0
+              seen = 1
+            }
+            next
+          }
+          { print }
+          ' temp.js > dist/sii-fixed.js
+          
+          rm temp.js
+          
+          # 构建 Linux 可执行文件
+          bun build dist/sii-fixed.js --compile --target=bun-linux-x64 --outfile=dist/sii-linux
+          
+      - name: Create Linux package
+        run: |
+          # 创建 .desktop 文件
+          mkdir -p dist/linux-package/usr/local/bin
+          mkdir -p dist/linux-package/usr/share/applications
+          mkdir -p dist/linux-package/usr/share/icons/hicolor/256x256/apps
+          
+          # 复制文件
+          cp dist/sii-linux dist/linux-package/usr/local/bin/sii
+          cp packages/vscode-ide-companion/assets/icon.png dist/linux-package/usr/share/icons/hicolor/256x256/apps/sii-cli.png
+          
+          # 创建 .desktop 文件
+          cat > dist/linux-package/usr/share/applications/sii-cli.desktop << EOF
+          [Desktop Entry]
+          Version=1.0
+          Type=Application
+          Name=SII CLI
+          Comment=SII Command Line Interface Tool
+          Exec=sii
+          Icon=sii-cli
+          Terminal=true
+          Categories=Development;Utility;
+          Keywords=cli;development;tools;
+          EOF
+          
+          # 创建安装脚本
+          cat > dist/install-linux.sh << 'EOF'
+          #!/bin/bash
+          echo "Installing SII CLI for Linux..."
+          
+          # 检查权限
+          if [[ $EUID -ne 0 ]]; then
+             echo "This script must be run as root (use sudo)" 
+             exit 1
+          fi
+          
+          # 复制文件
+          cp linux-package/usr/local/bin/sii /usr/local/bin/
+          cp linux-package/usr/share/applications/sii-cli.desktop /usr/share/applications/
+          cp linux-package/usr/share/icons/hicolor/256x256/apps/sii-cli.png /usr/share/icons/hicolor/256x256/apps/
+          
+          # 设置权限
+          chmod +x /usr/local/bin/sii
+          chmod 644 /usr/share/applications/sii-cli.desktop
+          chmod 644 /usr/share/icons/hicolor/256x256/apps/sii-cli.png
+          
+          # 更新图标缓存
+          if command -v update-desktop-database &> /dev/null; then
+              update-desktop-database /usr/share/applications/
+          fi
+          
+          if command -v gtk-update-icon-cache &> /dev/null; then
+              gtk-update-icon-cache /usr/share/icons/hicolor/
+          fi
+          
+          echo "✅ Installation completed!"
+          echo "You can now:"
+          echo "1. Run 'sii' from any terminal"
+          echo "2. Find 'SII CLI' in your application menu"
+          EOF
+          
+          chmod +x dist/install-linux.sh
+          
+      - name: Upload Linux artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: sii-linux
+          path: |
+            dist/sii-linux
+            dist/install-linux.sh
+            dist/linux-package/
+
+  create-release:
+    needs: [build-windows, build-macos, build-linux]
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/')
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        
+      - name: Create release packages
+        run: |
+          # 创建发布包
+          zip -r sii-cli-windows.zip sii-windows/
+          tar -czf sii-cli-macos.tar.gz sii-macos/
+          tar -czf sii-cli-linux.tar.gz sii-linux/
+          
+      - name: Create Release
+        uses: softprops/action-gh-release@v1
+        with:
+          files: |
+            sii-cli-windows.zip
+            sii-cli-macos.tar.gz
+            sii-cli-linux.tar.gz
+          body: |
+            ## 🚀 SII CLI - 跨平台发布
+            
+            ### 📦 下载说明
+            
+            **Windows 用户（推荐）:**
+            1. 下载 `sii-cli-windows.zip`
+            2. 解压后运行 `install-windows.bat` 
+            3. 完成！可以双击桌面图标或在命令行使用
+            
+            **macOS 用户:**
+            1. 下载 `sii-cli-macos.tar.gz`
+            2. 解压后运行对应你处理器的 `.app` 文件
+            3. 或运行 `install-macos.sh` 安装到系统
+            
+            **Linux 用户:**
+            1. 下载 `sii-cli-linux.tar.gz`
+            2. 解压后运行 `sudo ./install-linux.sh`
+            3. 完成！可以在终端或应用菜单中使用
+            
+            ### ✨ 新功能
+            - 🎨 自定义图标支持
+            - 📦 一键安装脚本
+            - 🖥️ 桌面快捷方式
+            - 🔧 系统集成
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

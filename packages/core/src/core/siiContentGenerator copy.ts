@@ -5,15 +5,15 @@
  */
 
 import {
-    Content,
-    CountTokensResponse,
-    EmbedContentResponse,
-    FinishReason,
-    FunctionCall,
-    FunctionResponse,
-    GenerateContentParameters,
-    GenerateContentResponse,
-    Part,
+  Content,
+  CountTokensResponse,
+  EmbedContentResponse,
+  FinishReason,
+  FunctionCall,
+  FunctionResponse,
+  GenerateContentParameters,
+  GenerateContentResponse,
+  Part,
 } from '@google/genai';
 import OpenAI from 'openai';
 import { Config } from '../config/config.js';
@@ -22,8 +22,8 @@ import { logApiResponse } from '../telemetry/loggers.js';
 import { ApiResponseEvent } from '../telemetry/types.js';
 import { AuthStatus, AuthStatusProvider } from '../types/auth.js';
 import {
-    NotificationHandler,
-    createConsoleNotificationHandler,
+  NotificationHandler,
+  createConsoleNotificationHandler,
 } from '../types/notifications.js';
 import { ContentGenerator } from './contentGenerator.js';
 
@@ -82,7 +82,7 @@ class SIIClient {
   private baseUrl: string;
   private token: string | null = null;
 
-  constructor(baseUrl: string = 'https://hk.opensii.ai/backend') {
+  constructor(baseUrl: string = 'https://www.opensii.ai/backend') {
     this.baseUrl = baseUrl;
   }
 
@@ -157,7 +157,7 @@ export class SIIContentGenerator
     this.model = model || 'gpt-4';
     this.config = config;
     this.siiBaseUrl =
-      process.env.SII_BASE_URL || 'https://hk.opensii.ai/backend';
+      process.env.SII_BASE_URL || 'https://www.opensii.ai/backend';
     this.siiClient = new SIIClient(this.siiBaseUrl);
     this.notificationHandler =
       notificationHandler || createConsoleNotificationHandler();

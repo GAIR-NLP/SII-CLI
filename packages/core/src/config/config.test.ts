@@ -8,13 +8,13 @@ import * as path from 'path';
 import { beforeEach, describe, expect, it, Mock, vi } from 'vitest';
 import { GeminiClient } from '../core/client.js';
 import {
-  AuthType,
-  createContentGeneratorConfig,
+    AuthType,
+    createContentGeneratorConfig,
 } from '../core/contentGenerator.js';
 import { GitService } from '../services/gitService.js';
 import {
-  DEFAULT_OTLP_ENDPOINT,
-  DEFAULT_TELEMETRY_TARGET,
+    DEFAULT_OTLP_ENDPOINT,
+    DEFAULT_TELEMETRY_TARGET,
 } from '../telemetry/index.js';
 import { setGeminiMdFilename as mockSetGeminiMdFilename } from '../tools/memoryTool.js';
 import { Config, ConfigParameters, SandboxConfig } from './config.js';
@@ -49,7 +49,7 @@ vi.mock('../tools/memoryTool', () => ({
   setGeminiMdFilename: vi.fn(),
   getCurrentGeminiMdFilename: vi.fn(() => 'GEMINI.md'), // Mock the original filename
   DEFAULT_CONTEXT_FILENAME: 'GEMINI.md',
-  GEMINI_CONFIG_DIR: '.gemini',
+  GEMINI_CONFIG_DIR: '.sii',
 }));
 
 vi.mock('../core/contentGenerator.js', async (importOriginal) => {

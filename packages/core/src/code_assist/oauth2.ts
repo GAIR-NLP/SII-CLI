@@ -6,10 +6,10 @@
 
 import crypto from 'crypto';
 import {
-  CodeChallengeMethod,
-  Compute,
-  Credentials,
-  OAuth2Client,
+    CodeChallengeMethod,
+    Compute,
+    Credentials,
+    OAuth2Client,
 } from 'google-auth-library';
 import * as http from 'http';
 import * as net from 'net';
@@ -23,9 +23,9 @@ import { Config } from '../config/config.js';
 import { AuthType } from '../core/contentGenerator.js';
 import { getErrorMessage } from '../utils/errors.js';
 import {
-  cacheGoogleAccount,
-  clearCachedGoogleAccount,
-  getCachedGoogleAccount,
+    cacheGoogleAccount,
+    clearCachedGoogleAccount,
+    getCachedGoogleAccount,
 } from '../utils/user_account.js';
 
 //  OAuth Client ID used to initiate OAuth2Client class.
@@ -53,7 +53,7 @@ const SIGN_IN_SUCCESS_URL =
 const SIGN_IN_FAILURE_URL =
   'https://developers.google.com/gemini-code-assist/auth_failure_gemini';
 
-const GEMINI_DIR = '.gemini';
+const GEMINI_DIR = '.sii';
 const CREDENTIAL_FILENAME = 'oauth_creds.json';
 
 /**

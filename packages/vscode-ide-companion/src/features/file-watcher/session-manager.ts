@@ -86,7 +86,7 @@ export class SessionManager implements ISessionManager {
   private readonly _onSessionChanged = new vscode.EventEmitter<{ session: Session; action: 'created' | 'activated' | 'closed' }>();
   readonly onSessionChanged = this._onSessionChanged.event;
   
-  private currentSessionId?: string;
+  private uiSelectedSessionId?: string;
   private terminalDisposables: vscode.Disposable[] = [];
   private isMonitoring = false;
   
@@ -110,8 +110,8 @@ export class SessionManager implements ISessionManager {
     
     this.activityStore.on('sessionClosed', (session) => {
       this._onSessionChanged.fire({ session, action: 'closed' });
-      // 如果关闭的是当前会话，自动切换到其他活跃会话
-      if (this.currentSessionId === session.id) {
+      // 如果关闭的是当前UI选择的会话，自动切换到其他活跃会话
+      if (this.uiSelectedSessionId === session.id) {
         this.autoSwitchToActiveSession();
       }
     });
@@ -121,12 +121,13 @@ export class SessionManager implements ISessionManager {
 
   /**
    * 仅用于UI筛选：获取用户当前选中的会话
+   * 这个方法与数据记录逻辑完全无关，只用于UI显示过滤
    */
   getSelectedSessionForUI(): Session | undefined {
-    if (!this.currentSessionId) {
+    if (!this.uiSelectedSessionId) {
       return undefined;
     }
-    return this.activityStore.getSession(this.currentSessionId);
+    return this.activityStore.getSession(this.uiSelectedSessionId);
   }
 
   /**
@@ -138,6 +139,7 @@ export class SessionManager implements ISessionManager {
 
   /**
    * 仅影响UI状态：设置用户选中的会话
+   * 这个操作不会影响数据记录逻辑，只改变UI显示过滤
    */
   setUISelectedSession(sessionId: string): void {
     const session = this.activityStore.getSession(sessionId);
@@ -146,12 +148,11 @@ export class SessionManager implements ISessionManager {
       return;
     }
 
-    const previousSessionId = this.currentSessionId;
-    this.currentSessionId = sessionId;
+    const previousSessionId = this.uiSelectedSessionId;
+    this.uiSelectedSessionId = sessionId;
     
-    // 更新会话的最后活跃时间
-    session.metadata.lastActiveAt = Date.now();
-    this.activityStore.upsertSession(session);
+    // 🔧 注意：这里不再更新会话的lastActiveAt
+    // 因为UI选择不代表会话真正活跃，只是用户想查看这个会话
     
     // 更新 VSCode 上下文变量
     this.updateContextVariables();
@@ -267,16 +268,19 @@ export class SessionManager implements ISessionManager {
     this.logger(`  - Working Directory: ${workingDirectory}`);
     this.logger(`  - Session Type: ${sessionType}`);
 
-    // 检查是否已存在相同ID的活跃会话
+    // 检查是否已存在相同ID的会话 - 新会话启动时需要处理旧会话
     const existingSession = this.activityStore.getSession(cliSessionId);
     if (existingSession) {
       this.logger(`[CREATE-CLI-SESSION] Found existing session: ${cliSessionId} (status: ${existingSession.status})`);
       
       if (existingSession.status === 'active') {
-        this.logger(`[CREATE-CLI-SESSION] ⚠️ Existing active session found, will reactivate: ${cliSessionId}`);
-        // 重新激活现有会话而不是创建新的
-        this.setUISelectedSession(cliSessionId);
-        return existingSession;
+        this.logger(`[CREATE-CLI-SESSION] 🔄 Closing old active session before creating new one: ${cliSessionId}`);
+        // 先关闭旧的活跃会话，然后创建新会话
+        this.closeSession(cliSessionId);
+        // 为了避免ID冲突，给新会话一个带时间戳的ID
+        const newSessionId = `${cliSessionId}-${Date.now()}`;
+        this.logger(`[CREATE-CLI-SESSION] Creating new session with ID: ${newSessionId}`);
+        return this.createNewCliSession(newSessionId, workingDirectory, sessionType);
       } else if (existingSession.status === 'closed') {
         this.logger(`[CREATE-CLI-SESSION] Found closed session, will create new session with new ID`);
         // 如果找到已关闭的会话，创建一个新的会话ID避免冲突
@@ -405,6 +409,10 @@ export class SessionManager implements ISessionManager {
         this.logger(`[CLOSE-SESSION] Disposed terminal: ${session.metadata.terminalId}`);
       }
     }
+
+    // 🔧 会话关闭不影响UI选择状态
+    // 用户可能想继续查看已关闭会话的历史数据
+    // UI选择状态与会话生命周期完全独立
 
     // 结束会话并同步状态
     this.activityStore.endSession(sessionId);
@@ -668,7 +676,7 @@ export class SessionManager implements ISessionManager {
       )[0];
       this.setUISelectedSession(mostRecent.id);
     } else {
-      this.currentSessionId = undefined;
+      this.uiSelectedSessionId = undefined;
       this.updateContextVariables();
     }
   }
@@ -870,15 +878,15 @@ export class SessionManager implements ISessionManager {
       
       // 检查ActivityStore中closed状态的会话，确保它们不再是当前会话
       for (const session of activitySessions) {
-        if (session.status === 'closed' && this.currentSessionId === session.id) {
-          this.logger(`[SYNC-STATES] ⚠️ Found closed session as current: ${session.id}, will clear`);
-          this.currentSessionId = undefined;
+        if (session.status === 'closed' && this.uiSelectedSessionId === session.id) {
+          this.logger(`[SYNC-STATES] ⚠️ Found closed session as UI selected: ${session.id}, will clear`);
+          this.uiSelectedSessionId = undefined;
           inconsistenciesFound = true;
         }
       }
       
-      // 如果当前会话被清空，尝试设置最近活跃的会话
-      if (!this.currentSessionId) {
+      // 如果UI选择的会话被清空，尝试设置最近活跃的会话
+      if (!this.uiSelectedSessionId) {
         const activeSessions = activitySessions.filter(s => s.status === 'active');
         if (activeSessions.length > 0) {
           const mostRecent = activeSessions.sort((a, b) => 
