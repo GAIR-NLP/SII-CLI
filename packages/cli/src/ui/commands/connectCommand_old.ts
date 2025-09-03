@@ -40,7 +40,7 @@ export const connectCommand: SlashCommand = {
     // 添加调试信息
     context.ui.addItem({ type: MessageType.INFO, text: '🔍 Starting /connect command...' }, Date.now());
 
-    const base = process.env.SII_BASE_URL || 'https://hk.opensii.ai/backend';
+    const base = process.env.SII_BASE_URL || 'https://www.opensii.ai/backend';
     const username = process.env.SII_USERNAME;
     const password = process.env.SII_PASSWORD;
     

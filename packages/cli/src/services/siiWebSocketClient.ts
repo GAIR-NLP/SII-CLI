@@ -50,7 +50,7 @@ export class SiiWebSocketClient {
 
   constructor(config: Config, opts: SiiWsClientOptions) {
     this.config = config;
-    this.siiBaseUrl = opts.baseUrl || process.env.SII_BASE_URL || 'https://hk.opensii.ai/backend';
+    this.siiBaseUrl = opts.baseUrl || process.env.SII_BASE_URL || 'https://www.opensii.ai/backend';
     this.opts = opts;
     // console.log(`[DEBUG] SiiWebSocketClient initialized with baseUrl: ${this.siiBaseUrl}`);
   }
