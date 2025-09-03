@@ -58,6 +58,7 @@
     "bench": "node packages/core/scripts/bench-runner.js",
     "clean": "node scripts/clean.js",
     "build:executables": "npm run bundle && node scripts/build-executables.js",
+    "build:macos": "node scripts/create-simple-macos-packages.js",
     "build:release": "npm run build:executables && node scripts/post-build-icon-processing.js && node scripts/create-distribution-packages.js"
   },
   "bin": {

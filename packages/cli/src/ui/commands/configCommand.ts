@@ -5,18 +5,18 @@
  */
 
 import {
-    ConfigCategory,
-    ConfigInitializer,
-    ConfigPersistenceManager,
-    ConfigScope,
-    ConfigStatusChecker,
-    FirstTimeSetupGuide,
-    formatAuthStatusDetailed,
-    getAuthErrorGuidance,
-    getAuthStatusFromGenerator,
-    getGlobalConfigAdapter,
-    SIIEnvironmentManager,
-    UserAction,
+  ConfigCategory,
+  ConfigInitializer,
+  ConfigPersistenceManager,
+  ConfigScope,
+  ConfigStatusChecker,
+  FirstTimeSetupGuide,
+  formatAuthStatusDetailed,
+  getAuthErrorGuidance,
+  getAuthStatusFromGenerator,
+  getGlobalConfigAdapter,
+  SIIEnvironmentManager,
+  UserAction,
 } from '@gair/sii-cli-core';
 import { MessageType } from '../types.js';
 import { CommandKind, SlashCommand } from './types.js';
@@ -1704,6 +1704,138 @@ export const configCommand: SlashCommand = {
             {
               type: MessageType.ERROR,
               text: `同步环境变量时出错: ${error}`,
+            },
+            Date.now(),
+          );
+        }
+      },
+    },
+    {
+      name: 'migrate-to-global',
+      description: '将现有配置迁移到全局配置目录 (~/.sii/.env)',
+      kind: CommandKind.BUILT_IN,
+      action: async (context) => {
+        try {
+          const { EnvFileManager } = await import('@gair/sii-cli-core');
+
+          // 检测现有配置
+          const detection = EnvFileManager.detectExistingConfigurations();
+
+          let statusMessage = '🔍 配置检测结果：\n\n';
+          statusMessage += `📁 全局配置 (~/.sii/.env): ${detection.hasGlobalConfig ? '✅ 存在' : '❌ 不存在'}\n`;
+          statusMessage += `📁 项目配置 (./.sii/.env): ${detection.hasProjectConfig ? '✅ 存在' : '❌ 不存在'}\n`;
+          statusMessage += `📁 旧配置 (./.env): ${detection.hasLegacyConfig ? '✅ 存在' : '❌ 不存在'}\n\n`;
+
+          if (detection.recommendations.length > 0) {
+            statusMessage += '💡 建议：\n';
+            detection.recommendations.forEach(rec => {
+              statusMessage += `  - ${rec}\n`;
+            });
+            statusMessage += '\n';
+          }
+
+          if (detection.migrationNeeded) {
+            statusMessage += '🔄 执行迁移...\n';
+            const migrationResult = await EnvFileManager.migrateToGlobalConfig();
+
+            if (migrationResult.success) {
+              statusMessage += '✅ 迁移成功！\n\n';
+              statusMessage += `📂 源文件: ${migrationResult.migratedFrom}\n`;
+              statusMessage += `📂 目标文件: ${migrationResult.migratedTo}\n`;
+              statusMessage += `📝 迁移变量: ${migrationResult.migratedVars?.join(', ')}\n\n`;
+              statusMessage += '💡 现在您可以在任何目录下使用 SII CLI！\n';
+            } else {
+              statusMessage += `❌ 迁移失败: ${migrationResult.error}\n`;
+            }
+          } else {
+            statusMessage += '✅ 无需迁移，配置已是最新状态。\n';
+          }
+
+          context.ui.addItem(
+            {
+              type: MessageType.INFO,
+              text: statusMessage,
+            },
+            Date.now(),
+          );
+        } catch (error) {
+          context.ui.addItem(
+            {
+              type: MessageType.ERROR,
+              text: `配置迁移过程中出错: ${error}`,
+            },
+            Date.now(),
+          );
+        }
+      },
+    },
+    {
+      name: 'config-status',
+      description: '显示详细的配置状态和层级信息',
+      kind: CommandKind.BUILT_IN,
+      action: async (context) => {
+        try {
+          const { EnvFileManager } = await import('@gair/sii-cli-core');
+
+          // 检测配置
+          const detection = EnvFileManager.detectExistingConfigurations();
+
+          let statusMessage = '📋 SII CLI 配置状态报告\n';
+          statusMessage += '═'.repeat(50) + '\n\n';
+
+          // 配置文件状态
+          statusMessage += '📁 配置文件状态：\n';
+          statusMessage += `  全局配置 (~/.sii/.env): ${detection.hasGlobalConfig ? '✅ 存在' : '❌ 不存在'}\n`;
+          statusMessage += `  项目配置 (./.sii/.env): ${detection.hasProjectConfig ? '✅ 存在' : '❌ 不存在'}\n`;
+          statusMessage += `  旧配置 (./.env): ${detection.hasLegacyConfig ? '✅ 存在' : '❌ 不存在'}\n\n`;
+
+          // 当前生效的配置
+          const mergedVars = EnvFileManager.getMergedSIIVariables();
+          statusMessage += '🔧 当前生效的配置：\n';
+          if (Object.keys(mergedVars).length > 0) {
+            Object.entries(mergedVars).forEach(([key, value]) => {
+              const displayValue = key.includes('PASSWORD') || key.includes('KEY') ? '***' : value;
+              statusMessage += `  ${key}: ${displayValue}\n`;
+            });
+          } else {
+            statusMessage += '  ❌ 未找到任何 SII 配置\n';
+          }
+          statusMessage += '\n';
+
+          // 配置层级说明
+          statusMessage += '📚 配置层级（优先级从高到低）：\n';
+          statusMessage += '  1. 进程环境变量 (export SII_*=...)\n';
+          statusMessage += '  2. 项目配置 (./.sii/.env)\n';
+          statusMessage += '  3. 全局配置 (~/.sii/.env)\n';
+          statusMessage += '  4. 默认值\n\n';
+
+          // 建议
+          if (detection.recommendations.length > 0) {
+            statusMessage += '💡 建议：\n';
+            detection.recommendations.forEach(rec => {
+              statusMessage += `  - ${rec}\n`;
+            });
+            statusMessage += '\n';
+          }
+
+          // 快速操作指南
+          statusMessage += '🚀 快速操作：\n';
+          statusMessage += '  - 迁移到全局配置: /config migrate-to-global\n';
+          statusMessage += '  - 重新加载配置: /config reload-env\n';
+          statusMessage += '  - 同步环境变量: /config sync-env\n';
+
+          context.ui.addItem(
+            {
+              type: MessageType.INFO,
+              text: statusMessage,
+            },
+            Date.now(),
+          );
+        } catch (error) {
+          context.ui.addItem(
+            {
+              type: MessageType.ERROR,
+              text: `获取配置状态时出错: ${error}`,
             },
             Date.now(),
           );

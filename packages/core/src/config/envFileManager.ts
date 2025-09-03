@@ -78,26 +78,39 @@ export class EnvFileManager {
    */
   static findBestEnvFilePath(startDir?: string): string {
     const workingDir = startDir || process.cwd();
-    
-    // 优先级顺序：
-    // 1. 项目根目录的 .sii/.env
-    // 2. 项目根目录的 .env
-    // 3. 用户主目录的 .env
-    
+
+    // 新的层级策略：项目配置 > 全局配置 > 默认值
+    // 1. 项目级配置：./.sii/.env (当前工作目录)
+    // 2. 全局配置：~/.sii/.env (用户主目录)
+
     const candidates = [
-      path.join(workingDir, this.GEMINI_DIR, '.env'),
-      path.join(workingDir, '.env'),
-      path.join(os.homedir(), '.env')
+      path.join(workingDir, this.GEMINI_DIR, '.env'),  // 项目级
+      this.getGlobalEnvFilePath()                       // 全局级
     ];
 
-    // 返回第一个存在的文件，如果都不存在则返回第一个候选路径
+    // 返回第一个存在的文件，如果都不存在则返回全局配置路径
     for (const candidate of candidates) {
       if (fs.existsSync(candidate)) {
         return candidate;
       }
     }
 
-    return candidates[0]; // 默认返回 .sii/.env
+    return this.getGlobalEnvFilePath(); // 默认返回全局配置路径
+  }
+
+  /**
+   * 获取全局 .env 文件路径（跨平台）
+   */
+  static getGlobalEnvFilePath(): string {
+    return path.join(os.homedir(), this.GEMINI_DIR, '.env');
+  }
+
+  /**
+   * 获取项目级 .env 文件路径
+   */
+  static getProjectEnvFilePath(projectDir?: string): string {
+    const workingDir = projectDir || process.cwd();
+    return path.join(workingDir, this.GEMINI_DIR, '.env');
   }
 
   /**
@@ -120,12 +133,13 @@ export class EnvFileManager {
   /**
    * 写入环境变量到 .env 文件
    * @param envVars 要写入的环境变量
-   * @param filePath 目标文件路径（可选）
+   * @param filePath 目标文件路径（可选，默认使用全局配置路径）
    * @param options 写入选项
    * @param options.merge 是否与现有变量合并（默认 true）
    * @param options.backup 是否创建备份（默认 true）
    * @param options.comment 文件注释
    * @param options.reloadProcess 是否立即重新加载到 process.env（默认 true）
+   * @param options.useGlobal 是否使用全局配置路径（默认 true）
    */
   static async writeEnvFile(
     envVars: Record<string, string>,
@@ -135,11 +149,21 @@ export class EnvFileManager {
       backup?: boolean;
       comment?: string;
       reloadProcess?: boolean;
+      useGlobal?: boolean;
     } = {}
   ): Promise<EnvFileResult> {
     try {
-      const targetPath = filePath || this.findBestEnvFilePath();
-      const { merge = true, backup = true, comment, reloadProcess = true } = options;
+      const { merge = true, backup = true, comment, reloadProcess = true, useGlobal = true } = options;
+
+      // 确定目标路径：优先使用指定路径，否则根据 useGlobal 选择全局或项目路径
+      let targetPath: string;
+      if (filePath) {
+        targetPath = filePath;
+      } else if (useGlobal) {
+        targetPath = this.getGlobalEnvFilePath();
+      } else {
+        targetPath = this.getProjectEnvFilePath();
+      }
 
       // 确保目录存在
       const dir = path.dirname(targetPath);
@@ -315,29 +339,71 @@ export class EnvFileManager {
   }
 
   /**
-   * 获取所有 SII 环境变量（从 .env 文件和进程环境）
+   * 获取所有 SII 环境变量（层级合并：项目 > 全局 > 进程环境）
    */
   static getSIIEnvironmentVariables(envFilePath?: string): Record<string, string> {
-    const envFile = envFilePath || this.findBestEnvFilePath();
-    const fileVars = this.readEnvFile(envFile);
-    
-    // 合并文件变量和进程环境变量，进程环境变量优先
-    const result: Record<string, string> = {};
-    
-    // 先添加文件中的 SII 变量
-    for (const [key, value] of Object.entries(fileVars)) {
-      if (key.startsWith(this.SII_PREFIX)) {
-        result[key] = value;
-      }
+    // 如果指定了特定路径，使用该路径
+    if (envFilePath) {
+      const fileVars = this.readEnvFile(envFilePath);
+      return this.mergeSIIVariables(fileVars, process.env);
     }
-    
-    // 进程环境变量覆盖文件变量
-    for (const [key, value] of Object.entries(process.env)) {
+
+    // 否则使用层级合并策略
+    return this.getMergedSIIVariables();
+  }
+
+  /**
+   * 层级合并所有 SII 环境变量
+   * 优先级：项目配置 > 全局配置 > 进程环境变量 > 默认值
+   */
+  static getMergedSIIVariables(): Record<string, string> {
+    const result: Record<string, string> = {};
+
+    // 1. 首先加载全局配置
+    const globalEnvPath = this.getGlobalEnvFilePath();
+    const globalVars = this.readEnvFile(globalEnvPath);
+    Object.assign(result, this.filterSIIVariables(globalVars));
+
+    // 2. 然后加载项目配置（覆盖全局配置）
+    const projectEnvPath = this.getProjectEnvFilePath();
+    const projectVars = this.readEnvFile(projectEnvPath);
+    Object.assign(result, this.filterSIIVariables(projectVars));
+
+    // 3. 最后加载进程环境变量（最高优先级）
+    const processVars = this.filterSIIVariables(process.env);
+    Object.assign(result, processVars);
+
+    return result;
+  }
+
+  /**
+   * 过滤出 SII 前缀的环境变量
+   */
+  private static filterSIIVariables(vars: Record<string, string | undefined>): Record<string, string> {
+    const result: Record<string, string> = {};
+    for (const [key, value] of Object.entries(vars)) {
       if (key.startsWith(this.SII_PREFIX) && value) {
         result[key] = value;
       }
     }
-    
+    return result;
+  }
+
+  /**
+   * 合并文件变量和进程环境变量
+   */
+  private static mergeSIIVariables(
+    fileVars: Record<string, string>,
+    processEnv: Record<string, string | undefined>
+  ): Record<string, string> {
+    const result: Record<string, string> = {};
+
+    // 先添加文件中的 SII 变量
+    Object.assign(result, this.filterSIIVariables(fileVars));
+
+    // 进程环境变量覆盖文件变量
+    Object.assign(result, this.filterSIIVariables(processEnv));
+
     return result;
   }
 
@@ -358,6 +424,128 @@ export class EnvFileManager {
       return {
         valid: false,
         errors: [error instanceof Error ? error.message : String(error)]
+      };
+    }
+  }
+
+  /**
+   * 检测现有配置并提供迁移建议
+   */
+  static detectExistingConfigurations(): {
+    hasGlobalConfig: boolean;
+    hasProjectConfig: boolean;
+    hasLegacyConfig: boolean;
+    migrationNeeded: boolean;
+    recommendations: string[];
+  } {
+    const globalPath = this.getGlobalEnvFilePath();
+    const projectPath = this.getProjectEnvFilePath();
+    const legacyPath = path.join(process.cwd(), '.env'); // 旧的根目录 .env
+
+    const hasGlobalConfig = fs.existsSync(globalPath);
+    const hasProjectConfig = fs.existsSync(projectPath);
+    const hasLegacyConfig = fs.existsSync(legacyPath);
+
+    const recommendations: string[] = [];
+    let migrationNeeded = false;
+
+    if (hasLegacyConfig && !hasGlobalConfig) {
+      migrationNeeded = true;
+      recommendations.push('检测到根目录的 .env 文件，建议迁移到全局配置 ~/.sii/.env');
+    }
+
+    if (!hasGlobalConfig && !hasProjectConfig) {
+      recommendations.push('未检测到任何配置文件，首次登录时将创建全局配置');
+    }
+
+    if (hasProjectConfig && hasGlobalConfig) {
+      recommendations.push('检测到项目和全局配置，项目配置将覆盖全局配置');
+    }
+
+    return {
+      hasGlobalConfig,
+      hasProjectConfig,
+      hasLegacyConfig,
+      migrationNeeded,
+      recommendations
+    };
+  }
+
+  /**
+   * 迁移现有配置到全局配置
+   */
+  static async migrateToGlobalConfig(): Promise<{
+    success: boolean;
+    migratedFrom?: string;
+    migratedTo?: string;
+    migratedVars?: string[];
+    error?: string;
+  }> {
+    try {
+      const detection = this.detectExistingConfigurations();
+
+      if (!detection.migrationNeeded) {
+        return {
+          success: false,
+          error: '无需迁移，全局配置已存在或无旧配置'
+        };
+      }
+
+      // 查找需要迁移的源文件
+      const legacyPath = path.join(process.cwd(), '.env');
+      const projectPath = this.getProjectEnvFilePath();
+
+      let sourcePath: string | undefined;
+      if (fs.existsSync(legacyPath)) {
+        sourcePath = legacyPath;
+      } else if (fs.existsSync(projectPath)) {
+        sourcePath = projectPath;
+      }
+
+      if (!sourcePath) {
+        return {
+          success: false,
+          error: '未找到需要迁移的配置文件'
+        };
+      }
+
+      // 读取源配置
+      const sourceVars = this.readEnvFile(sourcePath);
+      const siiVars = this.filterSIIVariables(sourceVars);
+
+      if (Object.keys(siiVars).length === 0) {
+        return {
+          success: false,
+          error: '源文件中未找到 SII 环境变量'
+        };
+      }
+
+      // 写入全局配置
+      const globalPath = this.getGlobalEnvFilePath();
+      const result = await this.writeEnvFile(siiVars, globalPath, {
+        merge: true,
+        backup: true,
+        comment: `SII CLI Global Configuration (migrated from ${sourcePath})`,
+        useGlobal: true
+      });
+
+      if (result.success) {
+        return {
+          success: true,
+          migratedFrom: sourcePath,
+          migratedTo: globalPath,
+          migratedVars: Object.keys(siiVars)
+        };
+      } else {
+        return {
+          success: false,
+          error: result.error
+        };
+      }
+    } catch (error) {
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : String(error)
       };
     }
   }

@@ -177,6 +177,18 @@ A: 请改用命令提示符（cmd.exe），本程序不支持 PowerShell。
     
     fs.writeFileSync(path.join(packageDir, '说明文档.txt'), readmeChineseContent);
     
+    // Ensure dist exe matches the packaged exe (addresses Windows icon/display quirks)
+    try {
+      const packagedExe = path.join(packageDir, 'sii-cli.exe');
+      const distExe = path.join(distDir, 'sii-cli-windows.exe');
+      if (fs.existsSync(packagedExe)) {
+        fs.copyFileSync(packagedExe, distExe);
+        console.log('   🔁 Replaced dist/sii-windows.exe with packaged sii-cli.exe');
+      }
+    } catch (e) {
+      console.log(`   ⚠️  Could not replace dist exe: ${e.message}`);
+    }
+    
     // Create zip package
     try {
       execSync(`cd "${distDir}" && zip -r "${zipName}" "${path.basename(packageDir)}"`, { stdio: 'inherit' });
@@ -228,17 +240,54 @@ async function createMacOSPackages() {
       // Try different methods to create DMG
       let dmgCreated = false;
       
-      // Method 1: Use create-dmg if available
+      // Method 1: Use simple zip packaging (recommended for cross-platform builds)
       try {
-        execSync('which create-dmg', { stdio: 'ignore' });
-        execSync(`create-dmg --volname "SII CLI ${arch}" --window-pos 200 120 --window-size 600 300 --icon-size 100 --icon "SII CLI.app" 175 120 --hide-extension "SII CLI.app" --app-drop-link 425 120 "${dmgPath}" "${appPath}"`, { stdio: 'inherit' });
-        dmgCreated = true;
-        console.log(`   ✅ Created: ${dmgName} (using create-dmg)`);
+        console.log('   Using simple zip packaging...');
+        execSync(`node scripts/create-simple-macos-packages.js`, { stdio: 'inherit' });
+        
+        // Check if zip was created
+        const zipName = `sii-cli-macos-${arch}-v${version}.zip`;
+        const zipPath = path.join(distDir, zipName);
+        if (fs.existsSync(zipPath)) {
+          dmgCreated = true;
+          console.log(`   ✅ Created: ${zipName} (simple zip format)`);
+        }
       } catch (e) {
-        console.log('   create-dmg not available, trying hdiutil...');
+        console.log(`   Simple zip packaging failed: ${e.message}`);
       }
       
-      // Method 2: Use hdiutil (built-in macOS tool)
+      // Method 2: Use our Python dmgbuild script (if on macOS or compatible)
+      if (!dmgCreated && process.platform === 'darwin') {
+        try {
+          // Check if we have Python venv with dmgbuild
+          const pythonPath = path.join(process.cwd(), '.venv', 'bin', 'python');
+          if (fs.existsSync(pythonPath)) {
+            execSync(`${pythonPath} scripts/create-dmg.py "${distDir}"`, { stdio: 'inherit' });
+            
+            // Check if DMG was created
+            if (fs.existsSync(dmgPath)) {
+              dmgCreated = true;
+              console.log(`   ✅ Created: ${dmgName} (using dmgbuild)`);
+            }
+          }
+        } catch (e) {
+          console.log(`   dmgbuild failed: ${e.message}`);
+        }
+      }
+      
+      // Method 3: Use create-dmg if available (macOS)
+      if (!dmgCreated && process.platform === 'darwin') {
+        try {
+          execSync('which create-dmg', { stdio: 'ignore' });
+          execSync(`create-dmg --volname "SII CLI ${arch}" --window-pos 200 120 --window-size 600 300 --icon-size 100 --icon "SII CLI.app" 175 120 --hide-extension "SII CLI.app" --app-drop-link 425 120 "${dmgPath}" "${appPath}"`, { stdio: 'inherit' });
+          dmgCreated = true;
+          console.log(`   ✅ Created: ${dmgName} (using create-dmg)`);
+        } catch (e) {
+          console.log('   create-dmg not available, trying hdiutil...');
+        }
+      }
+      
+      // Method 4: Use hdiutil (built-in macOS tool)
       if (!dmgCreated && process.platform === 'darwin') {
         try {
           const tempDmg = path.join(distDir, `temp-${arch}.dmg`);
@@ -269,14 +318,13 @@ async function createMacOSPackages() {
         }
       }
       
-      // Method 3: Create tar.gz as fallback
+      // Show platform-specific notes
       if (!dmgCreated) {
-        const tarName = `sii-cli-macos-${arch}-v${version}.tar.gz`;
-        try {
-          execSync(`cd "${distDir}" && tar -czf "${tarName}" "${path.basename(appPath)}"`, { stdio: 'inherit' });
-          console.log(`   ✅ Created: ${tarName} (fallback format)`);
-        } catch (e) {
-          console.log(`   ❌ Failed to create package for ${arch}: ${e.message}`);
+        if (process.platform === 'darwin') {
+          console.log(`   ⚠️  DMG creation failed on macOS - using zip format`);
+        } else {
+          console.log(`   ℹ️  Running on ${process.platform} - zip format provided`);
+          console.log(`   💡 For native DMG files, run this build on macOS`);
         }
       }
       
@@ -419,7 +467,7 @@ async function main() {
   
   console.log('\n💡 Distribution packages provide:');
   console.log('  Windows: One-click .zip with .bat launcher (cmd.exe only, no PowerShell)');
-  console.log('  macOS:   .dmg files for easy installation');
+  console.log('  macOS:   .zip files with ready-to-use .app bundles');
   console.log('  Linux:   .tar.gz with install script and desktop integration');
 }
 

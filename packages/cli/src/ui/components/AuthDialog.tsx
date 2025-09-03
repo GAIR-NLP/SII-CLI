@@ -8,11 +8,11 @@ import { AuthType, ConfigPersistenceManager, SII_DEFAULTS } from '@gair/sii-cli-
 import { Box, Text, useInput } from 'ink';
 import React, { useState } from 'react';
 import {
-    setOpenAIApiKey,
-    setOpenAIBaseUrl,
-    setOpenAIModel,
-    setSIICredentials,
-    validateAuthMethod,
+  setOpenAIApiKey,
+  setOpenAIBaseUrl,
+  setOpenAIModel,
+  setSIICredentials,
+  validateAuthMethod,
 } from '../../config/auth.js';
 import { LoadedSettings, SettingScope } from '../../config/settings.js';
 import { Colors } from '../colors.js';
@@ -321,16 +321,35 @@ export function AuthDialog({
           // 也设置模型环境变量
           setOpenAIModel(model);
 
-          // 持久化配置到配置文件
+          // 持久化配置到全局配置文件
           try {
-            const persistResult =
-              await ConfigPersistenceManager.persistSIIEnvironmentVariables(
+            // 优先使用 .env 文件（全局配置）
+            const { EnvFileManager } = await import('@gair/sii-cli-core');
+            const envResult = await EnvFileManager.writeEnvFile(envVars, undefined, {
+              merge: true,
+              backup: true,
+              comment: 'SII CLI Global Configuration',
+              useGlobal: true // 使用全局配置路径
+            });
+
+            let persistResult;
+            if (envResult.success) {
+              persistResult = {
+                success: true,
+                filePath: envResult.filePath,
+                content: envResult.content,
+                manualCommand: `# Global configuration saved to ${envResult.filePath}`
+              };
+            } else {
+              // 如果 .env 文件写入失败，fallback 到传统方式
+              persistResult = await ConfigPersistenceManager.persistSIIEnvironmentVariables(
                 envVars,
+                false // 不优先使用 .env 文件
               );
+            }
 
             // 立即同步所有 SII 环境变量到 process.env（确保全局一致性）
             try {
-              const { EnvFileManager } = await import('@gair/sii-cli-core');
               const syncResult = EnvFileManager.syncAllSIIVariablesToProcessEnv();
               if (syncResult.success && syncResult.syncedVars.length > 0) {
                 console.log(`[INFO] Synced ${syncResult.syncedVars.length} SII variables to process.env`);
@@ -538,7 +557,7 @@ export function AuthDialog({
       </Box>
       <Box marginTop={1}>
         <Text color={Colors.AccentBlue}>
-          {'https://github.com/GAIR-NLP/sii-cli/blob/main/README.md'}
+          {'https://www.opensii.ai'}
         </Text>
       </Box>
     </Box>

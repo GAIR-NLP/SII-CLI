@@ -9,18 +9,30 @@ import fs from 'fs';
 import path from 'path';
 
 const distDir = 'dist';
-const iconPath = 'packages/vscode-ide-companion/assets/icon.png';
+const iconPNG = 'packages/vscode-ide-companion/assets/icon.png';
+const iconICO = 'assets/icons/icon.ico'; // ICO format for Windows
+const iconICNS = 'assets/icons/icon.icns'; // ICNS format for macOS
 
 console.log('🎨 Post-processing executables for custom icons...');
 
-// Check if icon exists
-if (!fs.existsSync(iconPath)) {
-  console.log(`❌ Icon file not found: ${iconPath}`);
-  process.exit(1);
+// Check available icon formats
+function checkAvailableIcons() {
+  const icons = {
+    png: fs.existsSync(iconPNG) ? iconPNG : null,
+    ico: fs.existsSync(iconICO) ? iconICO : null,
+    icns: fs.existsSync(iconICNS) ? iconICNS : null
+  };
+  
+  console.log('📋 Available icon formats:');
+  Object.entries(icons).forEach(([format, path]) => {
+    console.log(`   ${format.toUpperCase()}: ${path || 'Not available'}`);
+  });
+  
+  return icons;
 }
 
-// For Windows: Use rcedit with automatic installation and cross-platform support
-async function processWindowsIcon() {
+// For Windows: Use rcedit with ICO format support
+async function processWindowsIcon(availableIcons) {
   const exePath = path.join(distDir, 'sii-windows.exe');
 
   if (!fs.existsSync(exePath)) {
@@ -29,6 +41,15 @@ async function processWindowsIcon() {
   }
 
   console.log('   Processing Windows executable icon...');
+  
+  // Determine which icon to use (prefer ICO format)
+  const iconToUse = availableIcons.ico || availableIcons.png;
+  if (!iconToUse) {
+    console.log('   ❌ No suitable icon format found');
+    return;
+  }
+  
+  console.log(`   Using icon: ${iconToUse}`);
 
   // Try different methods to add icon
   try {
@@ -44,7 +65,7 @@ async function processWindowsIcon() {
         rcedit = await import('rcedit');
       }
 
-      await rcedit.default(exePath, { icon: iconPath });
+      await rcedit.default(exePath, { icon: iconToUse });
       console.log('   ✅ Windows icon set using rcedit npm package');
       return;
     } catch (e) {
@@ -73,7 +94,7 @@ async function processWindowsIcon() {
         }
 
         if (rceditPath) {
-          execSync(`wine "${rceditPath}" "${exePath}" --set-icon "${iconPath}"`, { stdio: 'inherit' });
+          execSync(`wine "${rceditPath}" "${exePath}" --set-icon "${iconToUse}"`, { stdio: 'inherit' });
           console.log('   ✅ Windows icon set using wine + rcedit');
           return;
         }
@@ -103,7 +124,7 @@ async function processWindowsIcon() {
 }
 
 // For macOS: Create app bundle or use other tools
-async function processMacIcon() {
+async function processMacIcon(availableIcons) {
   const executablePaths = [
     path.join(distDir, 'sii-macos'),
     path.join(distDir, 'sii-macos-arm64')
@@ -134,15 +155,30 @@ async function processMacIcon() {
       fs.copyFileSync(exePath, path.join(macOSPath, 'sii-cli'));
       fs.chmodSync(path.join(macOSPath, 'sii-cli'), '755');
       
-      // Convert PNG to ICNS if possible
-      try {
-        execSync(`sips -s format icns "${iconPath}" --out "${path.join(resourcesPath, 'app.icns')}"`, { stdio: 'ignore' });
-        console.log(`   ✅ Created app bundle with icon: ${appPath}`);
-      } catch (e) {
-        // Fallback: just copy the PNG
-        fs.copyFileSync(iconPath, path.join(resourcesPath, 'app.png'));
-        console.log(`   ⚠️  Created app bundle with PNG icon (install sips for proper ICNS)`);
+      // Determine which icon to use
+      const iconToUse = availableIcons.icns || availableIcons.png || availableIcons.ico;
+      
+      // Convert PNG to ICNS if possible and copy icon
+      if (iconToUse) {
+        try {
+          if (iconToUse.endsWith('.png')) {
+            // Try to convert PNG to ICNS using sips (macOS only)
+            execSync(`sips -s format icns "${iconToUse}" --out "${path.join(resourcesPath, 'app.icns')}"`, { stdio: 'ignore' });
+            console.log(`   ✅ Created ICNS icon from PNG`);
+          } else if (iconToUse.endsWith('.icns')) {
+            // Copy existing ICNS file
+            fs.copyFileSync(iconToUse, path.join(resourcesPath, 'app.icns'));
+            console.log(`   ✅ Copied existing ICNS icon`);
+          }
+        } catch (e) {
+          // Fallback: just copy the original icon
+          const iconExt = path.extname(iconToUse);
+          fs.copyFileSync(iconToUse, path.join(resourcesPath, `app${iconExt}`));
+          console.log(`   ⚠️  Created app bundle with ${iconExt} icon (install sips for proper ICNS conversion)`);
+        }
       }
+      
+      console.log(`   ✅ Created app bundle: ${appPath}`);
       
       // Create Info.plist
       const infoPlist = `<?xml version="1.0" encoding="UTF-8"?>
@@ -173,7 +209,7 @@ async function processMacIcon() {
 }
 
 // For Linux: Limited options, but we can provide some guidance
-async function processLinuxIcon() {
+async function processLinuxIcon(availableIcons) {
   const exePath = path.join(distDir, 'sii-linux');
   
   if (!fs.existsSync(exePath)) {
@@ -186,13 +222,14 @@ async function processLinuxIcon() {
   console.log('   💡 Consider creating a .desktop file for desktop integration:');
   
   // Create a sample .desktop file
+  const iconForDesktop = availableIcons.png || availableIcons.ico;
   const desktopFile = `[Desktop Entry]
 Version=1.0
 Type=Application
 Name=SII CLI
 Comment=SII Command Line Interface Tool
 Exec=${path.resolve(exePath)}
-Icon=${path.resolve(iconPath)}
+Icon=${iconForDesktop ? path.resolve(iconForDesktop) : ''}
 Terminal=true
 Categories=Development;Utility;
 `;
@@ -211,9 +248,18 @@ async function main() {
     console.log('🐧 Running on Linux - limited icon options');
   }
   
-  await processWindowsIcon();
-  await processMacIcon();
-  await processLinuxIcon();
+  // Check available icon formats
+  const availableIcons = checkAvailableIcons();
+  
+  if (!availableIcons.png && !availableIcons.ico && !availableIcons.icns) {
+    console.log('\n❌ No icon files found!');
+    console.log('💡 Run "node scripts/prepare-icons.js" first to generate icon files');
+    process.exit(1);
+  }
+  
+  await processWindowsIcon(availableIcons);
+  await processMacIcon(availableIcons);
+  await processLinuxIcon(availableIcons);
   
   console.log('\n🎉 Icon processing completed!');
   console.log('\n📦 Generated files:');
