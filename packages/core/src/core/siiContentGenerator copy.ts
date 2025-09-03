@@ -26,6 +26,7 @@ import {
   createConsoleNotificationHandler,
 } from '../types/notifications.js';
 import { ContentGenerator } from './contentGenerator.js';
+import { SII_ENV_DEFAULTS } from '../config/defaults.js';
 
 // OpenAI API type definitions for logging compatibility
 interface OpenAIToolCall {
@@ -154,7 +155,8 @@ export class SIIContentGenerator
     config: Config,
     notificationHandler?: NotificationHandler,
   ) {
-    this.model = model || 'gpt-4';
+    // 使用统一的环境变量配置，避免硬编码
+    this.model = model || process.env.SII_OPENAI_MODEL || SII_ENV_DEFAULTS.SII_OPENAI_MODEL;
     this.config = config;
     this.siiBaseUrl =
       process.env.SII_BASE_URL || 'https://www.opensii.ai/backend';
@@ -336,7 +338,7 @@ export class SIIContentGenerator
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
-            model: 'gpt-4',
+            model: this.model, // 使用实际配置的模型而不是硬编码
             messages: [{ role: 'user', content: 'test' }],
             max_tokens: 1,
           }),

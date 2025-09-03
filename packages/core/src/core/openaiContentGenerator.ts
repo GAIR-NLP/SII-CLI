@@ -22,6 +22,7 @@ import {
 } from '@google/genai';
 import OpenAI from 'openai';
 import { Config } from '../config/config.js';
+import { SII_ENV_DEFAULTS } from '../config/defaults.js';
 import { SIIEnvironmentManager } from '../config/siiEnvironmentManager.js';
 import { logApiResponse } from '../telemetry/loggers.js';
 import { ApiResponseEvent } from '../telemetry/types.js';
@@ -95,7 +96,8 @@ export class OpenAIContentGenerator
   > = new Map();
 
   constructor(apiKey: string, model: string, config: Config) {
-    this.model = model;
+    // OpenAI 登录优先级：SII_OPENAI_MODEL → SII_MODEL → 默认值
+    this.model = this.getModelWithFallback(model);
     this.config = config;
 
     // 从 SII 环境变量获取 baseURL
@@ -197,6 +199,17 @@ export class OpenAIContentGenerator
       console.warn('Failed to adjust Azure baseURL, using original:', error);
       return baseURL;
     }
+  }
+
+  /**
+   * OpenAI 登录模式的智能模型选择
+   * 优先级：参数 → SII_OPENAI_MODEL → SII_MODEL → 默认值
+   */
+  private getModelWithFallback(providedModel?: string): string {
+    return providedModel ||
+      process.env.SII_OPENAI_MODEL ||
+      process.env.SII_MODEL ||
+      SII_ENV_DEFAULTS.SII_MODEL;
   }
 
   // Implementation of AuthStatusProvider interface

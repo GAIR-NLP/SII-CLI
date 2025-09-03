@@ -214,119 +214,229 @@ A: 请改用命令提示符（cmd.exe），本程序不支持 PowerShell。
 
 // Create macOS distribution packages
 async function createMacOSPackages() {
-  const appPaths = [
-    path.join(distDir, 'sii-macos.app'),
-    path.join(distDir, 'sii-macos-arm64.app')
+  const macosExecutables = [
+    { execPath: path.join(distDir, 'sii-macos'), arch: 'x64', appName: 'sii-macos.app' },
+    { execPath: path.join(distDir, 'sii-macos-arm64'), arch: 'arm64', appName: 'sii-macos-arm64.app' }
   ];
   
-  for (const appPath of appPaths) {
-    if (!fs.existsSync(appPath)) {
-      console.log(`   ${path.basename(appPath)} not found, skipping...`);
+  for (const { execPath, arch, appName } of macosExecutables) {
+    if (!fs.existsSync(execPath)) {
+      console.log(`   ${execPath} not found, skipping...`);
       continue;
     }
     
-    const arch = appPath.includes('arm64') ? 'arm64' : 'x64';
     console.log(`   Creating macOS ${arch} distribution package...`);
     
     try {
-      const dmgName = `sii-cli-macos-${arch}-v${version}.dmg`;
-      const dmgPath = path.join(distDir, dmgName);
+      // Create .app bundle structure
+      const appPath = path.join(distDir, appName);
+      const contentsDir = path.join(appPath, 'Contents');
+      const macosDir = path.join(contentsDir, 'MacOS');
+      const resourcesDir = path.join(contentsDir, 'Resources');
       
-      // Remove existing DMG
-      if (fs.existsSync(dmgPath)) {
-        fs.unlinkSync(dmgPath);
+      // Clean up existing app
+      if (fs.existsSync(appPath)) {
+        fs.rmSync(appPath, { recursive: true });
       }
       
-      // Try different methods to create DMG
-      let dmgCreated = false;
+      // Create directories
+      fs.mkdirSync(macosDir, { recursive: true });
+      fs.mkdirSync(resourcesDir, { recursive: true });
       
-      // Method 1: Use simple zip packaging (recommended for cross-platform builds)
-      try {
-        console.log('   Using simple zip packaging...');
-        execSync(`node scripts/create-simple-macos-packages.js`, { stdio: 'inherit' });
-        
-        // Check if zip was created
-        const zipName = `sii-cli-macos-${arch}-v${version}.zip`;
-        const zipPath = path.join(distDir, zipName);
-        if (fs.existsSync(zipPath)) {
-          dmgCreated = true;
-          console.log(`   ✅ Created: ${zipName} (simple zip format)`);
-        }
-      } catch (e) {
-        console.log(`   Simple zip packaging failed: ${e.message}`);
+      // Copy executable
+      const executableName = 'sii-cli';
+      fs.copyFileSync(execPath, path.join(macosDir, executableName));
+      fs.chmodSync(path.join(macosDir, executableName), '755');
+      
+      // Create Info.plist
+      const infoPlistContent = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleExecutable</key>
+    <string>${executableName}</string>
+    <key>CFBundleIdentifier</key>
+    <string>ai.gair.sii-cli</string>
+    <key>CFBundleName</key>
+    <string>SII CLI</string>
+    <key>CFBundleVersion</key>
+    <string>${version}</string>
+    <key>CFBundleShortVersionString</key>
+    <string>${version}</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleSignature</key>
+    <string>????</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>10.15</string>
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.developer-tools</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>LSBackgroundOnly</key>
+    <true/>
+</dict>
+</plist>`;
+      
+      fs.writeFileSync(path.join(contentsDir, 'Info.plist'), infoPlistContent);
+      
+      // Copy icon if exists
+      const iconPath = 'packages/vscode-ide-companion/assets/icon.png';
+      if (fs.existsSync(iconPath)) {
+        fs.copyFileSync(iconPath, path.join(resourcesDir, 'icon.png'));
       }
       
-      // Method 2: Use our Python dmgbuild script (if on macOS or compatible)
-      if (!dmgCreated && process.platform === 'darwin') {
+      // Create README
+      const readmeContent = `# SII CLI for macOS (${arch})
+
+## ⚠️ Important Security Notice
+
+This executable was cross-compiled on a non-macOS system and lacks the required Apple code signature. macOS Gatekeeper may block it with a "file is damaged" error.
+
+## Quick Solutions
+
+### Option 1: Remove Quarantine (Recommended for Testing)
+\`\`\`bash
+xattr -d com.apple.quarantine "SII CLI.app"
+\`\`\`
+
+### Option 2: Use System Preferences
+1. Try to open the app
+2. Go to System Preferences/Settings → Privacy & Security
+3. Click "Open Anyway" next to the SII CLI warning
+
+### Option 3: Sign the Executable (Best for Distribution)
+If you have an Apple Developer ID:
+\`\`\`bash
+codesign --deep --force --sign "Developer ID Application: Your Name" --timestamp --options runtime "SII CLI.app"
+\`\`\`
+
+## Command Line Usage
+\`\`\`bash
+./SII\\ CLI.app/Contents/MacOS/sii-cli --help
+\`\`\`
+
+Version: ${version}
+Architecture: ${arch}
+`;
+      
+      fs.writeFileSync(path.join(appPath, 'README.txt'), readmeContent);
+      
+      // Try to sign if we're on macOS
+      if (process.platform === 'darwin') {
         try {
-          // Check if we have Python venv with dmgbuild
-          const pythonPath = path.join(process.cwd(), '.venv', 'bin', 'python');
-          if (fs.existsSync(pythonPath)) {
-            execSync(`${pythonPath} scripts/create-dmg.py "${distDir}"`, { stdio: 'inherit' });
-            
-            // Check if DMG was created
-            if (fs.existsSync(dmgPath)) {
-              dmgCreated = true;
-              console.log(`   ✅ Created: ${dmgName} (using dmgbuild)`);
-            }
+          const identities = execSync('security find-identity -v -p codesigning', { encoding: 'utf8' });
+          const developerIdMatch = identities.match(/Developer ID Application: ([^"]+)/);
+          if (developerIdMatch) {
+            console.log(`   🔒 Attempting to sign ${appName}...`);
+            execSync(`codesign --deep --force --sign "${developerIdMatch[0]}" --timestamp --options runtime "${appPath}"`, {
+              stdio: 'inherit'
+            });
+            console.log(`   ✅ ${appName} signed successfully`);
           }
         } catch (e) {
-          console.log(`   dmgbuild failed: ${e.message}`);
+          console.log(`   ⚠️  Could not sign ${appName}: ${e.message}`);
         }
       }
       
-      // Method 3: Use create-dmg if available (macOS)
-      if (!dmgCreated && process.platform === 'darwin') {
+      // Create zip package (more reliable than DMG for cross-platform builds)
+      const zipName = `sii-cli-macos-${arch}-v${version}.zip`;
+      const packageDir = path.join(distDir, `sii-cli-macos-${arch}`);
+      
+      // Create package directory
+      if (fs.existsSync(packageDir)) {
+        fs.rmSync(packageDir, { recursive: true });
+      }
+      fs.mkdirSync(packageDir);
+      
+      // Copy .app bundle to package directory
+      const targetAppPath = path.join(packageDir, 'SII CLI.app');
+      execSync(`cp -R "${appPath}" "${targetAppPath}"`, { stdio: 'inherit' });
+      
+      // Create installer script for the package
+      const installScript = `#!/bin/bash
+# SII CLI macOS Installer
+
+set -e
+
+APP_NAME="SII CLI.app"
+INSTALL_DIR="/Applications"
+LOCAL_INSTALL_DIR="$HOME/Applications"
+
+echo "🚀 Installing SII CLI for macOS..."
+
+# Create local Applications directory if it doesn't exist
+mkdir -p "$LOCAL_INSTALL_DIR"
+
+# Remove quarantine attribute that may cause "damaged app" errors
+echo "🔓 Removing quarantine attributes..."
+xattr -d com.apple.quarantine "$APP_NAME" 2>/dev/null || true
+
+# Copy to Applications (try system first, fallback to user)
+if [ -w "$INSTALL_DIR" ]; then
+    echo "📦 Installing to $INSTALL_DIR..."
+    cp -R "$APP_NAME" "$INSTALL_DIR/"
+    FINAL_PATH="$INSTALL_DIR/$APP_NAME"
+else
+    echo "📦 Installing to $LOCAL_INSTALL_DIR..."
+    cp -R "$APP_NAME" "$LOCAL_INSTALL_DIR/"
+    FINAL_PATH="$LOCAL_INSTALL_DIR/$APP_NAME"
+fi
+
+# Create command line symlink
+SYMLINK_PATH="/usr/local/bin/sii"
+if [ -w "/usr/local/bin" ]; then
+    echo "🔗 Creating command line symlink at $SYMLINK_PATH..."
+    ln -sf "$FINAL_PATH/Contents/MacOS/sii-cli" "$SYMLINK_PATH" || true
+fi
+
+echo "✅ SII CLI installed successfully!"
+echo ""
+echo "Usage:"
+echo "  GUI: Open '$APP_NAME' from Applications"
+echo "  CLI: Run 'sii' from terminal (if symlink created successfully)"
+echo "  Direct: '$FINAL_PATH/Contents/MacOS/sii-cli'"
+`;
+      
+      fs.writeFileSync(path.join(packageDir, 'install.sh'), installScript);
+      fs.chmodSync(path.join(packageDir, 'install.sh'), '755');
+      
+      // Create uninstaller
+      const uninstallScript = `#!/bin/bash
+# SII CLI macOS Uninstaller
+
+echo "🗑️  Uninstalling SII CLI..."
+
+# Remove from Applications directories
+rm -rf "/Applications/SII CLI.app" 2>/dev/null || true
+rm -rf "$HOME/Applications/SII CLI.app" 2>/dev/null || true
+
+# Remove symlink
+rm -f "/usr/local/bin/sii" 2>/dev/null || true
+
+echo "✅ SII CLI uninstalled successfully!"
+`;
+      
+      fs.writeFileSync(path.join(packageDir, 'uninstall.sh'), uninstallScript);
+      fs.chmodSync(path.join(packageDir, 'uninstall.sh'), '755');
+      
+      // Create zip package
+      try {
+        execSync(`cd "${distDir}" && zip -r "${zipName}" "${path.basename(packageDir)}"`, { stdio: 'inherit' });
+        console.log(`   ✅ Created: ${zipName}`);
+      } catch (e) {
         try {
-          execSync('which create-dmg', { stdio: 'ignore' });
-          execSync(`create-dmg --volname "SII CLI ${arch}" --window-pos 200 120 --window-size 600 300 --icon-size 100 --icon "SII CLI.app" 175 120 --hide-extension "SII CLI.app" --app-drop-link 425 120 "${dmgPath}" "${appPath}"`, { stdio: 'inherit' });
-          dmgCreated = true;
-          console.log(`   ✅ Created: ${dmgName} (using create-dmg)`);
-        } catch (e) {
-          console.log('   create-dmg not available, trying hdiutil...');
+          execSync(`cd "${distDir}" && 7z a "${zipName}" "${path.basename(packageDir)}"`, { stdio: 'inherit' });
+          console.log(`   ✅ Created: ${zipName} (using 7z)`);
+        } catch (e2) {
+          console.log(`   ⚠️  Could not create zip file. Manual packaging required.`);
+          console.log(`   📁 Package directory: ${packageDir}`);
         }
       }
       
-      // Method 4: Use hdiutil (built-in macOS tool)
-      if (!dmgCreated && process.platform === 'darwin') {
-        try {
-          const tempDmg = path.join(distDir, `temp-${arch}.dmg`);
-          
-          // Create temporary DMG
-          execSync(`hdiutil create -size 100m -fs HFS+ -volname "SII CLI ${arch}" "${tempDmg}"`, { stdio: 'inherit' });
-          
-          // Mount it
-          const mountResult = execSync(`hdiutil attach "${tempDmg}" -readwrite -noverify -noautoopen`, { encoding: 'utf8' });
-          const mountPoint = mountResult.split('\t').pop().trim();
-          
-          // Copy app
-          execSync(`cp -R "${appPath}" "${mountPoint}/"`, { stdio: 'inherit' });
-          
-          // Unmount
-          execSync(`hdiutil detach "${mountPoint}"`, { stdio: 'inherit' });
-          
-          // Convert to compressed DMG
-          execSync(`hdiutil convert "${tempDmg}" -format UDZO -o "${dmgPath}"`, { stdio: 'inherit' });
-          
-          // Clean up
-          fs.unlinkSync(tempDmg);
-          
-          dmgCreated = true;
-          console.log(`   ✅ Created: ${dmgName} (using hdiutil)`);
-        } catch (e) {
-          console.log(`   hdiutil failed: ${e.message}`);
-        }
-      }
-      
-      // Show platform-specific notes
-      if (!dmgCreated) {
-        if (process.platform === 'darwin') {
-          console.log(`   ⚠️  DMG creation failed on macOS - using zip format`);
-        } else {
-          console.log(`   ℹ️  Running on ${process.platform} - zip format provided`);
-          console.log(`   💡 For native DMG files, run this build on macOS`);
-        }
-      }
+      // Clean up temporary directories
+      fs.rmSync(packageDir, { recursive: true });
+      // Keep .app bundle for potential DMG creation
       
     } catch (error) {
       console.log(`   ❌ Failed to create macOS ${arch} package: ${error.message}`);

@@ -16,6 +16,7 @@ import {
 import { createCodeAssistContentGenerator } from '../code_assist/codeAssist.js';
 import { UserTierId } from '../code_assist/types.js';
 import { Config } from '../config/config.js';
+import { SII_ENV_DEFAULTS } from '../config/defaults.js';
 import { SIIEnvironmentManager } from '../config/siiEnvironmentManager.js';
 import { getEffectiveModel } from './modelCheck.js';
 
@@ -127,7 +128,13 @@ export function createContentGeneratorConfig(
 
   if (authType === AuthType.USE_OPENAI && siiConfig.apiKey) {
     contentGeneratorConfig.apiKey = siiConfig.apiKey;
-    contentGeneratorConfig.model = siiConfig.model || '';
+    
+    // OpenAI 登录优先级：SII_OPENAI_MODEL → SII_MODEL → 默认值
+    const openaiModel = process.env.SII_OPENAI_MODEL || 
+                        process.env.SII_MODEL || 
+                        effectiveModel || 
+                        SII_ENV_DEFAULTS.SII_OPENAI_MODEL;
+    contentGeneratorConfig.model = openaiModel;
 
     return contentGeneratorConfig;
   }

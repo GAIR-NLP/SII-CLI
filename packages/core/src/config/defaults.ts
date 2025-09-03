@@ -40,6 +40,9 @@ export const SII_ENV_DEFAULTS = {
   /** SII 服务器 URL 环境变量默认值 */
   SII_BASE_URL: SII_DEFAULTS.BASE_URL,
   
+  /** SII 模型环境变量默认值 */
+  SII_MODEL: SII_DEFAULTS.MODEL,
+  
   /** SII OpenAI 模型环境变量默认值 */
   SII_OPENAI_MODEL: SII_DEFAULTS.MODEL,
   
@@ -103,6 +106,7 @@ export function getEnvDefault(envVarName: string): string | undefined {
 export function getDefaultEnvConfig(): Record<string, string> {
   return {
     SII_BASE_URL: SII_DEFAULTS.BASE_URL,
+    SII_MODEL: SII_DEFAULTS.MODEL,
     SII_OPENAI_MODEL: SII_DEFAULTS.MODEL,
     SII_OPENAI_BASE_URL: SII_DEFAULTS.OPENAI_BASE_URL,
   };
@@ -143,6 +147,8 @@ export function isDefaultValue(key: string, value: string): boolean {
   switch (key) {
     case 'SII_BASE_URL':
       return value === SII_DEFAULTS.BASE_URL;
+    case 'SII_MODEL':
+      return value === SII_DEFAULTS.MODEL;
     case 'SII_OPENAI_MODEL':
       return value === SII_DEFAULTS.MODEL;
     case 'SII_OPENAI_BASE_URL':

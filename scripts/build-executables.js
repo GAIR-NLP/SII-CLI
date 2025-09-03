@@ -103,13 +103,142 @@ if (fs.existsSync(manifestPath) && fs.existsSync(windowsExePath)) {
   }
 }
 
+// Step 5: Post-process macOS executables for code signing compatibility
+console.log('\nPost-processing macOS executables...');
+const macOSExecutables = [
+  { path: path.join(distDir, 'sii-macos'), name: 'macOS (x64)' },
+  { path: path.join(distDir, 'sii-macos-arm64'), name: 'macOS (ARM64)' }
+];
+
+for (const executable of macOSExecutables) {
+  if (fs.existsSync(executable.path)) {
+    try {
+      // Make executable
+      fs.chmodSync(executable.path, '755');
+      
+      // Check if we're on macOS and have codesign available
+      let shouldSign = false;
+      let signingIdentity = null;
+      
+      if (process.platform === 'darwin') {
+        try {
+          // Check for signing identity
+          const identities = execSync('security find-identity -v -p codesigning', { encoding: 'utf8' });
+          const developerIdMatch = identities.match(/Developer ID Application: ([^"]+)/);
+          if (developerIdMatch) {
+            signingIdentity = developerIdMatch[0];
+            shouldSign = true;
+          }
+        } catch (e) {
+          console.log(`   ⚠️  No signing identity found for ${executable.name}`);
+        }
+        
+        if (shouldSign && signingIdentity) {
+          console.log(`   🔒 Signing ${executable.name} with: ${signingIdentity}`);
+          try {
+            // Create entitlements for JIT
+            const entitlementsPath = path.join(distDir, 'entitlements.plist');
+            const entitlementsContent = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>com.apple.security.cs.allow-jit</key>
+    <true/>
+    <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+    <true/>
+    <key>com.apple.security.cs.disable-executable-page-protection</key>
+    <true/>
+    <key>com.apple.security.cs.allow-dyld-environment-variables</key>
+    <true/>
+    <key>com.apple.security.cs.disable-library-validation</key>
+    <true/>
+</dict>
+</plist>`;
+            
+            if (!fs.existsSync(entitlementsPath)) {
+              fs.writeFileSync(entitlementsPath, entitlementsContent);
+            }
+            
+            // Sign the executable
+            execSync(`codesign --deep --force -vvvv --sign "${signingIdentity}" --entitlements "${entitlementsPath}" --timestamp --options runtime "${executable.path}"`, {
+              stdio: 'inherit'
+            });
+            
+            // Verify signature
+            execSync(`codesign -vvv --verify "${executable.path}"`, { stdio: 'inherit' });
+            console.log(`   ✅ ${executable.name} signed successfully`);
+            
+          } catch (signError) {
+            console.log(`   ⚠️  Failed to sign ${executable.name}: ${signError.message}`);
+            console.log(`   💡 You can manually sign later with: codesign --deep --force --sign "Developer ID Application: YourName" --timestamp --options runtime "${executable.path}"`);
+          }
+        } else {
+          console.log(`   ⚠️  ${executable.name} not signed - no Developer ID certificate found`);
+          console.log(`   💡 To enable automatic signing, install an Apple Developer ID certificate`);
+        }
+      } else {
+        console.log(`   ⚠️  ${executable.name} not signed - not running on macOS`);
+        console.log(`   💡 Cross-platform built macOS executables need to be signed on macOS`);
+      }
+      
+      // Create a helper script for manual signing
+      const signScriptPath = path.join(distDir, `sign-${path.basename(executable.path)}.sh`);
+      const signScript = `#!/bin/bash
+# Manual signing script for ${executable.name}
+# Run this on macOS with a valid Developer ID certificate
+
+set -e
+
+EXECUTABLE_PATH="${executable.path}"
+ENTITLEMENTS_PATH="${path.join(distDir, 'entitlements.plist')}"
+
+echo "🔍 Checking for Developer ID certificate..."
+SIGNING_IDENTITY=$(security find-identity -v -p codesigning | grep "Developer ID Application" | head -1 | cut -d'"' -f2)
+
+if [ -z "$SIGNING_IDENTITY" ]; then
+    echo "❌ No Developer ID certificate found"
+    echo "   Please install a Developer ID certificate from Apple Developer Portal"
+    exit 1
+fi
+
+echo "🔒 Signing with: $SIGNING_IDENTITY"
+codesign --deep --force -vvvv --sign "$SIGNING_IDENTITY" --entitlements "$ENTITLEMENTS_PATH" --timestamp --options runtime "$EXECUTABLE_PATH"
+
+echo "✅ Verifying signature..."
+codesign -vvv --verify "$EXECUTABLE_PATH"
+
+echo "🎉 ${executable.name} signed successfully!"
+echo "💡 You may now distribute this executable to macOS users"
+`;
+      
+      fs.writeFileSync(signScriptPath, signScript);
+      fs.chmodSync(signScriptPath, '755');
+      
+    } catch (error) {
+      console.log(`   ❌ Failed to process ${executable.name}: ${error.message}`);
+    }
+  }
+}
+
 console.log('\n🎉 Build completed!');
 console.log('\n📦 Generated files:');
 execSync('ls -lh dist/', { stdio: 'inherit' });
 
 console.log('\n✨ Usage:');
 console.log('  Linux:   ./dist/sii-linux');
-console.log('  macOS:   ./dist/sii-macos');
+console.log('  macOS:   ./dist/sii-macos (may need signing on macOS)');
 console.log('  Windows: ./dist/sii-windows.exe');
+
+console.log('\n⚠️  macOS Executable Notes:');
+console.log('  • Cross-compiled macOS executables may show "file damaged" error');
+console.log('  • This is due to missing code signature required by macOS Gatekeeper');
+console.log('  • Run the generated sign-*.sh scripts on macOS to fix this');
+console.log('  • Or use the manual workaround below for testing');
+
+console.log('\n🔧 macOS Manual Workaround (for testing only):');
+console.log('  1. Right-click the executable → "Open With" → "Terminal"');
+console.log('  2. Or run: xattr -d com.apple.quarantine ./dist/sii-macos*');
+console.log('  3. Or go to System Preferences → Security → Allow anyway');
+
 console.log('\n💡 These executables include the Bun runtime and work without Node.js!');
 console.log('\n🚀 Next step: Run "npm run build:release" for complete distribution packages');
