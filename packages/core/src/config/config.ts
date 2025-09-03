@@ -631,7 +631,7 @@ export class Config {
    * Refresh all authentication-dependent tools based on current authentication type
    */
   private async refreshAuthDependentTools(): Promise<void> {
-    console.log(`[DEBUG] Config.refreshAuthDependentTools - Using AuthToolManager`);
+    // console.log(`[DEBUG] Config.refreshAuthDependentTools - Using AuthToolManager`);
     await this.authToolManager.refreshAllTools(this.toolRegistry);
   }
 
@@ -646,7 +646,7 @@ export class Config {
         const agentTool = new AgentTool(this, this.getGeminiClient(), this.toolRegistry);
         await agentTool.initialize();
         this.toolRegistry.registerTool(agentTool);
-        console.log('[DEBUG] AgentTool registered successfully');
+        // console.log('[DEBUG] AgentTool registered successfully');
       }
     }
   }

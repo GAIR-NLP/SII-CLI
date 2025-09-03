@@ -29,7 +29,7 @@ To use the SII Web Fetch tool, you need:
    ```bash
    export SII_USERNAME="your_username"
    export SII_PASSWORD="your_password"
-   export SII_BASE_URL="http://www.opensii.ai:8001"  # optional
+   export SII_BASE_URL="https://www.opensii.ai/backend"  # optional
    ```
 
 ## How to use `sii_web_fetch` with the SII CLI

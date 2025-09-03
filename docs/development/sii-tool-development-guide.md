@@ -3,6 +3,7 @@
 ## 概述
 
 本指南基于 SII cognitions 工具和 YouTube 分析工具的完整开发经历，提供了在 SII CLI 中开发新工具的最佳实践、常见问题解决方案和标准化流程。
+本指南基于 SII cognitions 工具和 YouTube 分析工具的完整开发经历，提供了在 SII CLI 中开发新工具的最佳实践、常见问题解决方案和标准化流程。
 
 **最新更新**：基于 YouTube 分析工具的开发经验，新增了以下高级实践内容：
 - 文件保存最佳实践（避免重复保存、Markdown 格式化）
@@ -36,6 +37,7 @@
 
 #### 1.2 工具类型确定
 
+- 确定是否需要认证（如 SII 工具需要 Bearer Token）
 - 确定是否需要认证（如 SII 工具需要 Bearer Token）
 - 确定工具的生命周期管理需求
 - 确定是否需要在认证刷新时重新注册
@@ -152,8 +154,10 @@ authToolManager.registerToolDefinition({
   toolNames: ['your_tool_name'],
   createTool: (authType: AuthType | undefined, config: Config) => {
     if (authType === AuthType.USE_SII) {
+    if (authType === AuthType.USE_SII) {
       return new YourTool(config);
     }
+    return null; // 或返回非 SII 的替代实现
     return null; // 或返回非 SII 的替代实现
   },
   getToolInfo: (authType) => ({
@@ -224,13 +228,17 @@ export class Config {
 import { AuthToolManager } from './auth-tool-manager.js';
 import { SIIWebSearchTool } from './sii-web-search.js';
 import { SIIWebFetchTool } from './sii-web-fetch.js';
+import { SIIWebSearchTool } from './sii-web-search.js';
+import { SIIWebFetchTool } from './sii-web-fetch.js';
 // ... 其他 imports
 
 export function registerDefaultAuthTools(manager: AuthToolManager) {
   manager.registerToolDefinition({
     id: 'search',
     toolNames: ['sii_web_search', 'google_web_search'],
+    toolNames: ['sii_web_search', 'google_web_search'],
     createTool: (authType, config) => {
+      if (authType === AuthType.USE_SII) return new SIIWebSearchTool(config);
       if (authType === AuthType.USE_SII) return new SIIWebSearchTool(config);
       return new WebSearchTool(config);
     },
@@ -239,7 +247,9 @@ export function registerDefaultAuthTools(manager: AuthToolManager) {
   manager.registerToolDefinition({
     id: 'web_fetch',
     toolNames: ['sii_web_fetch', 'web_fetch'],
+    toolNames: ['sii_web_fetch', 'web_fetch'],
     createTool: (authType, config) => {
+      if (authType === AuthType.USE_SII) return new SIIWebFetchTool(config);
       if (authType === AuthType.USE_SII) return new SIIWebFetchTool(config);
       return new WebFetchTool(config);
     },
@@ -267,22 +277,30 @@ async function handleLoginSuccess(config: Config) {
 这些示例展示了把工具定义的“声明”与 `AuthToolManager` 的使用解耦出来，使 `Config` 只负责持有管理器并在需要时委托注册/刷新工作。
 
 #### 4.6 集中管理 SII 客户端与方法别名（可选兼容层）
+#### 4.6 集中管理 SII 客户端与方法别名（可选兼容层）
 
+在实际迁移过程中，你会发现很多 SII 专用工具都重复实现了相同的逻辑：
+- 读取/缓存 SII base URL
 在实际迁移过程中，你会发现很多 SII 专用工具都重复实现了相同的逻辑：
 - 读取/缓存 SII base URL
 - 认证（通过 username/password 获取 token 或使用环境变量）
 - 在 401 时刷新 token 并重试请求
 
 建议把这些逻辑统一到一个小型复用类（仓库示例为 `SIIClient`，位于 `packages/core/src/tools/sii-client.ts`）。文档中给出两种常见使用方式：直接调用 `siiClient` 方法，或把 `siiClient` 的方法绑定到原来的方法名，以便最小化修改量。
+建议把这些逻辑统一到一个小型复用类（仓库示例为 `SIIClient`，位于 `packages/core/src/tools/sii-client.ts`）。文档中给出两种常见使用方式：直接调用 `siiClient` 方法，或把 `siiClient` 的方法绑定到原来的方法名，以便最小化修改量。
 
 示例：在工具类构造函数中创建并绑定方法（兼容旧代码）
 
 ```typescript
 import { SIIClient } from './sii-client.js';
+import { SIIClient } from './sii-client.js';
 
 class YourSIITool extends BaseTool<...> {
   private siiClient: SIIClient;
+class YourSIITool extends BaseTool<...> {
+  private siiClient: SIIClient;
   // 可选：保留旧的属性/方法签名以减少迁移改动
+  private siiBaseUrl: string;
   private siiBaseUrl: string;
   private ensureValidToken: (forceRefresh?: boolean) => Promise<string>;
   private makeRequestWithRetry: (requestFn: () => Promise<Response>) => Promise<Response>;
@@ -291,17 +309,23 @@ class YourSIITool extends BaseTool<...> {
     super(...);
     // 统一从 SIIClient 读取 base URL 与 token 管理
     this.siiClient = new SIIClient(config);
+    // 统一从 SIIClient 读取 base URL 与 token 管理
+    this.siiClient = new SIIClient(config);
 
     // 可选：把 baseUrl 缓存到旧属性，方便直接复用已有字符串拼接逻辑
     this.siiBaseUrl = this.siiClient.getBaseUrl();
+    this.siiBaseUrl = this.siiClient.getBaseUrl();
 
     // 绑定方法到 this，保持向后兼容（少量改动即可完成迁移）
+    this.ensureValidToken = this.siiClient.ensureValidToken.bind(this.siiClient);
+    this.makeRequestWithRetry = this.siiClient.makeRequestWithRetry.bind(this.siiClient);
     this.ensureValidToken = this.siiClient.ensureValidToken.bind(this.siiClient);
     this.makeRequestWithRetry = this.siiClient.makeRequestWithRetry.bind(this.siiClient);
   }
 
   // 后续请求可以继续使用旧写法（示例）：
   async someCall() {
+    const url = `${this.siiBaseUrl}/some/endpoint`;
     const url = `${this.siiBaseUrl}/some/endpoint`;
     const response = await this.makeRequestWithRetry(async () => {
       const token = await this.ensureValidToken();
@@ -313,8 +337,12 @@ class YourSIITool extends BaseTool<...> {
 ```
 
 或者，直接使用 `siiClient` 的方法（更明确）
+或者，直接使用 `siiClient` 的方法（更明确）
 
 ```typescript
+const url = `${this.siiClient.getBaseUrl()}/some/endpoint`;
+const response = await this.siiClient.makeRequestWithRetry(async () => {
+  const token = await this.siiClient.ensureValidToken();
 const url = `${this.siiClient.getBaseUrl()}/some/endpoint`;
 const response = await this.siiClient.makeRequestWithRetry(async () => {
   const token = await this.siiClient.ensureValidToken();
@@ -323,6 +351,9 @@ const response = await this.siiClient.makeRequestWithRetry(async () => {
 ```
 
 迁移注意事项与建议：
+- 推荐在第一次迁移时使用“绑定（alias）”方式来减少改动量，然后逐步把文件改为直接调用 `siiClient`，以提高可读性。
+- 除了 `sii-client.ts` 之外，当前仓库已经将以下工具迁移到 `SIIClient`：`sii-web-search`, `sii-web-fetch`, `sii-cognitions`, `sii-deep-research`。
+- 仍需迁移的工具（示例）：`sii-hybrid-search`。迁移步骤很简单：创建 `SIIClient` 实例并按上面两种方式之一替换重复逻辑。
 - 推荐在第一次迁移时使用“绑定（alias）”方式来减少改动量，然后逐步把文件改为直接调用 `siiClient`，以提高可读性。
 - 除了 `sii-client.ts` 之外，当前仓库已经将以下工具迁移到 `SIIClient`：`sii-web-search`, `sii-web-fetch`, `sii-cognitions`, `sii-deep-research`。
 - 仍需迁移的工具（示例）：`sii-hybrid-search`。迁移步骤很简单：创建 `SIIClient` 实例并按上面两种方式之一替换重复逻辑。
@@ -359,6 +390,7 @@ if (!response.ok) {
 
 ```
 [DEBUG] selectYourTool called with authType: undefined
+[DEBUG] AuthType does not match USE_SII, returning null
 [DEBUG] AuthType does not match USE_SII, returning null
 ```
 
@@ -400,6 +432,7 @@ validateToolParams(params: YourToolParams): string | null { ... }
 **症状**：
 
 ```
+SII API returned status 400: BAD REQUEST
 SII API returned status 400: BAD REQUEST
 Response: <!doctype html>...
 ```
@@ -463,13 +496,16 @@ packages/core/src/tools/
 
 #### 1.2 类结构标准
 （参见新版 #### 4.6 集中管理 SII 客户端与方法别名（可选兼容层））
+（参见新版 #### 4.6 集中管理 SII 客户端与方法别名（可选兼容层））
 
 ### 2. 认证管理
 
 #### 2.1 Token 管理模式
 （参见新版 #### 4.6 集中管理 SII 客户端与方法别名（可选兼容层））
+（参见新版 #### 4.6 集中管理 SII 客户端与方法别名（可选兼容层））
 
 #### 2.2 请求重试模式
+（参见新版 #### 4.6 集中管理 SII 客户端与方法别名（可选兼容层））
 （参见新版 #### 4.6 集中管理 SII 客户端与方法别名（可选兼容层））
 
 ### 3. 错误处理
@@ -616,12 +652,19 @@ describe('YourTool', () => {
 ## 附录
 
 ### A. 完整的 SII Cognitions 工具实现示例
+### A. 完整的 SII Cognitions 工具实现示例
 
 ```typescript
 export class SIICognitionsTool extends BaseTool<
   SIICognitionsToolParams,
+export class SIICognitionsTool extends BaseTool<
+  SIICognitionsToolParams,
   ToolResult
 > {
+  static readonly Name: string = 'sii_cognitions';
+  private siiBaseUrl: string;
+  private siiToken: string | null = null;
+  private siiClient: SIIClient;
   static readonly Name: string = 'sii_cognitions';
   private siiBaseUrl: string;
   private siiToken: string | null = null;
@@ -632,6 +675,9 @@ export class SIICognitionsTool extends BaseTool<
 
   constructor(private readonly config: Config) {
     super(
+      SIICognitionsTool.Name,
+      'SIICognitions',
+      'Access and search cognitions from SII backend. Only available when authenticated with SII.',
       SIICognitionsTool.Name,
       'SIICognitions',
       'Access and search cognitions from SII backend. Only available when authenticated with SII.',
@@ -663,13 +709,14 @@ export class SIICognitionsTool extends BaseTool<
       },
     );
 
-    this.siiBaseUrl = process.env.SII_BASE_URL || 'http://www.opensii.ai:8001';
+    this.siiBaseUrl = process.env.SII_BASE_URL || 'https://www.opensii.ai/backend';
     this.siiToken = null; // Will be acquired dynamically
     this.siiClient = new SIIClient(this.config, this.siiBaseUrl);
     this.ensureValidToken = this.siiClient.ensureValidToken.bind(this.siiClient);
     this.makeRequestWithRetry = this.siiClient.makeRequestWithRetry.bind(this.siiClient);
   }
 
+  validateToolParams(params: SIICognitionsToolParams): string | null {
   validateToolParams(params: SIICognitionsToolParams): string | null {
     const errors = SchemaValidator.validate(this.schema.parameters, params);
     if (errors) {
@@ -695,8 +742,11 @@ export class SIICognitionsTool extends BaseTool<
     // 检查认证凭据
     const username = process.env.SII_USERNAME;
     const password = process.env.SII_PASSWORD;
+    const username = process.env.SII_USERNAME;
+    const password = process.env.SII_PASSWORD;
 
     if (!username || !password) {
+      return 'SII credentials not found. Please set SII_USERNAME and SII_PASSWORD environment variables.';
       return 'SII credentials not found. Please set SII_USERNAME and SII_PASSWORD environment variables.';
     }
 
@@ -704,6 +754,7 @@ export class SIICognitionsTool extends BaseTool<
   }
 
   async execute(
+    params: SIICognitionsToolParams,
     params: SIICognitionsToolParams,
     signal: AbortSignal,
   ): Promise<ToolResult> {
@@ -723,9 +774,11 @@ export class SIICognitionsTool extends BaseTool<
       }
     } catch (error: unknown) {
       const errorMessage = `Error during SII cognitions ${params.action}: ${getErrorMessage(error)}`;
+      const errorMessage = `Error during SII cognitions ${params.action}: ${getErrorMessage(error)}`;
       console.error(errorMessage, error);
       return {
         llmContent: `Error: ${errorMessage}`,
+        returnDisplay: `Error accessing SII cognitions.`,
         returnDisplay: `Error accessing SII cognitions.`,
       };
     }
@@ -733,8 +786,10 @@ export class SIICognitionsTool extends BaseTool<
 
   private async getCognitionsList(
     params: SIICognitionsToolParams,
+    params: SIICognitionsToolParams,
     signal: AbortSignal,
   ): Promise<ToolResult> {
+    const cognitionsUrl = `${this.siiBaseUrl}/engineer/cognitions`;
     const cognitionsUrl = `${this.siiBaseUrl}/engineer/cognitions`;
 
     const queryParams: Record<string, any> = {
@@ -769,6 +824,7 @@ export class SIICognitionsTool extends BaseTool<
 
     const fullUrl = `${cognitionsUrl}?${searchParams.toString()}`;
     console.log(`[DEBUG] SII Cognitions request URL: ${fullUrl}`);
+    console.log(`[DEBUG] SII Cognitions request URL: ${fullUrl}`);
 
     const response = await this.makeRequestWithRetry(async () => {
       const token = await this.ensureValidToken();
@@ -783,11 +839,14 @@ export class SIICognitionsTool extends BaseTool<
     });
 
     console.log(`[DEBUG] SII Cognitions response status: ${response.status}`);
+    console.log(`[DEBUG] SII Cognitions response status: ${response.status}`);
 
     if (!response.ok) {
       const errorText = await response.text().catch(() => 'No response body');
       console.error(`[DEBUG] SII Cognitions error response:`, errorText);
+      console.error(`[DEBUG] SII Cognitions error response:`, errorText);
       throw new Error(
+        `SII cognitions API returned status ${response.status}: ${response.statusText}. Response: ${errorText}`,
         `SII cognitions API returned status ${response.status}: ${response.statusText}. Response: ${errorText}`,
       );
     }
@@ -847,7 +906,11 @@ private authToolManager = new AuthToolManager(this);
 this.authToolManager.registerToolDefinition({
   id: 'cognitions',
   toolNames: ['sii_cognitions'],
+  toolNames: ['sii_cognitions'],
   createTool: (authType: AuthType | undefined, config: Config) => {
+    if (authType === AuthType.USE_SII) {
+      console.log(`[DEBUG] Creating SIICognitionsTool instance`);
+      return new SIICognitionsTool(config);
     if (authType === AuthType.USE_SII) {
       console.log(`[DEBUG] Creating SIICognitionsTool instance`);
       return new SIICognitionsTool(config);
@@ -855,6 +918,8 @@ this.authToolManager.registerToolDefinition({
     return null;
   },
   getToolInfo: (authType) => ({
+    name: 'SII Cognitions',
+    description: 'Access and search cognitions from SII backend.',
     name: 'SII Cognitions',
     description: 'Access and search cognitions from SII backend.',
   }),
@@ -1151,6 +1216,7 @@ private saveAnalysisToFile(content: string, metadata: any): { filePath: string; 
 ### 用户确认机制实现
 
 基于 SII 工具的实现经验，以下是用户确认机制的最佳实践：
+基于 SII 工具的实现经验，以下是用户确认机制的最佳实践：
 
 #### 1. shouldConfirmExecute 方法实现
 
@@ -1339,7 +1405,10 @@ describe('shouldConfirmExecute', () => {
 #### 5. 参考实现模式
 
 **参考 sii-deep-research.ts 的实现**：
+**参考 sii-deep-research.ts 的实现**：
 ```typescript
+// 从 sii-deep-research.ts 学习的模式
+async shouldConfirmExecute(params: SIIDeepResearchToolParams): Promise<ToolCallConfirmationDetails | false> {
 // 从 sii-deep-research.ts 学习的模式
 async shouldConfirmExecute(params: SIIDeepResearchToolParams): Promise<ToolCallConfirmationDetails | false> {
   if (this.config.getApprovalMode() === ApprovalMode.AUTO_EDIT) {
@@ -1402,6 +1471,7 @@ interface ToolDesignDecisions {
   // API 集成策略
   apiIntegration: {
     endpoint: string;
+    authentication: 'SII' | 'API_KEY' | 'NONE';
     authentication: 'SII' | 'API_KEY' | 'NONE';
     retryStrategy: boolean;
     errorHandling: 'graceful' | 'strict';

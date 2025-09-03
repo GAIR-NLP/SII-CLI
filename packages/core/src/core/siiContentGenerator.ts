@@ -26,6 +26,7 @@ import {
     createConsoleNotificationHandler,
 } from '../types/notifications.js';
 import { ContentGenerator } from './contentGenerator.js';
+import { SIIDebugLogger, createSIILogger } from './siiDebugLogger.js';
 import { SII_ENV_DEFAULTS } from '../config/defaults.js';
 
 // OpenAI API type definitions for logging compatibility
@@ -149,6 +150,9 @@ export class SIIContentGenerator
     function: { name: string; arguments: string };
   }> = [];
 
+  // 集中式 SII 调试日志器
+  private logger: SIIDebugLogger;
+
   constructor(
     _token: string | undefined,
     model: string,
@@ -166,6 +170,9 @@ export class SIIContentGenerator
 
     // Initialize conversation logger
     conversationLogger.setConfig(config);
+
+    // Initialize SII debug logger
+    this.logger = createSIILogger(config);
 
     // Initialize without token - will be acquired dynamically
     this.client = new OpenAI({
@@ -353,22 +360,26 @@ export class SIIContentGenerator
         };
       }
 
-      // Multi-layered health check approach following best practices
-      // Layer 1: Try lightweight ping/health endpoint first if available
-      let response = await this.tryLightweightHealthCheck(currentToken);
-      
-      if (response === null) {
-        // Layer 2: Fall back to minimal chat completions test
-        response = await this.tryMinimalChatTest(currentToken);
-      }
+      // Test token validity by calling a lightweight chat completions endpoint
+      // Note: /auth/me is not allowed, so we use the engineer chat endpoint with minimal request
+      const response = await fetch(
+        `${this.siiBaseUrl}/engineer/v1/chat/completions`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${currentToken}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            model: this.model, // 使用实际配置的模型而不是硬编码
+            messages: [{ role: 'user', content: 'test' }],
+            max_tokens: 1,
+          }),
+        },
+      );
 
-      // Layer 3: If chat test also fails due to validation, try basic connectivity
-      if (response && !response.ok && response.status === 400) {
-        console.log('⚠️ SII: Chat test failed with validation error, trying basic connectivity check');
-        response = await this.tryBasicConnectivityCheck(currentToken);
-      }
-
-      if (response && response.ok) {
+      if (response.ok) {
+        // Since we can't access /auth/me, extract username from environment
         // 动态获取用户名，确保能读取到最新的环境变量
         const username = this.getSIIUsername();
         return {
@@ -383,17 +394,12 @@ export class SIIContentGenerator
           },
         };
       } else {
-        let errorMessage = response ? 
-          `Authentication check failed (${response.status})` : 
-          'Health check failed - no response';
-        
-        if (response && !response.ok) {
-          try {
-            const errorData = await response.json();
-            errorMessage = errorData.detail || errorData.message || errorMessage;
-          } catch {
-            // Use default error message if response parsing fails
-          }
+        let errorMessage = `Authentication check failed (${response.status})`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          // Use default error message if response parsing fails
         }
 
         return {

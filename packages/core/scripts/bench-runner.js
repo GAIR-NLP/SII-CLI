@@ -19,9 +19,9 @@ import path from 'node:path';
 
 // Import from core package (built dist is required for local runs)
 import {
-    AuthType,
-    Config,
-    executeToolCall,
+  AuthType,
+  Config,
+  executeToolCall,
 } from '@gair/sii-cli-core';
 
 function parseArgs(argv) {

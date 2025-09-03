@@ -158,8 +158,7 @@ export class SIIContentGenerator
     // 使用统一的环境变量配置，避免硬编码
     this.model = model || process.env.SII_OPENAI_MODEL || SII_ENV_DEFAULTS.SII_OPENAI_MODEL;
     this.config = config;
-    this.siiBaseUrl =
-      process.env.SII_BASE_URL || 'https://www.opensii.ai/backend';
+    this.siiBaseUrl = process.env.SII_BASE_URL || 'https://www.opensii.ai/backend';
     this.siiClient = new SIIClient(this.siiBaseUrl);
     this.notificationHandler =
       notificationHandler || createConsoleNotificationHandler();

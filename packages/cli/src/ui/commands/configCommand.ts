@@ -5,18 +5,18 @@
  */
 
 import {
-  ConfigCategory,
-  ConfigInitializer,
-  ConfigPersistenceManager,
-  ConfigScope,
-  ConfigStatusChecker,
-  FirstTimeSetupGuide,
-  formatAuthStatusDetailed,
-  getAuthErrorGuidance,
-  getAuthStatusFromGenerator,
-  getGlobalConfigAdapter,
-  SIIEnvironmentManager,
-  UserAction,
+    ConfigCategory,
+    ConfigInitializer,
+    ConfigPersistenceManager,
+    ConfigScope,
+    ConfigStatusChecker,
+    FirstTimeSetupGuide,
+    formatAuthStatusDetailed,
+    getAuthErrorGuidance,
+    getAuthStatusFromGenerator,
+    getGlobalConfigAdapter,
+    SIIEnvironmentManager,
+    UserAction,
 } from '@gair/sii-cli-core';
 import { MessageType } from '../types.js';
 import { CommandKind, SlashCommand } from './types.js';

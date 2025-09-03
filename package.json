@@ -101,6 +101,7 @@
     "yargs": "^17.7.2"
   },
   "dependencies": {
+    "-": "^0.0.1",
     "duck-duck-scrape": "^2.2.7",
     "fast-uri": "^3.0.6",
     "tiktoken": "^1.0.21"

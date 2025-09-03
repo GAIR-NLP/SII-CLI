@@ -209,7 +209,7 @@ interface SIIConversationUpload {
 
 ### 基础 URL
 ```
-http://www.opensii.ai:8001
+https://www.opensii.ai/backend
 ```
 
 ### 端点列表
