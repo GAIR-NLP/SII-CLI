@@ -5,17 +5,23 @@
  */
 
 import {
-    ApprovalMode,
-    AuthType,
-    Config,
-    EditTool,
-    getOauthClient,
-    initializeTelemetry,
-    logUserPrompt,
-    sessionId,
-    ShellTool,
-    WriteFileTool,
+  ApprovalMode,
+  AuthType,
+  Config,
+  EditTool,
+  executeToolCall,
+  getOauthClient,
+  initializeTelemetry,
+  logUserPrompt,
+  sessionId,
+  ShellTool,
+  ToolCallRequestInfo,
+  WriteFileTool
 } from '@gair/sii-cli-core';
+import {
+  FunctionCall,
+  Part
+} from '@google/genai';
 import { render } from 'ink';
 import { spawn } from 'node:child_process';
 import os from 'node:os';
@@ -27,9 +33,9 @@ import { validateAuthMethod } from './config/auth.js';
 import { CliArgs, loadCliConfig, parseArguments } from './config/config.js';
 import { Extension, loadExtensions } from './config/extension.js';
 import {
-    LoadedSettings,
-    loadSettings,
-    SettingScope,
+  LoadedSettings,
+  loadSettings,
+  SettingScope,
 } from './config/settings.js';
 import { runNonInteractive } from './nonInteractiveCli.js';
 import { AppWrapper } from './ui/App.js';
@@ -44,6 +50,48 @@ import { getStartupWarnings } from './utils/startupWarnings.js';
 import { getUserStartupWarnings } from './utils/userStartupWarnings.js';
 import { getCliVersion } from './utils/version.js';
 import { validateNonInteractiveAuth } from './validateNonInterActiveAuth.js';
+
+// 🔧 新增：集中式 WebSocket 调试日志器
+class WebSocketDebugLogger {
+  private config: Config;
+
+  constructor(config: Config) {
+    this.config = config;
+  }
+
+  debug(message: string, ...args: any[]) {
+    if (this.config.getDebugMode()) {
+      console.log(`[DEBUG] ${message}`, ...args);
+    }
+  }
+
+  error(message: string, ...args: any[]) {
+    if (this.config.getDebugMode()) {
+      console.error(`[DEBUG] ${message}`, ...args);
+    }
+  }
+
+  info(message: string, ...args: any[]) {
+    if (this.config.getDebugMode()) {
+      console.log(`[INFO] ${message}`, ...args);
+    }
+  }
+}
+// 本地实现getResponseText函数
+function getResponseText(response: any): string | undefined {
+  const parts = response.candidates?.[0]?.content?.parts;
+  if (!parts) {
+    return undefined;
+  }
+  const textSegments = parts
+    .map((part: any) => part.text)
+    .filter((text: any): text is string => typeof text === 'string');
+
+  if (textSegments.length === 0) {
+    return undefined;
+  }
+  return textSegments.join('');
+}
 
 function getNodeMemoryArgs(config: Config): string[] {
   const totalMemoryMB = os.totalmem() / (1024 * 1024);
@@ -172,6 +220,7 @@ export async function main() {
   );
 
   // 使用新的配置管理系统获取遥测设置
+  let originalApprovalMode: ApprovalMode | undefined;
   try {
     const { getGlobalConfigAdapter } = await import('@gair/sii-cli-core');
     const configAdapter = getGlobalConfigAdapter(workspaceRoot);
@@ -287,6 +336,166 @@ export async function main() {
   const shouldBeInteractive =
     !!argv.promptInteractive || (process.stdin.isTTY && input?.length === 0);
 
+  // Support non-interactive SII WS connect mode - takes priority over interactive mode
+  if ((!input || input.trim() === '') && argv.connectSessionId) {
+    // CRITICAL: Initialize config before using geminiClient
+    await config.initialize();
+    // Ensure auth is set to SII so GeminiClient is created
+    try {
+      // console.log('[DEBUG] Refreshing auth to USE_SII...');
+      await config.refreshAuth(AuthType.USE_SII);
+      // console.log('[DEBUG] Auth refreshed to USE_SII');
+    } catch (e) {
+      console.error('[DEBUG] Failed to refresh auth to USE_SII:', e);
+    }
+    
+    // Test config immediately after initialization
+    const testGeminiClient = config.getGeminiClient();
+    const testToolRegistry = await config.getToolRegistry();
+    // console.log(`[DEBUG] After init - GeminiClient exists: ${!!testGeminiClient}`);
+    // console.log(`[DEBUG] After init - ToolRegistry exists: ${!!testToolRegistry}`);
+    
+    const { SiiWebSocketClient } = await import('./services/siiWebSocketClient.js');
+    const clientId = argv.connectClientId || `cli-${Math.random().toString(16).slice(2)}`;
+    const sessionId = argv.connectSessionId;
+    
+    if (config.getDebugMode()) {
+      console.log(`[CLI-WS] Connecting to session: ${sessionId}`);
+      console.log(`[CLI-WS] Client ID: ${clientId}`);
+      console.log(`[CLI-WS] Commands: /send <message> | /ping | /exit`);
+      console.log('----------------------------------------');
+    }
+    
+    // Simple readline interface for commands
+    const readline = await import('readline');
+    const rl = readline.createInterface({
+      input: process.stdin,
+      output: process.stdout,
+      prompt: '[CLI] > ',
+    });
+    
+    const ws = new SiiWebSocketClient(config, {
+      clientId,
+      sessionIds: [sessionId],
+      baseUrl: process.env.SII_BASE_URL,
+      onOpen: () => {
+        console.log(`✅ [WS] Connected as ${clientId}`);
+        rl.prompt();
+      },
+              onMessage: async (m) => {
+        if (m.type === 'heartbeat') return;
+        
+        // 美化显示不同类型的消息
+        if (m.content) {
+          if (m.content.echo) {
+            console.log(`\n🔄 [ECHO] ${m.content.original?.content || 'Echo message'}`);
+            console.log(`\n[DEBUG] Full echo message:`, JSON.stringify(m, null, 2));
+            
+            // 检查echo消息中的原始命令 - 支持简化格式
+            const original = m.content.original || {};
+            console.log(`\n[DEBUG] Original:`, JSON.stringify(original, null, 2));
+            if (original.type === 'command' && original.command) {
+              const command = original.command.trim();
+              console.log(`\n🎯 [EXECUTING] ${command}`);
+              
+              // 发送开始执行状态
+              ws.send({
+                agent: 'cli_agent',
+                payload: { 
+                  type: 'execution_start', 
+                  command: command,
+                  message: 'Starting execution...',
+                  from: 'cli' 
+                },
+              }, sessionId);
+              
+              // 执行CLI命令
+              try {
+                await executeCommandAndStreamSimple(config, command, ws, sessionId);
+              } catch (error) {
+                const errorMessage = error instanceof Error ? error.message : String(error);
+                console.log(`\n❌ [ERROR] ${errorMessage}`);
+                
+                ws.send({
+                  agent: 'cli_agent',
+                  payload: { 
+                    type: 'execution_error', 
+                    error: errorMessage,
+                    from: 'cli' 
+                  },
+                }, sessionId);
+              }
+            }
+          } else if (m.content.from === 'web_frontend') {
+            console.log(`\n🌐 [WEB→CLI] ${m.content.content || m.content.command || JSON.stringify(m.content)}`);
+          } else {
+            console.log(`\n📨 [RECEIVED] ${JSON.stringify(m)}`);
+          }
+        } else {
+          console.log(`\n📨 [RECEIVED] ${JSON.stringify(m)}`);
+        }
+        rl.prompt();
+      },
+      onClose: (code, reason) => {
+        console.log(`❌ [WS] Closed ${code} ${reason}`);
+        rl.close();
+      },
+      onError: (e) => {
+        console.error('❌ [WS] Error:', e);
+        rl.prompt();
+      },
+    });
+    
+    await ws.connect();
+    
+    rl.on('line', async (input) => {
+      const line = input.trim();
+      if (!line) {
+        rl.prompt();
+        return;
+      }
+      
+      if (line === '/exit') {
+        console.log('Closing connection...');
+        await ws.ensureDisconnected();
+        rl.close();
+        process.exit(0);
+        return;
+      }
+      
+      if (line === '/ping') {
+        ws.send({
+          agent: 'cli_test',
+          payload: { type: 'ping', content: 'ping from CLI', timestamp: new Date().toISOString() },
+        }, sessionId);
+        console.log('📤 [SENT] Ping message');
+        rl.prompt();
+        return;
+      }
+      
+      if (line.startsWith('/send ')) {
+        const message = line.slice(6);
+        ws.send({
+          agent: 'cli_test',
+          payload: { type: 'test_message', content: message, from: 'cli', timestamp: new Date().toISOString() },
+        }, sessionId);
+        console.log(`📤 [SENT] ${message}`);
+        rl.prompt();
+        return;
+      }
+      
+      console.log('Unknown command. Use: /send <message> | /ping | /exit');
+      rl.prompt();
+    });
+    
+    rl.on('close', () => {
+      console.log('\nBye!');
+      process.exit(0);
+    });
+    
+    await new Promise(() => {}); // Keep running
+  }
+
   // 通知插件CLI会话启动
   try {
     // console.log(`📤 Sending session start notification for ${sessionId}`);
@@ -339,6 +548,8 @@ export async function main() {
   if (!process.stdin.isTTY && !input) {
     input += await readStdin();
   }
+
+  // Removed deprecated quick-connect path; use /connect slash command instead.
   if (!input) {
     console.error('No input provided via stdin.');
     process.exit(1);
@@ -390,6 +601,510 @@ function setWindowTitle(title: string, settings: LoadedSettings) {
     process.on('exit', () => {
       process.stdout.write(`\x1b]2;\x07`);
     });
+  }
+}
+
+// 🔧 修复：使用与nonInteractive模式相同的工具执行逻辑
+async function executeToolCallsNonInteractive(
+  functionCalls: FunctionCall[],
+  config: Config,
+  toolRegistry: any,
+  signal: AbortSignal,
+  ws: any,
+  sessionId: string,
+  prompt_id: string
+): Promise<Part[]> {
+  const toolResponseParts: Part[] = [];
+
+  for (const fc of functionCalls) {
+    if (signal.aborted) {
+      break;
+    }
+
+    const callId = fc.id ?? `${fc.name}-${Date.now()}`;
+    const toolName = fc.name || 'unknown';
+
+    console.log(`\n[DEBUG] Executing tool: ${toolName}(${JSON.stringify(fc.args)})`);
+    
+    // 通知前端工具调用开始
+    ws.send({
+      agent: 'cli_agent',
+      payload: { 
+        type: 'tool_call_start', 
+        tool: toolName,
+        args: fc.args,
+        call_id: callId,
+        from: 'cli' 
+      },
+    }, sessionId);
+
+    try {
+      const requestInfo: ToolCallRequestInfo = {
+        callId,
+        name: toolName,
+        args: (fc.args ?? {}) as Record<string, unknown>,
+        isClientInitiated: false,
+        prompt_id,
+      };
+
+      const toolResponse = await executeToolCall(
+        config,
+        requestInfo,
+        toolRegistry,
+        signal,
+      );
+
+      if (toolResponse.error) {
+        const isToolNotFound = toolResponse.error.message.includes('not found in registry');
+        const errorMsg = `Error executing tool ${toolName}: ${toolResponse.resultDisplay || toolResponse.error.message}`;
+        console.error(`[DEBUG] ${errorMsg}`);
+
+        ws.send({
+          agent: 'cli_agent',
+          payload: {
+            type: 'tool_call_error',
+            tool: toolName,
+            call_id: callId,
+            error: errorMsg,
+            from: 'cli',
+          },
+        }, sessionId);
+
+        if (!isToolNotFound) {
+          throw toolResponse.error; // 严重错误时退出
+        }
+      } else {
+        console.log(`[DEBUG] Tool "${toolName}" completed successfully: ${toolResponse.resultDisplay || 'Success'}`);
+
+        ws.send({
+          agent: 'cli_agent',
+          payload: {
+            type: 'tool_call_complete',
+            tool: toolName,
+            call_id: callId,
+            result: toolResponse.resultDisplay || 'Success',
+            from: 'cli',
+          },
+        }, sessionId);
+      }
+
+      // 🔧 关键修复：使用与nonInteractive相同的响应处理逻辑
+      if (toolResponse.responseParts) {
+        const parts = Array.isArray(toolResponse.responseParts)
+          ? toolResponse.responseParts
+          : [toolResponse.responseParts];
+        
+        for (const part of parts) {
+          if (typeof part === 'string') {
+            toolResponseParts.push({ text: part });
+          } else if (part) {
+            toolResponseParts.push(part);
+          }
+        }
+      }
+
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      console.error(`[DEBUG] Tool execution exception:`, error);
+
+      ws.send({
+        agent: 'cli_agent',
+        payload: {
+          type: 'tool_call_error',
+          tool: toolName,
+          call_id: callId,
+          error: errorMessage,
+          from: 'cli',
+        },
+      }, sessionId);
+
+      throw error; // 重新抛出异常
+    }
+  }
+
+  return toolResponseParts;
+}
+
+// 🔧 完全重构：使用与交互式模式完全一致的架构
+async function executeCommandAndStreamSimple(config: Config, command: string, ws: any, sessionId: string) {
+  let originalApprovalMode: ApprovalMode | undefined;
+
+  try {
+    // 🔧 创建集中式调试日志器
+    const logger = new WebSocketDebugLogger(config);
+
+    // 设置为YOLO模式（唯一与交互式模式的差异）
+    originalApprovalMode = config.getApprovalMode();
+    config.setApprovalMode(ApprovalMode.YOLO);
+
+    const geminiClient = config.getGeminiClient();
+    if (!geminiClient) {
+      throw new Error('GeminiClient not available - please check authentication configuration');
+    }
+
+    const abortController = new AbortController();
+    const prompt_id = `web-cmd-${Date.now()}`;
+
+    logger.debug('Starting WebSocket command execution using interactive pattern');
+
+    // 🔧 关键修复：使用与交互式模式完全相同的流程
+    await processWebSocketCommandInteractive(
+      geminiClient,
+      [{ text: command }],
+      abortController.signal,
+      prompt_id,
+      config,
+      ws,
+      sessionId,
+      logger
+    );
+
+
+    
+  } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    
+    ws.send({
+      agent: 'cli_agent',
+      payload: { 
+        type: 'execution_error', 
+        error: errorMessage,
+        from: 'cli' 
+      },
+    }, sessionId);
+    throw error;
+  } finally {
+    if (originalApprovalMode !== undefined) {
+      try {
+        config.setApprovalMode(originalApprovalMode);
+      } catch {}
+    }
+  }
+}
+
+// 🔧 新增：完全基于交互式模式的 WebSocket 命令处理
+async function processWebSocketCommandInteractive(
+  geminiClient: any,
+  initialQuery: any[],
+  abortSignal: AbortSignal,
+  prompt_id: string,
+  config: any,
+  ws: any,
+  sessionId: string,
+  logger: WebSocketDebugLogger
+) {
+  let allResponseText = '';
+
+  // 🔧 关键：使用与交互式模式相同的递归处理函数
+  await submitWebSocketQuery(
+    geminiClient,
+    initialQuery,
+    abortSignal,
+    prompt_id,
+    config,
+    ws,
+    sessionId,
+    allResponseText,
+    false,
+    logger
+  );
+}
+
+// 🔧 新增：模拟交互式模式的 submitQuery 函数
+async function submitWebSocketQuery(
+  geminiClient: any,
+  query: any,
+  abortSignal: AbortSignal,
+  prompt_id: string,
+  config: any,
+  ws: any,
+  sessionId: string,
+  allResponseText: string,
+  isContinuation: boolean = false,
+  logger: WebSocketDebugLogger
+) {
+  try {
+    // 🔧 关键：使用与交互式模式相同的高级 API
+    const stream = geminiClient.sendMessageStream(
+      query,
+      abortSignal,
+      prompt_id,
+    );
+
+    // 🔧 关键：使用与交互式模式相同的事件处理
+    const processingResult = await processWebSocketStreamEvents(
+      stream,
+      abortSignal,
+      config,
+      ws,
+      sessionId,
+      allResponseText,
+      logger
+    );
+
+    // 🔧 关键：处理工具调用（与交互式模式相同的逻辑）
+    if (processingResult.toolCallRequests.length > 0) {
+      await handleWebSocketToolCalls(
+        processingResult.toolCallRequests,
+        geminiClient,
+        abortSignal,
+        prompt_id,
+        config,
+        ws,
+        sessionId,
+        allResponseText,
+        logger
+      );
+    } else {
+      // 🔧 关键：使用 Next Speaker Check 判断是否继续（与交互式模式相同）
+      const shouldContinue = await checkWebSocketNextSpeaker(
+        geminiClient,
+        abortSignal,
+        config,
+        logger
+      );
+
+      if (shouldContinue) {
+        logger.debug('Next speaker is model, continuing...');
+        // 递归继续对话
+        await submitWebSocketQuery(
+          geminiClient,
+          [{ text: 'Please continue.' }],
+          abortSignal,
+          prompt_id,
+          config,
+          ws,
+          sessionId,
+          allResponseText,
+          true,
+          logger
+        );
+      } else {
+        logger.debug('Conversation completed');
+        // 发送完成信号
+        ws.send({
+          agent: 'cli_agent',
+          payload: {
+            type: 'execution_complete',
+            final_response: allResponseText,
+            from: 'cli'
+          },
+        }, sessionId);
+      }
+    }
+
+  } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    logger.error('Stream processing failed:', error);
+
+    ws.send({
+      agent: 'cli_agent',
+      payload: {
+        type: 'execution_error',
+        error: errorMessage,
+        from: 'cli'
+      },
+    }, sessionId);
+  }
+}
+
+// 🔧 新增：模拟交互式模式的流事件处理
+async function processWebSocketStreamEvents(
+  stream: any,
+  abortSignal: AbortSignal,
+  config: any,
+  ws: any,
+  sessionId: string,
+  allResponseText: string,
+  logger: WebSocketDebugLogger
+) {
+  const toolCallRequests: any[] = [];
+  let responseText = '';
+
+  for await (const event of stream) {
+    if (abortSignal.aborted) {
+      logger.debug('Operation aborted');
+      break;
+    }
+
+    logger.debug(`Event type: ${event.type}`);
+
+    switch (event.type) {
+      case 'content':
+        if (event.value) {
+          const textContent = event.value;
+          responseText += textContent;
+          allResponseText += textContent;
+          process.stdout.write(textContent);
+
+          // 发送文本到web
+          if (textContent.trim().length > 0) {
+            ws.send({
+              agent: 'cli_agent',
+              payload: {
+                type: 'execution_stream',
+                content: textContent,
+                accumulated: allResponseText,
+                from: 'cli'
+              },
+            }, sessionId);
+          }
+        }
+        break;
+
+      case 'tool_call_request':
+        logger.debug(`Tool call requested: ${event.value.name}`);
+        logger.debug(`Tool call ID: ${event.value.callId}`);
+        toolCallRequests.push(event.value);
+        break;
+
+      case 'error':
+        logger.error(`Stream error:`, event.value);
+        ws.send({
+          agent: 'cli_agent',
+          payload: {
+            type: 'execution_error',
+            error: event.value.error?.message || 'Unknown error',
+            from: 'cli'
+          },
+        }, sessionId);
+        break;
+
+      case 'finished':
+        logger.debug('Stream finished');
+        break;
+
+      default:
+        logger.debug(`Unhandled event type: ${event.type}`);
+    }
+  }
+
+  return {
+    toolCallRequests,
+    responseText,
+    allResponseText
+  };
+}
+
+// 🔧 新增：模拟交互式模式的工具调用处理
+async function handleWebSocketToolCalls(
+  toolCallRequests: any[],
+  geminiClient: any,
+  abortSignal: AbortSignal,
+  prompt_id: string,
+  config: any,
+  ws: any,
+  sessionId: string,
+  allResponseText: string,
+  logger: WebSocketDebugLogger
+) {
+  logger.debug(`Processing ${toolCallRequests.length} tool calls...`);
+
+  const toolRegistry = await config.getToolRegistry();
+  const toolResponses: any[] = [];
+
+  for (const toolRequest of toolCallRequests) {
+    // 通知前端工具调用开始
+    ws.send({
+      agent: 'cli_agent',
+      payload: {
+        type: 'tool_call_start',
+        tool: toolRequest.name,
+        args: toolRequest.args,
+        call_id: toolRequest.callId,
+        from: 'cli'
+      },
+    }, sessionId);
+
+    try {
+      // 执行工具调用
+      const toolResponse = await executeToolCall(
+        config,
+        toolRequest,
+        toolRegistry,
+        abortSignal,
+      );
+
+      logger.debug(`Tool execution completed: ${toolRequest.name}`);
+
+      // 通知前端工具调用完成
+      ws.send({
+        agent: 'cli_agent',
+        payload: {
+          type: 'tool_call_complete',
+          tool: toolRequest.name,
+          call_id: toolRequest.callId,
+          result: toolResponse.resultDisplay || 'Success',
+          from: 'cli',
+        },
+      }, sessionId);
+
+      // 🔧 关键：收集工具响应用于继续对话（与交互式模式相同）
+      if (toolResponse.responseParts) {
+        toolResponses.push(toolResponse.responseParts);
+      }
+
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      logger.error('Tool execution failed:', error);
+
+      ws.send({
+        agent: 'cli_agent',
+        payload: {
+          type: 'tool_call_error',
+          tool: toolRequest.name,
+          call_id: toolRequest.callId,
+          error: errorMessage,
+          from: 'cli',
+        },
+      }, sessionId);
+    }
+  }
+
+  // 🔧 关键：工具执行后继续对话（与交互式模式相同）
+  if (toolResponses.length > 0) {
+    logger.debug(`Continuing conversation with ${toolResponses.length} tool responses...`);
+
+    // 递归调用，传递工具响应
+    await submitWebSocketQuery(
+      geminiClient,
+      toolResponses.flat(),
+      abortSignal,
+      prompt_id,
+      config,
+      ws,
+      sessionId,
+      allResponseText,
+      true,
+      logger
+    );
+  }
+}
+
+// 🔧 新增：模拟交互式模式的 Next Speaker Check
+async function checkWebSocketNextSpeaker(
+  geminiClient: any,
+  abortSignal: AbortSignal,
+  config: any,
+  logger: WebSocketDebugLogger
+): Promise<boolean> {
+  try {
+    // 🔧 关键：使用与交互式模式相同的 checkNextSpeaker 逻辑
+    const { checkNextSpeaker } = await import('../../core/src/utils/nextSpeakerChecker.js');
+
+    const chat = await geminiClient.getChat();
+    const nextSpeakerCheck = await checkNextSpeaker(
+      chat,
+      geminiClient,
+      abortSignal,
+      config,
+    );
+
+    return nextSpeakerCheck?.next_speaker === 'model';
+  } catch (error) {
+    logger.error('Next speaker check failed:', error);
+    // 出错时默认结束对话
+    return false;
   }
 }
 

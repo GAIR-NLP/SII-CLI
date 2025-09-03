@@ -11,13 +11,13 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import {
-  BIN_DIR,
-  OTEL_DIR,
-  ensureBinary,
-  fileExists,
-  manageTelemetrySettings,
-  registerCleanup,
-  waitForPort,
+    BIN_DIR,
+    OTEL_DIR,
+    ensureBinary,
+    fileExists,
+    manageTelemetrySettings,
+    registerCleanup,
+    waitForPort,
 } from './telemetry_utils.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -82,7 +82,7 @@ async function main() {
     'otelcol-contrib',
     false, // isJaeger = false
   ).catch((e) => {
-    console.error(`��� Error getting otelcol-contrib: ${e.message}`);
+    console.error(` Error getting otelcol-contrib: ${e.message}`);
     return null;
   });
   if (!otelcolPath) process.exit(1);

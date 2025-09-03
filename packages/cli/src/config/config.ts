@@ -5,18 +5,18 @@
  */
 
 import {
-  ApprovalMode,
-  Config,
-  DEFAULT_GEMINI_EMBEDDING_MODEL,
-  DEFAULT_MEMORY_FILE_FILTERING_OPTIONS,
-  FileDiscoveryService,
-  FileFilteringOptions,
-  IdeClient,
-  SIIEnvironmentManager,
-  TelemetryTarget,
-  getCurrentGeminiMdFilename,
-  loadServerHierarchicalMemory,
-  setGeminiMdFilename as setServerGeminiMdFilename,
+    ApprovalMode,
+    Config,
+    DEFAULT_GEMINI_EMBEDDING_MODEL,
+    DEFAULT_MEMORY_FILE_FILTERING_OPTIONS,
+    FileDiscoveryService,
+    FileFilteringOptions,
+    IdeClient,
+    SIIEnvironmentManager,
+    TelemetryTarget,
+    getCurrentGeminiMdFilename,
+    loadServerHierarchicalMemory,
+    setGeminiMdFilename as setServerGeminiMdFilename,
 } from '@gair/sii-cli-core';
 import process from 'node:process';
 import { hideBin } from 'yargs/helpers';
@@ -68,6 +68,9 @@ export interface CliArgs {
   debug: boolean | undefined;
   prompt: string | undefined;
   promptInteractive: string | undefined;
+  connectSessionId?: string | undefined;
+  connectClientId?: string | undefined;
+  auth?: string | undefined;
   allFiles: boolean | undefined;
   all_files: boolean | undefined;
   showMemoryUsage: boolean | undefined;
@@ -114,6 +117,14 @@ export async function parseArguments(): Promise<CliArgs> {
       type: 'string',
       description:
         'Execute the provided prompt and continue in interactive mode',
+    })
+    .option('connect-session-id', {
+      type: 'string',
+      description: 'Connect to SII WebSocket for a session (non-interactive) and stream messages.',
+    })
+    .option('connect-client-id', {
+      type: 'string',
+      description: 'Client ID for SII WebSocket connection (defaults to cli-<random>).',
     })
     .option('sandbox', {
       alias: 's',

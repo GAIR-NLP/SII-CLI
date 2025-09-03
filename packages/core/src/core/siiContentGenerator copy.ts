@@ -156,8 +156,7 @@ export class SIIContentGenerator
   ) {
     this.model = model || 'gpt-4';
     this.config = config;
-    this.siiBaseUrl =
-      process.env.SII_BASE_URL || 'https://www.opensii.ai/backend';
+    this.siiBaseUrl = process.env.SII_BASE_URL || 'https://www.opensii.ai/backend';
     this.siiClient = new SIIClient(this.siiBaseUrl);
     this.notificationHandler =
       notificationHandler || createConsoleNotificationHandler();

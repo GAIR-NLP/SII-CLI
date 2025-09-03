@@ -314,9 +314,9 @@ export class GeminiClient {
         history,
       );
 
-      console.debug('📝 Client: Cached initial context messages for conversation logging');
-      console.debug('📝 Client: Context length:', contextText.length, 'characters');
-      console.debug('📝 Client: Context preview:', contextText.substring(0, 100) + '...');
+      // console.debug('📝 Client: Cached initial context messages for conversation logging');
+      // console.debug('📝 Client: Context length:', contextText.length, 'characters');
+      // console.debug('📝 Client: Context preview:', contextText.substring(0, 100) + '...');
 
       return chat;
     } catch (error) {

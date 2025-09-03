@@ -8,14 +8,14 @@
 // where function responses are not treated as "valid" responses: https://b.corp.google.com/issues/420354090
 
 import {
-    Content,
-    createUserContent,
-    GenerateContentConfig,
-    GenerateContentResponse,
-    GenerateContentResponseUsageMetadata,
-    Part,
-    SendMessageParameters,
-    Tool,
+  Content,
+  createUserContent,
+  GenerateContentConfig,
+  GenerateContentResponse,
+  GenerateContentResponseUsageMetadata,
+  Part,
+  SendMessageParameters,
+  Tool,
 } from '@google/genai';
 import { Config } from '../config/config.js';
 import { DEFAULT_GEMINI_FLASH_MODEL } from '../config/models.js';
@@ -192,7 +192,7 @@ export class GeminiChat {
     // CRITICAL FIX: Remove duplicate API request logging
     // The comprehensive logging below via conversationLogger.addApiRequest()
     // already handles all necessary request recording
-    console.debug(`📊 GeminiChat: API request will be logged via conversationLogger only (avoiding duplicates)`);
+    // console.debug(`📊 GeminiChat: API request will be logged via conversationLogger only (avoiding duplicates)`);
 
     // 新的完整请求记录
     try {

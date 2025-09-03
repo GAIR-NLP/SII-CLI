@@ -26,6 +26,7 @@ import {
     createConsoleNotificationHandler,
 } from '../types/notifications.js';
 import { ContentGenerator } from './contentGenerator.js';
+import { SIIDebugLogger, createSIILogger } from './siiDebugLogger.js';
 
 // OpenAI API type definitions for logging compatibility
 interface OpenAIToolCall {
@@ -148,6 +149,9 @@ export class SIIContentGenerator
     function: { name: string; arguments: string };
   }> = [];
 
+  // 集中式 SII 调试日志器
+  private logger: SIIDebugLogger;
+
   constructor(
     _token: string | undefined,
     model: string,
@@ -164,6 +168,9 @@ export class SIIContentGenerator
 
     // Initialize conversation logger
     conversationLogger.setConfig(config);
+
+    // Initialize SII debug logger
+    this.logger = createSIILogger(config);
 
     // Initialize without token - will be acquired dynamically
     this.client = new OpenAI({
@@ -240,7 +247,7 @@ export class SIIContentGenerator
     this.streamingSupported = null;
     this.streamRetryCount = 0;
     this.lastStreamError = null;
-    console.debug('🔄 SII流式支持状态已重置');
+    this.logger.debug('🔄 SII流式支持状态已重置');
   }
 
   // Method to get current streaming status (for debugging)
@@ -417,7 +424,7 @@ export class SIIContentGenerator
     try {
       // Ensure we have a valid token before making the request
       const token = await this.ensureValidToken();
-      console.log(
+      this.logger.log(
         `🔑 SII: Using token ${token ? `${token.substring(0, 10)}...` : 'None'}`,
       );
 
@@ -440,10 +447,10 @@ export class SIIContentGenerator
       }
 
       // 详细日志：记录发送到SII API的完整请求
-      // console.log('🚀 SII API Request Details:');
-      // console.log(`📋 Model: ${createParams.model}`);
-      // console.log(`📝 Messages count: ${createParams.messages?.length || 0}`);
-      // console.log(`🔧 Tools count: ${createParams.tools?.length || 0}`);
+      // this.logger.log('🚀 SII API Request Details:');
+      // this.logger.log(`📋 Model: ${createParams.model}`);
+      // this.logger.log(`📝 Messages count: ${createParams.messages?.length || 0}`);
+      // this.logger.log(`🔧 Tools count: ${createParams.tools?.length || 0}`);
 
       // Use the detailed logging helper
       this.logRequestDetails(createParams, false);
@@ -499,7 +506,7 @@ export class SIIContentGenerator
 
       return response;
     } catch (error: any) {
-      console.error('SII API error:', error);
+      this.logger.error('SII API error:', error);
 
       // Handle 401 authentication errors specifically
       if (error?.status === 401 || error?.code === 401) {
@@ -525,7 +532,7 @@ export class SIIContentGenerator
     try {
       // Ensure we have a valid token before making the request
       const token = await this.ensureValidToken();
-      console.log(
+      this.logger.log(
         `🔑 SII Stream: Using token ${token ? `${token.substring(0, 10)}...` : 'None'}`,
       );
 
@@ -550,19 +557,19 @@ export class SIIContentGenerator
       }
 
       // Log request details (same as non-streaming but for stream)
-      // console.log('🚀 SII Streaming API Request Details:');
-      // console.log(`📋 Model: ${createParams.model}`);
-      // console.log(`📝 Messages count: ${createParams.messages?.length || 0}`);
-      // console.log(`🔧 Tools count: ${createParams.tools?.length || 0}`);
-      // console.log(`🌊 Stream: true`);
-      // console.log(
+      // this.logger.log('🚀 SII Streaming API Request Details:');
+      // this.logger.log(`📋 Model: ${createParams.model}`);
+      // this.logger.log(`📝 Messages count: ${createParams.messages?.length || 0}`);
+      // this.logger.log(`🔧 Tools count: ${createParams.tools?.length || 0}`);
+      // this.logger.log(`🌊 Stream: true`);
+      // this.logger.log(
       //   `📊 Stream options: ${JSON.stringify(createParams.stream_options)}`,
       // );
 
       // Enhanced request logging for streaming
       this.logRequestDetails(createParams);
 
-      // console.log(
+      // this.logger.log(
       //   `🚀 SII Stream: Sending streaming request to ${this.siiBaseUrl}/engineer/v1/chat/completions`,
       // );
 
@@ -573,7 +580,7 @@ export class SIIContentGenerator
         this.client.chat.completions.create(createParams),
       )) as AsyncIterable<any>;
 
-      console.log(
+      this.logger.log(
         '[OK] SII Stream: Streaming connection established successfully',
       );
 
@@ -585,7 +592,7 @@ export class SIIContentGenerator
       return this.createEnhancedStreamGenerator(stream, request, startTime);
     } catch (error: any) {
       const durationMs = Date.now() - startTime;
-      console.error('🚨 SII Streaming error details:', {
+      this.logger.error('🚨 SII Streaming error details:', {
         message: error?.message,
         status: error?.status,
         code: error?.code,
@@ -610,7 +617,7 @@ export class SIIContentGenerator
         }
 
         try {
-          console.log(`🔄 SII: Streaming fallback to non-streaming mode`);
+          this.logger.log(`🔄 SII: Streaming fallback to non-streaming mode`);
           this.notificationHandler.showStreamingFallback(error.message);
           const response = await this.generateContent(request);
           return this.convertNonStreamingToStreaming(response);
@@ -758,7 +765,7 @@ export class SIIContentGenerator
       // conversationLogger.addApiCall 已经会记录这个信息，避免重复记录
     } catch (error) {
       const durationMs = Date.now() - startTime;
-      console.error('🚨 SII Stream: Error in stream processing:', error);
+      this.logger.error('🚨 SII Stream: Error in stream processing:', error);
 
       // Estimate token usage even when there's an error (like OpenAI)
       let estimatedUsage;
@@ -821,15 +828,15 @@ export class SIIContentGenerator
       const encoding = get_encoding('cl100k_base'); // GPT-4 encoding, good estimate for SII
       totalTokens = encoding.encode(content).length;
       encoding.free();
-      // console.log(`📊 SII: Token count using tiktoken: ${totalTokens}`);
+      // this.logger.log(`📊 SII: Token count using tiktoken: ${totalTokens}`);
     } catch (error) {
-      console.warn(
+      this.logger.warn(
         'Failed to load tiktoken, falling back to character approximation:',
         error,
       );
       // Fallback: rough approximation using character count
       totalTokens = Math.ceil(content.length / 4); // Rough estimate: 1 token ≈ 4 characters
-      console.log(`📊 SII: Token count fallback estimate: ${totalTokens}`);
+      this.logger.log(`📊 SII: Token count fallback estimate: ${totalTokens}`);
     }
 
     return {
@@ -849,9 +856,9 @@ export class SIIContentGenerator
     const errorMessage = error.message || error.toString() || '';
     const errorStatus = error.status || error.code;
 
-    console.log(`🔍 SII: Analyzing error for streaming fallback:`);
-    console.log(`  - Status/Code: ${errorStatus}`);
-    console.log(`  - Message: ${errorMessage}`);
+    this.logger.log(`🔍 SII: Analyzing error for streaming fallback:`);
+    this.logger.log(`  - Status/Code: ${errorStatus}`);
+    this.logger.log(`  - Message: ${errorMessage}`);
 
     // Detect known streaming-unsupported error patterns
     const streamingErrorPatterns = [
@@ -869,7 +876,7 @@ export class SIIContentGenerator
     const hasStreamingErrorPattern = streamingErrorPatterns.some((pattern) => {
       const matches = new RegExp(pattern, 'i').test(errorMessage);
       if (matches) {
-        console.log(`  - Matched streaming error pattern: ${pattern}`);
+        this.logger.log(`  - Matched streaming error pattern: ${pattern}`);
       }
       return matches;
     });
@@ -878,7 +885,7 @@ export class SIIContentGenerator
     // 501 "Not Implemented" might indicate streaming not supported
     const isServerError = errorStatus === 500 || errorStatus === 501;
     if (isServerError) {
-      console.log(
+      this.logger.log(
         `  - Server error detected (${errorStatus}), likely streaming issue`,
       );
     }
@@ -890,12 +897,12 @@ export class SIIContentGenerator
         errorMessage.includes('unavailable') ||
         errorMessage.includes('disabled'));
     if (isSiiStreamingError) {
-      console.log(`  - SII-specific streaming error detected`);
+      this.logger.log(`  - SII-specific streaming error detected`);
     }
 
     const result =
       hasStreamingErrorPattern || isServerError || isSiiStreamingError;
-    console.log(`  - Is streaming error: ${result}`);
+    this.logger.log(`  - Is streaming error: ${result}`);
 
     return result;
   }
@@ -914,19 +921,19 @@ export class SIIContentGenerator
     const errorMessage = error.message || error.toString() || 'Unknown error';
     const errorStatus = error.status || error.code;
 
-    console.log(`🔄 SII: Streaming fallback decision:`);
-    console.log(`  - Error: ${errorMessage}`);
-    console.log(`  - Status: ${errorStatus}`);
-    console.log(`  - Will retry with non-streaming: ${willRetry}`);
-    console.log(`  - Current retry count: ${this.streamRetryCount}`);
-    console.log(`  - Max retries: ${this.maxStreamRetries}`);
-    console.log(`  - Streaming supported status: ${this.streamingSupported}`);
+    this.logger.log(`🔄 SII: Streaming fallback decision:`);
+    this.logger.log(`  - Error: ${errorMessage}`);
+    this.logger.log(`  - Status: ${errorStatus}`);
+    this.logger.log(`  - Will retry with non-streaming: ${willRetry}`);
+    this.logger.log(`  - Current retry count: ${this.streamRetryCount}`);
+    this.logger.log(`  - Max retries: ${this.maxStreamRetries}`);
+    this.logger.log(`  - Streaming supported status: ${this.streamingSupported}`);
 
     if (willRetry) {
-      console.log(`🔄 SII: Initiating fallback to non-streaming mode`);
+      this.logger.log(`🔄 SII: Initiating fallback to non-streaming mode`);
       this.notificationHandler.showStreamingFallback(errorMessage);
     } else {
-      console.log(`🚨 SII: Not retrying - throwing original streaming error`);
+      this.logger.log(`🚨 SII: Not retrying - throwing original streaming error`);
       this.notificationHandler.showError('流式请求失败', errorMessage);
     }
 
@@ -992,17 +999,17 @@ export class SIIContentGenerator
     const messages: OpenAI.Chat.ChatCompletionMessageParam[] = [];
 
     // Debug: Log the entire request.config structure
-    console.log('🔍 SII: Request config structure:');
-    console.log(`  - config exists: ${!!request.config}`);
-    console.log(
+    this.logger.log('🔍 SII: Request config structure:');
+    this.logger.log(`  - config exists: ${!!request.config}`);
+    this.logger.log(
       `  - systemInstruction exists: ${!!request.config?.systemInstruction}`,
     );
-    console.log(
+    this.logger.log(
       `  - systemInstruction type: ${typeof request.config?.systemInstruction}`,
     );
 
     if (request.config?.systemInstruction) {
-      console.log(
+      this.logger.log(
         `  - systemInstruction content: ${JSON.stringify(request.config.systemInstruction).substring(0, 200)}...`,
       );
     }
@@ -1045,7 +1052,7 @@ export class SIIContentGenerator
       }
 
       if (systemText) {
-        console.log(
+        this.logger.log(
           `🤖 SII: Adding system prompt (${systemText.length} chars)`,
         );
 
@@ -1054,22 +1061,22 @@ export class SIIContentGenerator
           content: systemText,
         });
       } else {
-        console.log(
+        this.logger.log(
           '⚠️ SII: systemInstruction processed but resulted in empty content',
         );
       }
     } else {
-      console.log(
+      this.logger.log(
         '⚠️ SII: No valid system instruction found in request.config',
       );
-      console.log('⚠️ SII: This may cause identity recognition issues');
+      this.logger.log('⚠️ SII: This may cause identity recognition issues');
     }
 
     // Handle contents (EXACTLY like OpenAI with proper tool call handling)
     const contentsLength = Array.isArray(request.contents)
       ? request.contents.length
       : 0;
-    console.log(`🔍 SII: Processing ${contentsLength} conversation contents`);
+    this.logger.log(`🔍 SII: Processing ${contentsLength} conversation contents`);
 
     if (Array.isArray(request.contents)) {
       for (const content of request.contents) {
@@ -1104,7 +1111,7 @@ export class SIIContentGenerator
                     ? funcResponse.response
                     : JSON.stringify(funcResponse.response),
               });
-              console.log(
+              this.logger.log(
                 `[OK] SII: Added tool response for ${funcResponse.id}`,
               );
             }
@@ -1125,7 +1132,7 @@ export class SIIContentGenerator
               content: textParts.join('\n') || null,
               tool_calls: toolCalls,
             });
-            console.log(
+            this.logger.log(
               `[OK] SII: Added assistant message with ${toolCalls.length} tool calls`,
             );
           }
@@ -1138,11 +1145,11 @@ export class SIIContentGenerator
             const text = textParts.join('\n');
             if (text) {
               messages.push({ role, content: text });
-              console.log(
+              this.logger.log(
                 `[OK] SII: Added ${role} message (${text.length} chars)`,
               );
             } else {
-              console.log(`⚠️ SII: Skipped empty text content`);
+              this.logger.log(`⚠️ SII: Skipped empty text content`);
             }
           }
         }
@@ -1169,15 +1176,15 @@ export class SIIContentGenerator
     const finalMessages =
       this.mergeConsecutiveAssistantMessages(cleanedMessages);
 
-    // console.log(
+    // this.logger.log(
     //   `📝 SII: Converted ${finalMessages.length} messages for API call`,
     // );
     if (finalMessages.length > 0) {
-      // console.log(
+      // this.logger.log(
       //   `📝 SII: First message role: ${finalMessages[0].role}, content length: ${finalMessages[0].content?.length || 0}`,
       // );
       if (finalMessages.length > 1) {
-        // console.log(
+        // this.logger.log(
         //   `📝 SII: Last message role: ${finalMessages[finalMessages.length - 1].role}`,
         // );
       }
@@ -1243,7 +1250,7 @@ export class SIIContentGenerator
         : {}),
     };
 
-    // console.log(
+    // this.logger.log(
     //   `🌡️ SII: Sampling params - temp: ${params.temperature}, max_tokens: ${params.max_tokens || 'default'}, top_p: ${params.top_p}`,
     // );
     return params;
@@ -1283,7 +1290,7 @@ export class SIIContentGenerator
       }
     }
 
-    // console.log(`🔧 SII: Converted ${openAITools.length} tools for API call`);
+    // this.logger.log(`🔧 SII: Converted ${openAITools.length} tools for API call`);
     return openAITools;
   }
 
@@ -1369,7 +1376,7 @@ export class SIIContentGenerator
 
     // Handle tool calls - CRITICAL FIX for tool functionality
     if (choice.message?.tool_calls) {
-      // console.log(
+      // this.logger.log(
       //   `🔧 SII: Processing ${choice.message.tool_calls.length} tool calls from API response`,
       // );
 
@@ -1379,12 +1386,12 @@ export class SIIContentGenerator
           if (toolCall.function.arguments) {
             try {
               args = JSON.parse(toolCall.function.arguments);
-              // console.log(
+              // this.logger.log(
               //   `🔧 SII: Tool call - ${toolCall.function.name} with args:`,
               //   Object.keys(args),
               // );
             } catch (error) {
-              console.error(
+              this.logger.error(
                 '🚨 SII: Failed to parse function arguments:',
                 error,
               );
@@ -1453,16 +1460,16 @@ export class SIIContentGenerator
         cachedContentTokenCount: cachedTokens,
       };
 
-      console.log(
+      this.logger.log(
         `SII Non-stream: Usage metadata set - prompt: ${finalPromptTokens}, completion: ${finalCompletionTokens}, total: ${totalTokens}`,
       );
     } else {
-      console.log('SII Non-stream: No usage data in completion response');
+      this.logger.log('SII Non-stream: No usage data in completion response');
     }
 
     // Note: text property is computed from parts, not set directly like OpenAI generator
 
-    // console.log(
+    // this.logger.log(
     //   `🔧 SII: Converted response - ${parts.length} parts, responseId: ${response.responseId}`,
     // );
     return response;
@@ -1529,16 +1536,16 @@ export class SIIContentGenerator
           if (accumulatedCall.arguments) {
             try {
               args = JSON.parse(accumulatedCall.arguments);
-              console.log(
+              this.logger.log(
                 `🔧 SII Stream: Final tool call - ${accumulatedCall.name} with args:`,
                 Object.keys(args),
               );
             } catch (error) {
-              console.error(
+              this.logger.error(
                 `🚨 SII Stream: Failed to parse tool arguments for ${accumulatedCall.name}:`,
                 error,
               );
-              console.error(
+              this.logger.error(
                 `🚨 SII Stream: Raw arguments:`,
                 accumulatedCall.arguments,
               );
@@ -1567,11 +1574,11 @@ export class SIIContentGenerator
             },
           });
 
-          console.log(
+          this.logger.log(
             `[OK] SII Stream: Successfully processed tool call: ${accumulatedCall.name} (${toolId})`,
           );
         } else {
-          console.error(
+          this.logger.error(
             '🚨 SII Stream: Skipped tool call with invalid/missing name:',
             accumulatedCall,
           );
@@ -1684,7 +1691,7 @@ export class SIIContentGenerator
           if (/auth|unauthorized|401|403/.test(lower)) vendorHints.push('authentication/permission');
         }
 
-        console.warn(
+        this.logger.warn(
           `SII: Unmapped finish reason '${reason}', treating as OTHER. Diagnostics: extractedCode=${extractedCode || 'n/a'}, vendorHints=${JSON.stringify(
             vendorHints,
           )}, parsed=${parsed ? 'yes' : 'no'}`,
@@ -1693,9 +1700,9 @@ export class SIIContentGenerator
         // If parsed JSON contains common fields, log them separately for convenience
         if (parsed && typeof parsed === 'object') {
           try {
-            console.debug('SII: Parsed finish-reason payload:', JSON.stringify(parsed));
+            this.logger.debug('SII: Parsed finish-reason payload:', JSON.stringify(parsed));
           } catch (_e) {
-            console.debug('SII: Parsed finish-reason payload (non-serializable)');
+            this.logger.debug('SII: Parsed finish-reason payload (non-serializable)');
           }
         }
 
@@ -1725,7 +1732,7 @@ export class SIIContentGenerator
           if (/auth|unauthorized|401|403/.test(lower)) vendorHints.push('authentication/permission');
         }
 
-        console.warn(
+        this.logger.warn(
           `SII: Unknown finish reason '${reason}', treating as OTHER. Diagnostics: extractedCode=${extractedCode || 'n/a'}, vendorHints=${JSON.stringify(
             vendorHints,
           )}, parsed=${parsed ? 'yes' : 'no'}`,
@@ -1733,9 +1740,9 @@ export class SIIContentGenerator
 
         if (parsed && typeof parsed === 'object') {
           try {
-            console.debug('SII: Parsed finish-reason payload:', JSON.stringify(parsed));
+            this.logger.debug('SII: Parsed finish-reason payload:', JSON.stringify(parsed));
           } catch (_e) {
-            console.debug('SII: Parsed finish-reason payload (non-serializable)');
+            this.logger.debug('SII: Parsed finish-reason payload (non-serializable)');
           }
         }
 
@@ -1764,12 +1771,12 @@ export class SIIContentGenerator
 
         // Validate system message is not empty
         if (!content || content.trim().length === 0) {
-          console.error(
+          this.logger.error(
             `🚨 SII ${prefix}: EMPTY SYSTEM MESSAGE - This will cause identity loss!`,
           );
         }
       } else if (msg.role === 'user') {
-        console.log(
+        this.logger.log(
           `👤 SII ${prefix}: User message: "${typeof msg.content === 'string' ? msg.content.substring(0, 200) : JSON.stringify(msg.content).substring(0, 200)}..."`,
         );
       } else if (msg.role === 'assistant') {
@@ -1779,17 +1786,17 @@ export class SIIContentGenerator
             : JSON.stringify(msg.content);
 
         if (msg.tool_calls) {
-          console.log(
+          this.logger.log(
             `🔧 SII ${prefix}: Assistant has ${msg.tool_calls.length} tool calls`,
           );
           msg.tool_calls.forEach((tc: any, tcIndex: number) => {
-            console.log(
+            this.logger.log(
               `  Tool call ${tcIndex + 1}: ${tc.function?.name || 'UNNAMED'} (${tc.id || 'NO_ID'})`,
             );
           });
         }
       } else if (msg.role === 'tool') {
-        console.log(
+        this.logger.log(
           `🔧 SII ${prefix}: Tool response for call_id: ${msg.tool_call_id}, length: ${msg.content?.length || 0}`,
         );
       }
@@ -1804,18 +1811,18 @@ export class SIIContentGenerator
 
         // Validate tool structure to prevent undefined_tool_name
         if (!tool.function?.name) {
-          console.error(
+          this.logger.error(
             `🚨 SII ${prefix}: Tool ${index + 1} has no name - this will cause undefined_tool_name error!`,
           );
         }
         if (!tool.function?.description) {
-          console.warn(
+          this.logger.warn(
             `⚠️ SII ${prefix}: Tool ${index + 1} (${name}) has no description`,
           );
         }
       });
     } else {
-      console.log(`🔧 SII ${prefix}: No tools in this request`);
+      this.logger.log(`🔧 SII ${prefix}: No tools in this request`);
     }
   }
 
