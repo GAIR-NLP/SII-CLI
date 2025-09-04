@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { Content } from '@google/genai';
+import { Content, Schema, Type } from '@google/genai';
 import { Config } from '../../config/config.js';
 import { GeminiClient } from '../../core/client.js';
 import { ToolRegistry } from '../tool-registry.js';
@@ -15,7 +15,6 @@ import { SubAgentManager } from './sub-agent-manager.js';
 import {
   AgentConfigurationError,
   AgentToolParams,
-  AgentToolSchema,
   ResourceLimitExceededError,
   SubAgentConfig,
   SubAgentExecutionError,
@@ -31,24 +30,60 @@ export class AgentTool extends BaseTool<AgentToolParams, ToolResult> {
   private subAgentManager: SubAgentManager;
   private contextManager: ContextManager;
   private isInitialized = false;
+  private dynamicParameterSchema: Schema;
 
   constructor(
     private readonly config: Config,
     private readonly geminiClient: GeminiClient,
     private readonly toolRegistry: ToolRegistry
   ) {
+    // Use placeholder schema initially
+    const placeholderSchema = AgentTool.createPlaceholderSchema();
+    
     super(
       'agent_tool',
       'Agent Tool',
       'Creates and manages specialized sub-agents for complex task delegation with controlled tool access and context isolation.',
       Icon.LightBulb,
-      AgentToolSchema,
+      placeholderSchema,
       true,  // isOutputMarkdown
       true   // canUpdateOutput
     );
 
+    this.dynamicParameterSchema = placeholderSchema;
     this.subAgentManager = new SubAgentManager(config, geminiClient);
     this.contextManager = new ContextManager(config);
+  }
+
+  /**
+   * Override schema getter to return dynamic schema after initialization
+   */
+  override get schema(): import('@google/genai').FunctionDeclaration {
+    return {
+      name: this.name,
+      description: this.description,
+      parameters: this.dynamicParameterSchema,
+    };
+  }
+
+  /**
+   * Create placeholder schema for initialization
+   */
+  private static createPlaceholderSchema(): Schema {
+    return {
+      type: Type.OBJECT,
+      properties: {
+        agentType: {
+          type: Type.STRING,
+          description: 'Agent type - will be dynamically populated after initialization'
+        },
+        task: {
+          type: Type.STRING,
+          description: 'Specific task for the sub-agent to complete'
+        }
+      },
+      required: ['agentType', 'task']
+    };
   }
 
   /**
@@ -58,7 +93,76 @@ export class AgentTool extends BaseTool<AgentToolParams, ToolResult> {
     if (this.isInitialized) return;
     
     await this.subAgentManager.initialize();
+    
+    // Update the schema with dynamically discovered agent types
+    this.updateDynamicSchema();
+    
     this.isInitialized = true;
+  }
+
+  /**
+   * Generate dynamic schema with all available agent types and descriptions
+   */
+  private updateDynamicSchema(): void {
+    const availableTypes = this.subAgentManager.getAvailableAgentTypes();
+    const agentDescriptions: Record<string, any> = {};
+    
+    // Build descriptions object for each available agent type
+    for (const agentType of availableTypes) {
+      const config = this.subAgentManager.getAgentConfig(agentType);
+      if (config) {
+        agentDescriptions[agentType] = { 
+          const: config.description 
+        };
+      }
+    }
+
+    this.dynamicParameterSchema = {
+      type: Type.OBJECT,
+      properties: {
+        agentType: {
+          type: Type.STRING,
+          description: `Type of sub-agent to create. Available types: ${availableTypes.join(', ')}`,
+          enum: availableTypes
+        },
+        agentDescriptions: {
+          type: Type.OBJECT,
+          description: 'Descriptions of available agent types',
+          properties: agentDescriptions
+        },
+        task: {
+          type: Type.STRING,
+          description: 'Specific task for the sub-agent to complete. Be clear and detailed about what you want the sub-agent to accomplish.'
+        },
+        context: {
+          type: Type.STRING,
+          description: 'Level of context sharing with sub-agent. "partial" shares relevant context, "full" shares complete conversation, "minimal" shares only the task.',
+          enum: ['full', 'partial', 'minimal'],
+          default: 'partial'
+        },
+        maxTurns: {
+          type: Type.INTEGER,
+          description: 'Maximum conversation turns for the sub-agent. Higher values allow more complex tasks but use more resources.',
+          minimum: 1,
+          maximum: 50,
+          default: 15
+        },
+        timeoutMs: {
+          type: Type.INTEGER,
+          description: 'Timeout in milliseconds for sub-agent execution. Longer timeouts allow more complex tasks.',
+          minimum: 30000,  // 30 seconds
+          maximum: 1800000, // 30 minutes
+          default: 300000   // 5 minutes
+        },
+        priority: {
+          type: Type.STRING,
+          description: 'Priority level for resource allocation. Higher priority agents get more resources.',
+          enum: ['high', 'normal', 'low'],
+          default: 'normal'
+        }
+      },
+      required: ['agentType', 'task']
+    };
   }
 
   /**
