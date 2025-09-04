@@ -100,16 +100,20 @@ export interface Command {
     result?: any;
     /** 执行耗时（毫秒） */
     durationMs?: number;
-    /** 命令输出日志 */
-    output?: {
-      /** 标准输出（最多1000行） */
-      stdout: string[];
-      /** 错误输出（最多1000行） */
-      stderr: string[];
-      /** 是否被截断 */
-      truncated?: boolean;
-      /** 最后更新时间 */
-      lastUpdated?: number;
+    /** 原始工具调用数据（保存完整参数） */
+    rawToolCall?: {
+      toolName: string;
+      parameters: Record<string, any>;
+      timestamp: number;
+      callId: string;
+    };
+    /** 原始工具调用结果数据（保存完整结果） */
+    rawToolResult?: {
+      result?: any;
+      error?: string;
+      durationMs?: number;
+      timestamp: number;
+      status: 'completed' | 'failed';
     };
     /** 文件操作详情 */
     fileOperations?: {

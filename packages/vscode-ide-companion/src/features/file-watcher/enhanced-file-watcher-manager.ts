@@ -434,18 +434,14 @@ export class EnhancedFileWatcherManager implements IFeature {
         startedAt: event.timestamp || Date.now(),
         completedAt: event.timestamp || Date.now(),
         metadata: {
-          operationType: event.operationType,
-          output: event.output
+          operationType: event.operationType
         }
       });
 
       // 立即结束命令（因为shell命令已经执行完成）
       this.activityStore.endCommand(
         command.id,
-        event.status === 'success' ? 'success' : 'failed',
-        {
-          output: event.output
-        }
+        event.status === 'success' ? 'success' : 'failed'
       );
 
       this.logger(`[CLI-COMMAND-RECORD] ✅ Command recorded: ${command.id}`);
@@ -1094,74 +1090,45 @@ export class EnhancedFileWatcherManager implements IFeature {
           return;
         }
 
-        // 🔧 修复：支持多种输出格式
-        const output = command.metadata.output;
-        let outputText = '';
-
-        if (!output) {
-          vscode.window.showInformationMessage('No output available for this command');
-          return;
-        }
-
-        // 处理不同的输出格式
-        if (typeof output === 'string') {
-          // 简单字符串格式（来自CLI）
-          outputText = output;
-        } else if (output.stdout || output.stderr) {
-          // 结构化格式
-          const stdoutLines = Array.isArray(output.stdout) ? output.stdout : (output.stdout ? [output.stdout] : []);
-          const stderrLines = Array.isArray(output.stderr) ? output.stderr : (output.stderr ? [output.stderr] : []);
-
-          if (stdoutLines.length === 0 && stderrLines.length === 0) {
-            vscode.window.showInformationMessage('No output available for this command');
-            return;
-          }
-
-          const parts = [];
-          if (stdoutLines.length > 0) {
-            parts.push('--- STDOUT ---');
-            parts.push(...stdoutLines);
-            parts.push('');
-          }
-          if (stderrLines.length > 0) {
-            parts.push('--- STDERR ---');
-            parts.push(...stderrLines);
-            parts.push('');
-          }
-          outputText = parts.join('\n');
-        } else {
-          vscode.window.showInformationMessage('No output available for this command');
-          return;
-        }
-
-        // 创建输出面板内容
-        const lines = [];
-        lines.push(`=== Shell命令输出 ===`);
-        lines.push(`命令: ${command.text}`);
-        lines.push(`状态: ${command.status}`);
-        lines.push(`开始时间: ${new Date(command.startedAt).toLocaleString()}`);
+        // 🔧 "好品味"方案：直接展示完整的工具调用和结果数据，无复杂解析
+        const sections = [];
+        
+        sections.push('=== COMMAND OVERVIEW ===');
+        sections.push(`Display Text: ${command.text}`);
+        sections.push(`Status: ${command.status}`);
+        const duration = command.endedAt ? command.endedAt - command.startedAt : 0;
+        sections.push(`Duration: ${duration}ms`);
+        sections.push(`Started: ${new Date(command.startedAt).toLocaleString()}`);
         if (command.endedAt) {
-          lines.push(`结束时间: ${new Date(command.endedAt).toLocaleString()}`);
-          const duration = command.endedAt - command.startedAt;
-          lines.push(`执行时长: ${duration}ms`);
+          sections.push(`Ended: ${new Date(command.endedAt).toLocaleString()}`);
         }
-        lines.push('');
-        lines.push('--- 输出内容 ---');
-        lines.push(outputText);
+        sections.push('');
 
-        // 检查是否有截断标记
-        if (typeof output === 'object' && output.truncated) {
-          lines.push('');
-          lines.push('⚠️  输出已截断，仅显示最后100行');
+        // 显示原始工具调用数据
+        if (command.metadata.rawToolCall) {
+          sections.push('=== TOOL CALL DETAILS ===');
+          sections.push(JSON.stringify(command.metadata.rawToolCall, null, 2));
+          sections.push('');
         }
 
-        // 在新编辑器中显示输出
+        // 显示原始工具结果数据  
+        if (command.metadata.rawToolResult) {
+          sections.push('=== TOOL RESULT ===');
+          sections.push(JSON.stringify(command.metadata.rawToolResult, null, 2));
+        } else {
+          sections.push('=== TOOL RESULT ===');
+          sections.push('No tool result data available');
+        }
+
+        const outputText = sections.join('\n');
+
+        // 直接显示JSON格式的完整数据，无需复杂处理
         const doc = await vscode.workspace.openTextDocument({
-          content: lines.join('\n'),
-          language: 'plaintext'
+          content: outputText,
+          language: 'json'
         });
         await vscode.window.showTextDocument(doc, {
-          preview: false,
+          preview: true,
           viewColumn: vscode.ViewColumn.Beside
         });
       }
@@ -1731,7 +1698,6 @@ export class EnhancedFileWatcherManager implements IFeature {
       metadata: {
         commandType: 'sii-cli',
         operationType,
-        output,
         fileOperations,
         processingNote: initialStatus.note,
         // 🔧 关键修复：添加operationDiff用于记录该次操作的具体增量变更
@@ -1993,18 +1959,23 @@ export class EnhancedFileWatcherManager implements IFeature {
     try {
       const command = this.activityStore.getCommand(commandId);
       if (command && command.metadata) {
-        const currentOutput = command.metadata.output;
+        const currentOutput = command.metadata.rawToolResult?.result;
         const updatedOutput = this.mergeCommandOutput(currentOutput, newOutput);
         
         // 更新命令元数据（只有非running状态才能调用endCommand）
         if (command.status !== 'running') {
           this.activityStore.endCommand(commandId, command.status, {
             ...command.metadata,
-            output: updatedOutput
+            rawToolResult: {
+              ...command.metadata.rawToolResult,
+              result: updatedOutput,
+              timestamp: Date.now(),
+              status: 'completed'
+            }
           });
         } else {
           // 对于running状态，需要直接更新Command对象的metadata
-          const updatedCommand = { ...command, metadata: { ...command.metadata, output: updatedOutput } };
+          // 🔧 对于running状态，暂不支持更新输出
           // 这里需要一个updateCommand方法，暂时记录日志
           this.logger(`Cannot update running command ${commandId} through endCommand, need updateCommand method`);
         }
@@ -2440,17 +2411,25 @@ export class EnhancedFileWatcherManager implements IFeature {
       this.ensureSessionExists(sessionId);
     }
 
-    // 🔧 创建等待确认的命令记录
+    // 🔧 创建等待确认的命令记录 - 保存完整原始数据
+    const displayText = this.getDisplayText(toolCallEvent.toolName, toolCallEvent.parameters);
     const command = this.activityStore.startCommand({
       id: toolCallEvent.callId,
       sessionId: sessionId || 'unknown',
-      text: `${toolCallEvent.toolName} (awaiting confirmation)`,
+      text: `${displayText} (awaiting confirmation)`,
       startedAt: toolCallEvent.timestamp,
       metadata: {
         toolName: toolCallEvent.toolName,
         status: 'awaiting_approval',
         parameters: toolCallEvent.parameters,
-        operationType: 'pending'
+        operationType: this.getOperationType(toolCallEvent.toolName),
+        // 🔧 保存完整的原始工具调用数据
+        rawToolCall: {
+          toolName: toolCallEvent.toolName,
+          parameters: toolCallEvent.parameters,
+          timestamp: toolCallEvent.timestamp,
+          callId: toolCallEvent.callId
+        }
       }
     });
 
@@ -2467,7 +2446,8 @@ export class EnhancedFileWatcherManager implements IFeature {
     const existingCommand = this.activityStore.getCommand(toolCallEvent.callId);
     if (existingCommand) {
       existingCommand.metadata.status = 'approved';
-      existingCommand.text = `${toolCallEvent.toolName} (approved, waiting for execution)`;
+      const displayText = this.getDisplayText(toolCallEvent.toolName, toolCallEvent.parameters);
+      existingCommand.text = `${displayText} (approved, waiting for execution)`;
       this.logger(`📝 Updated command status to approved: ${existingCommand.id}`);
     }
   }
@@ -2497,7 +2477,8 @@ export class EnhancedFileWatcherManager implements IFeature {
     const existingCommand = this.activityStore.getCommand(toolCallEvent.callId);
     if (existingCommand) {
       existingCommand.metadata.status = 'executing';
-      existingCommand.text = `${toolCallEvent.toolName} (executing...)`;
+      const displayText = this.getDisplayText(toolCallEvent.toolName, toolCallEvent.parameters);
+      existingCommand.text = `${displayText} (executing...)`;
       this.logger(`📝 Updated command status to executing: ${existingCommand.id}`);
     }
   }
@@ -2508,12 +2489,28 @@ export class EnhancedFileWatcherManager implements IFeature {
   private async handleToolCallCompleted(toolCallEvent: any, sessionId?: string): Promise<void> {
     this.logger(`🔧 [TOOL-CALL] Completing command: ${toolCallEvent.callId}`);
     
-    // 🔧 结束命令并标记为成功
+    // 获取现有命令以更新最终状态
+    const existingCommand = this.activityStore.getCommand(toolCallEvent.callId);
+    const displayText = this.getDisplayText(toolCallEvent.toolName, toolCallEvent.parameters);
+    
+    // 🔧 结束命令并标记为成功，保存完整的原始数据
     this.activityStore.endCommand(toolCallEvent.callId, 'success', {
       result: toolCallEvent.result,
       durationMs: toolCallEvent.durationMs,
-      completedAt: toolCallEvent.timestamp
+      completedAt: toolCallEvent.timestamp,
+      // 🔧 保存完整的工具调用结果数据
+      rawToolResult: {
+        result: toolCallEvent.result,
+        durationMs: toolCallEvent.durationMs,
+        timestamp: toolCallEvent.timestamp,
+        status: 'completed'
+      }
     });
+
+    // 更新命令文本为最终状态
+    if (existingCommand) {
+      existingCommand.text = `${displayText} ✅`;
+    }
 
     this.logger(`📝 Marked command as completed: ${toolCallEvent.callId}`);
   }
@@ -2524,14 +2521,98 @@ export class EnhancedFileWatcherManager implements IFeature {
   private async handleToolCallFailed(toolCallEvent: any, sessionId?: string): Promise<void> {
     this.logger(`🔧 [TOOL-CALL] Failing command: ${toolCallEvent.callId}`);
     
-    // 🔧 结束命令并标记为失败
+    // 获取现有命令以更新最终状态
+    const existingCommand = this.activityStore.getCommand(toolCallEvent.callId);
+    const displayText = this.getDisplayText(toolCallEvent.toolName, toolCallEvent.parameters);
+    
+    // 🔧 结束命令并标记为失败，保存完整的原始数据
     this.activityStore.endCommand(toolCallEvent.callId, 'failed', {
       error: toolCallEvent.error,
       durationMs: toolCallEvent.durationMs,
-      failedAt: toolCallEvent.timestamp
+      failedAt: toolCallEvent.timestamp,
+      // 🔧 保存完整的工具调用失败数据
+      rawToolResult: {
+        result: toolCallEvent.result,
+        error: toolCallEvent.error,
+        durationMs: toolCallEvent.durationMs,
+        timestamp: toolCallEvent.timestamp,
+        status: 'failed'
+      }
     });
 
+    // 更新命令文本为失败状态
+    if (existingCommand) {
+      existingCommand.text = `${displayText} ❌`;
+    }
+
     this.logger(`📝 Marked command as failed: ${toolCallEvent.callId} - ${toolCallEvent.error}`);
+  }
+
+  /**
+   * 获取工具调用的简单显示文本
+   */
+  private getDisplayText(toolName: string, parameters: any): string {
+    try {
+      switch (toolName) {
+        case 'run_shell_command':
+        case 'Bash':
+          return parameters?.command || `Shell Command`;
+          
+        case 'Edit':
+        case 'MultiEdit':
+          const filePath = parameters?.file_path || parameters?.filePath;
+          return filePath ? `Edit: ${this.getFileName(filePath)}` : 'Edit File';
+          
+        case 'Write':
+          const writeFile = parameters?.file_path || parameters?.filePath;
+          return writeFile ? `Write: ${this.getFileName(writeFile)}` : 'Write File';
+          
+        case 'Read':
+          const readFile = parameters?.file_path || parameters?.filePath;
+          return readFile ? `Read: ${this.getFileName(readFile)}` : 'Read File';
+          
+        case 'Grep':
+          return parameters?.pattern ? `Search: "${parameters.pattern}"` : 'Search';
+          
+        case 'WebSearch':
+          return parameters?.query ? `Web Search: "${parameters.query}"` : 'Web Search';
+          
+        default:
+          return toolName;
+      }
+    } catch (error) {
+      this.logger(`⚠️ Error getting display text: ${error}`);
+      return toolName;
+    }
+  }
+
+  /**
+   * 获取操作类型
+   */
+  private getOperationType(toolName: string): 'write_file' | 'edit_file' | 'run_shell' | 'other' {
+    switch (toolName) {
+      case 'run_shell_command':
+      case 'Bash':
+        return 'run_shell';
+      case 'Write':
+        return 'write_file';
+      case 'Edit':
+      case 'MultiEdit':
+        return 'edit_file';
+      default:
+        return 'other';
+    }
+  }
+
+  /**
+   * 获取文件名（不含路径）
+   */
+  private getFileName(filePath: string): string {
+    try {
+      return filePath.split('/').pop() || filePath;
+    } catch {
+      return filePath;
+    }
   }
 
   /**
