@@ -5,20 +5,20 @@
  */
 
 import {
-    CallableTool,
-    Content,
-    CountTokensParameters,
-    CountTokensResponse,
-    EmbedContentParameters,
-    EmbedContentResponse,
-    FinishReason,
-    FunctionCall,
-    FunctionResponse,
-    GenerateContentParameters,
-    GenerateContentResponse,
-    Part,
-    Tool,
-    ToolListUnion,
+  CallableTool,
+  Content,
+  CountTokensParameters,
+  CountTokensResponse,
+  EmbedContentParameters,
+  EmbedContentResponse,
+  FinishReason,
+  FunctionCall,
+  FunctionResponse,
+  GenerateContentParameters,
+  GenerateContentResponse,
+  Part,
+  Tool,
+  ToolListUnion,
 } from '@google/genai';
 import OpenAI from 'openai';
 import { Config } from '../config/config.js';
@@ -177,6 +177,17 @@ export class OpenAIContentGenerator
   }
 
   /**
+   * OpenAI 登录模式的智能模型选择
+   * 优先级：参数 → SII_OPENAI_MODEL → SII_MODEL → 默认值
+   */
+  private getModelWithFallback(providedModel?: string): string {
+    return providedModel || 
+      process.env.SII_OPENAI_MODEL || 
+      process.env.SII_MODEL || 
+      SII_ENV_DEFAULTS.SII_OPENAI_MODEL;
+  }
+
+  /**
    * Adjust baseURL for Azure OpenAI format
    * Azure OpenAI uses a different URL structure: /openai/deployments/{model}/
    */
@@ -199,17 +210,6 @@ export class OpenAIContentGenerator
       console.warn('Failed to adjust Azure baseURL, using original:', error);
       return baseURL;
     }
-  }
-
-  /**
-   * OpenAI 登录模式的智能模型选择
-   * 优先级：参数 → SII_OPENAI_MODEL → SII_MODEL → 默认值
-   */
-  private getModelWithFallback(providedModel?: string): string {
-    return providedModel ||
-      process.env.SII_OPENAI_MODEL ||
-      process.env.SII_MODEL ||
-      SII_ENV_DEFAULTS.SII_MODEL;
   }
 
   // Implementation of AuthStatusProvider interface
