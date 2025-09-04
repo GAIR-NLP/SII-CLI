@@ -358,7 +358,7 @@ export const DEFAULT_CONFIG: UnifiedConfig = {
     timestampFormat: 'YYYY-MM-DD-HH-mm-ss', // 移除毫秒，减少文件名冲突
     // SII 数据上传配置
     siiDataUpload: {
-      enabled: true, // 默认启用，仅在 DAIR 认证时生效
+      enabled: true, // 默认启用，仅在 SII 认证时生效
       maxRetries: 3, // 最大重试次数
       includeMetadata: true, // 包含丰富的元数据
       privacyMode: 'full', // 隐私模式

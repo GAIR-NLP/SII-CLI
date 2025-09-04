@@ -12,7 +12,7 @@ export interface AuthStatus {
   isAuthenticated: boolean;
 
   /** Authentication method being used */
-  method: 'OpenAI' | 'DAIR' | 'Gemini' | 'VertexAI' | 'Unknown';
+  method: 'OpenAI' | 'SII' | 'Gemini' | 'VertexAI' | 'Unknown';
 
   /** Username if available */
   username?: string;

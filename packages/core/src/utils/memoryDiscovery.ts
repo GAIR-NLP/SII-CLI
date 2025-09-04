@@ -4,21 +4,21 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import * as fs from 'fs/promises';
 import * as fsSync from 'fs';
-import * as path from 'path';
+import * as fs from 'fs/promises';
 import { homedir } from 'os';
-import { bfsFileSearch } from './bfsFileSearch.js';
+import * as path from 'path';
 import {
-  GEMINI_CONFIG_DIR,
-  getAllGeminiMdFilenames,
-} from '../tools/memoryTool.js';
-import { FileDiscoveryService } from '../services/fileDiscoveryService.js';
-import { processImports } from './memoryImportProcessor.js';
-import {
-  DEFAULT_MEMORY_FILE_FILTERING_OPTIONS,
-  FileFilteringOptions,
+    DEFAULT_MEMORY_FILE_FILTERING_OPTIONS,
+    FileFilteringOptions,
 } from '../config/config.js';
+import { FileDiscoveryService } from '../services/fileDiscoveryService.js';
+import {
+    GEMINI_CONFIG_DIR,
+    getAllGeminiMdFilenames,
+} from '../tools/memoryTool.js';
+import { bfsFileSearch } from './bfsFileSearch.js';
+import { processImports } from './memoryImportProcessor.js';
 
 // Simple console logger, similar to the one previously in CLI's config.ts
 // TODO: Integrate with a more robust server-side logger if available/appropriate.
@@ -141,7 +141,7 @@ async function getGeminiMdFilePathsInternal(
         );
       }
 
-      // Skip the global .gemini directory itself during upward scan from CWD,
+      // Skip the global .sii directory itself during upward scan from CWD,
       // as global is handled separately and explicitly first.
       if (currentDir === path.join(resolvedHome, GEMINI_CONFIG_DIR)) {
         if (debugMode) {

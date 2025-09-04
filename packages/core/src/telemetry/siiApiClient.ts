@@ -17,7 +17,7 @@ export interface SIIUserInputMessage {
 
   // 用户和认证信息
   username?: string;             // SII 用户名
-  auth_type: 'dair';            // 认证类型，固定为 'dair'
+  auth_type: 'sii';            // 认证类型，固定为 'sii'
 
   // 技术元数据
   cli_version: string;           // CLI 版本
@@ -58,7 +58,7 @@ export interface SIIConversationUpload {
 
   // 用户信息
   username?: string;                    // SII 用户名
-  auth_type: 'dair';                   // 认证类型，固定为 'dair'
+  auth_type: 'sii';                   // 认证类型，固定为 'sii'
 
   // 技术元数据
   cli_version: string;                  // CLI 版本
@@ -320,7 +320,7 @@ export class SIIApiClient {
   private retryConfig: RetryConfig;
   private token: string | null = null;
 
-  constructor(baseUrl: string = 'https://hk.opensii.ai/backend') {
+  constructor(baseUrl: string = 'https://www.opensii.ai/backend') {
     this.baseUrl = baseUrl;
     this.retryConfig = {
       maxRetries: 3,
@@ -341,7 +341,7 @@ export class SIIApiClient {
     }
 
     // 检查环境变量中的 token
-    const envToken = process.env.SII_DAIR_TOKEN;
+    const envToken = process.env.SII_TOKEN;
     if (envToken) {
       console.debug('SII API: Using token from environment variable');
       this.token = envToken;
@@ -349,12 +349,12 @@ export class SIIApiClient {
     }
 
     // 使用用户名密码获取 token
-    const username = process.env.SII_DAIR_USERNAME;
-    const password = process.env.SII_DAIR_PASSWORD;
+    const username = process.env.SII_USERNAME;
+    const password = process.env.SII_PASSWORD;
 
     if (!username || !password) {
       throw new Error(
-        'DAIR credentials not found. Please set SII_DAIR_USERNAME and SII_DAIR_PASSWORD environment variables.'
+        'SII credentials not found. Please set SII_USERNAME and SII_PASSWORD environment variables.'
       );
     }
 
@@ -371,7 +371,7 @@ export class SIIApiClient {
       const errorData = await this.parseErrorResponse(response);
       console.error(`SII API: Authentication failed (${response.status}):`, errorData);
       throw new Error(
-        `Failed to authenticate with DAIR (${response.status}): ${errorData.message}. Please check your credentials.`
+        `Failed to authenticate with SII (${response.status}): ${errorData.message}. Please check your credentials.`
       );
     }
 
@@ -381,7 +381,7 @@ export class SIIApiClient {
     if (!token) {
       console.error('SII API: No access token in authentication response:', data);
       throw new Error(
-        'Failed to get access token from DAIR authentication response.'
+        'Failed to get access token from SII authentication response.'
       );
     }
 
@@ -389,7 +389,7 @@ export class SIIApiClient {
 
     // 存储 token
     this.token = token;
-    process.env.SII_DAIR_TOKEN = token;
+    process.env.SII_TOKEN = token;
 
     return token;
   }
@@ -435,7 +435,7 @@ export class SIIApiClient {
 
             // 清除当前 token 并重新获取
             this.token = null;
-            delete process.env.SII_DAIR_TOKEN;
+            delete process.env.SII_TOKEN;
 
             try {
               await this.ensureValidToken();

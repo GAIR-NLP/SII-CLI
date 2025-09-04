@@ -29,6 +29,7 @@ import {
     modifyWithEditor,
 } from '../tools/modifiable-tool.js';
 import { getResponseTextFromParts } from '../utils/generateContentResponseUtilities.js';
+import { toolCallNotifier } from '../ide/tool-call-notifier.js';
 
 export type ValidatingToolCall = {
   status: 'validating';
@@ -491,6 +492,14 @@ export class CoreToolScheduler {
             durationMs: 0,
           };
         }
+        // 🔧 发送工具调用开始通知
+        toolCallNotifier.notifyToolCallStarted(
+          reqInfo.callId, 
+          reqInfo.name, 
+          reqInfo.args,
+          reqInfo.prompt_id // 使用prompt_id作为sessionId
+        );
+
         return {
           status: 'validating',
           request: reqInfo,
@@ -534,6 +543,13 @@ export class CoreToolScheduler {
                   payload,
                 ),
             };
+            // 🔧 发送等待确认通知
+            toolCallNotifier.notifyToolCallAwaitingApproval(
+              reqInfo.callId,
+              reqInfo.name,
+              reqInfo.args
+            );
+
             this.setStatusInternal(
               reqInfo.callId,
               'awaiting_approval',
@@ -582,6 +598,15 @@ export class CoreToolScheduler {
     });
 
     if (outcome === ToolConfirmationOutcome.Cancel || signal.aborted) {
+      // 🔧 发送取消通知
+      if (toolCall && toolCall.status === 'awaiting_approval') {
+        toolCallNotifier.notifyToolCallCancelled(
+          callId,
+          toolCall.tool.name,
+          'User cancelled tool execution'
+        );
+      }
+
       this.setStatusInternal(
         callId,
         'cancelled',
@@ -617,6 +642,14 @@ export class CoreToolScheduler {
         } as ToolCallConfirmationDetails);
       }
     } else {
+      // 🔧 发送确认通知
+      if (toolCall && toolCall.status === 'awaiting_approval') {
+        toolCallNotifier.notifyToolCallApproved(
+          callId,
+          toolCall.tool.name
+        );
+      }
+
       // If the client provided new content, apply it before scheduling.
       if (payload?.newContent && toolCall) {
         await this._applyInlineModify(
@@ -692,6 +725,10 @@ export class CoreToolScheduler {
 
         const scheduledCall = toolCall;
         const { callId, name: toolName } = scheduledCall.request;
+        
+        // 🔧 发送执行开始通知
+        toolCallNotifier.notifyToolCallExecuting(callId, toolName);
+        
         this.setStatusInternal(callId, 'executing');
 
         const liveOutputCallback =
@@ -713,6 +750,13 @@ export class CoreToolScheduler {
           .executeWithDefaultTimeout(scheduledCall.request.args, signal, liveOutputCallback)
           .then(async (toolResult: ToolResult) => {
             if (signal.aborted) {
+              // 🔧 发送取消通知
+              toolCallNotifier.notifyToolCallCancelled(
+                callId,
+                toolName,
+                'User cancelled tool execution'
+              );
+
               this.setStatusInternal(
                 callId,
                 'cancelled',
@@ -733,9 +777,19 @@ export class CoreToolScheduler {
               error: undefined,
             };
 
+            // 🔧 发送执行完成通知
+            toolCallNotifier.notifyToolCallCompleted(callId, toolName, toolResult);
+
             this.setStatusInternal(callId, 'success', successResponse);
           })
           .catch((executionError: Error) => {
+            // 🔧 发送执行失败通知
+            toolCallNotifier.notifyToolCallFailed(
+              callId, 
+              toolName, 
+              executionError.message
+            );
+
             this.setStatusInternal(
               callId,
               'error',

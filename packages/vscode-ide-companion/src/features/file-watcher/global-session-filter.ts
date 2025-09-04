@@ -4,7 +4,7 @@
  */
 
 import * as vscode from 'vscode';
-import { IActivityStore, Session } from './activity-store-types';
+import { IActivityStore } from './activity-store-types';
 import { ISessionManager } from './session-manager';
 
 export enum GlobalFilterMode {
@@ -45,19 +45,20 @@ export class GlobalSessionFilter {
     private readonly sessionManager: ISessionManager,
     private readonly logger: (message: string) => void
   ) {
-    // 创建状态栏项目
+    // 创建状态栏项目 - 提高优先级，放在更显眼的位置
     this.statusBarItem = vscode.window.createStatusBarItem(
       vscode.StatusBarAlignment.Left,
-      100 // 优先级
+      1000 // 更高的优先级，显示在左侧前面
     );
     this.statusBarItem.command = 'sii-cli.sessionFilter.showQuickPick';
+    this.statusBarItem.backgroundColor = new vscode.ThemeColor('statusBarItem.prominentBackground');
     this.disposables.push(this.statusBarItem);
 
     this.setupEventListeners();
     this.updateStatusBar();
     this.show();
 
-    this.logger('Global Session Filter initialized');
+    this.logger('Global Session Filter initialized with enhanced UI');
   }
 
   private setupEventListeners(): void {
@@ -88,7 +89,7 @@ export class GlobalSessionFilter {
    */
   async showSessionFilterQuickPick(): Promise<void> {
     const sessions = this.activityStore.getSessions();
-    const currentSession = this.sessionManager.getCurrentSession();
+    const currentSession = this.sessionManager.getSelectedSessionForUI();
     
     const items: (vscode.QuickPickItem & { mode?: GlobalFilterMode; sessionId?: string })[] = [
       {
@@ -200,7 +201,7 @@ export class GlobalSessionFilter {
   }
 
   private applyCurrentSessionFilter(): void {
-    const currentSession = this.sessionManager.getCurrentSession();
+    const currentSession = this.sessionManager.getSelectedSessionForUI();
     if (currentSession && this.currentFilterState.mode === GlobalFilterMode.CURRENT_SESSION) {
       this.currentFilterState.selectedSessionId = currentSession.id;
       this.currentFilterState.selectedSessionName = currentSession.metadata.name || currentSession.id.slice(0, 8);
@@ -234,33 +235,54 @@ export class GlobalSessionFilter {
     switch (this.currentFilterState.mode) {
       case GlobalFilterMode.ALL_SESSIONS:
         text = `$(list-tree) 所有会话 (${sessions.length})`;
-        tooltip = `显示所有 ${sessions.length} 个会话的数据`;
+        tooltip = `SII CLI 会话管理 - 显示所有 ${sessions.length} 个会话\n点击切换会话或筛选模式`;
         break;
-        
+
       case GlobalFilterMode.CURRENT_SESSION:
-        const currentSession = this.sessionManager.getCurrentSession();
+        const currentSession = this.sessionManager.getSelectedSessionForUI();
         if (currentSession) {
-          text = `$(pulse) ${currentSession.metadata.name || '当前会话'}`;
-          tooltip = `显示当前会话的数据: ${currentSession.metadata.name || currentSession.id}`;
+          const sessionName = currentSession.metadata.name || `会话 ${currentSession.id.slice(-8)}`;
+          text = `$(pulse) ${sessionName}`;
+          tooltip = `SII CLI 当前会话: ${sessionName}\n工作目录: ${currentSession.rootUri.fsPath}\n点击切换到其他会话`;
         } else {
-          text = '$(pulse) 无当前会话';
-          tooltip = '当前没有活跃会话';
+          text = '$(pulse) 无活跃会话';
+          tooltip = 'SII CLI - 当前没有活跃会话\n点击创建或选择会话';
         }
         break;
-        
+
       case GlobalFilterMode.SELECTED_SESSION:
-        text = `$(circle-filled) ${this.currentFilterState.selectedSessionName || '已选择会话'}`;
-        tooltip = `显示选中会话的数据: ${this.currentFilterState.selectedSessionName}`;
+        const selectedName = this.currentFilterState.selectedSessionName || '已选择会话';
+        text = `$(circle-filled) ${selectedName}`;
+        tooltip = `SII CLI 选中会话: ${selectedName}\n点击切换到其他会话`;
         break;
-        
+
       case GlobalFilterMode.UNASSIGNED:
-        text = '$(question) 未分配';
-        tooltip = '显示未分配给任何会话的数据';
+        text = '$(question) 未分配数据';
+        tooltip = 'SII CLI - 显示未分配给任何会话的数据\n点击切换会话筛选';
         break;
+
+      default:
+        text = '$(gear) SII CLI 会话';
+        tooltip = 'SII CLI 会话管理\n点击选择会话或筛选模式';
     }
 
     this.statusBarItem.text = text;
     this.statusBarItem.tooltip = tooltip;
+
+    // 根据会话状态调整颜色
+    if (this.currentFilterState.mode === GlobalFilterMode.CURRENT_SESSION) {
+      const currentSession = this.sessionManager.getSelectedSessionForUI();
+      if (currentSession) {
+        // 有活跃会话时使用突出显示
+        this.statusBarItem.backgroundColor = new vscode.ThemeColor('statusBarItem.prominentBackground');
+      } else {
+        // 无活跃会话时使用警告色
+        this.statusBarItem.backgroundColor = new vscode.ThemeColor('statusBarItem.warningBackground');
+      }
+    } else {
+      // 其他模式使用默认背景
+      this.statusBarItem.backgroundColor = undefined;
+    }
   }
 
   /**
@@ -296,7 +318,7 @@ export class GlobalSessionFilter {
         return 'UNASSIGNED';
         
       case GlobalFilterMode.CURRENT_SESSION:
-        const currentSession = this.sessionManager.getCurrentSession();
+        const currentSession = this.sessionManager.getSelectedSessionForUI();
         return currentSession ? [currentSession.id] : [];
         
       case GlobalFilterMode.SELECTED_SESSION:
@@ -365,6 +387,98 @@ export class GlobalSessionFilter {
     }
     
     return this.activityStore.getSessions();
+  }
+
+  /**
+   * 通用数据筛选方法 - 支持任何包含 sessionId 字段的对象
+   */
+  filterItems<T extends { sessionId?: string }>(items: T[]): T[] {
+    const sessionIds = this.getFilteredSessionIds();
+    
+    if (sessionIds === 'ALL') {
+      return items;
+    }
+    
+    if (sessionIds === 'UNASSIGNED') {
+      return items.filter(item => !item.sessionId);
+    }
+    
+    if (Array.isArray(sessionIds) && sessionIds.length > 0) {
+      return items.filter(item => item.sessionId && sessionIds.includes(item.sessionId));
+    }
+    
+    return [];
+  }
+
+  /**
+   * 检查指定会话是否应该被显示
+   */
+  shouldShowSession(sessionId: string): boolean {
+    const sessionIds = this.getFilteredSessionIds();
+    
+    if (sessionIds === 'ALL') {
+      return true;
+    }
+    
+    if (sessionIds === 'UNASSIGNED') {
+      return false; // 未分配模式下不显示任何会话
+    }
+    
+    if (Array.isArray(sessionIds)) {
+      return sessionIds.includes(sessionId);
+    }
+    
+    return false;
+  }
+
+  /**
+   * 获取当前筛选描述（用于UI显示）
+   */
+  getFilterDescription(): string {
+    switch (this.currentFilterState.mode) {
+      case GlobalFilterMode.ALL_SESSIONS:
+        const totalSessions = this.activityStore.getSessions().length;
+        return `显示所有会话 (${totalSessions})`;
+        
+      case GlobalFilterMode.CURRENT_SESSION:
+        const currentSession = this.sessionManager.getSelectedSessionForUI();
+        return currentSession 
+          ? `仅显示当前会话: ${currentSession.metadata.name || currentSession.id.slice(-8)}`
+          : '仅显示当前会话（无活跃会话）';
+        
+      case GlobalFilterMode.SELECTED_SESSION:
+        return this.currentFilterState.selectedSessionName
+          ? `仅显示会话: ${this.currentFilterState.selectedSessionName}`
+          : '仅显示选定会话';
+        
+      case GlobalFilterMode.UNASSIGNED:
+        return '仅显示未分配数据';
+        
+      default:
+        return '未知筛选模式';
+    }
+  }
+
+  /**
+   * 获取筛选状态摘要（用于调试）
+   */
+  getFilterSummary(): {
+    mode: string;
+    targetSessionId?: string;
+    totalSessions: number;
+    visibleSessions: number;
+    description: string;
+  } {
+    const allSessions = this.activityStore.getSessions();
+    const filteredSessions = this.getFilteredSessions();
+    
+    return {
+      mode: this.currentFilterState.mode,
+      targetSessionId: this.currentFilterState.selectedSessionId,
+      totalSessions: allSessions.length,
+      visibleSessions: filteredSessions.length,
+      description: this.getFilterDescription()
+    };
   }
 
   /**

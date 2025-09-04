@@ -4,21 +4,21 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import path from 'path';
-import { SchemaValidator } from '../utils/schemaValidator.js';
-import { makeRelative, shortenPath } from '../utils/paths.js';
-import { BaseTool, Icon, ToolLocation, ToolResult } from './tools.js';
 import { Type } from '@google/genai';
-import {
-  isWithinRoot,
-  processSingleFileContent,
-  getSpecificMimeType,
-} from '../utils/fileUtils.js';
+import path from 'path';
 import { Config } from '../config/config.js';
 import {
-  recordFileOperationMetric,
-  FileOperation,
+    FileOperation,
+    recordFileOperationMetric,
 } from '../telemetry/metrics.js';
+import {
+    getSpecificMimeType,
+    isWithinRoot,
+    processSingleFileContent,
+} from '../utils/fileUtils.js';
+import { makeRelative, shortenPath } from '../utils/paths.js';
+import { SchemaValidator } from '../utils/schemaValidator.js';
+import { BaseTool, Icon, ToolLocation, ToolResult } from './tools.js';
 
 /**
  * Parameters for the ReadFile tool
@@ -140,6 +140,7 @@ export class ReadFileTool extends BaseTool<ReadFileToolParams, ToolResult> {
       this.config.getTargetDir(),
       params.offset,
       params.limit,
+      this.config.getFileReadingConfig(),
     );
 
     if (result.error) {

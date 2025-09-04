@@ -8,14 +8,14 @@
 // where function responses are not treated as "valid" responses: https://b.corp.google.com/issues/420354090
 
 import {
-    Content,
-    createUserContent,
-    GenerateContentConfig,
-    GenerateContentResponse,
-    GenerateContentResponseUsageMetadata,
-    Part,
-    SendMessageParameters,
-    Tool,
+  Content,
+  createUserContent,
+  GenerateContentConfig,
+  GenerateContentResponse,
+  GenerateContentResponseUsageMetadata,
+  Part,
+  SendMessageParameters,
+  Tool,
 } from '@google/genai';
 import { Config } from '../config/config.js';
 import { DEFAULT_GEMINI_FLASH_MODEL } from '../config/models.js';
@@ -149,11 +149,11 @@ export class GeminiChat {
         actualModel: this.config.getModel() || 'unknown',
         authType: 'openai',
       };
-    } else if (contentGeneratorName === 'DAIRContentGenerator') {
+    } else if (contentGeneratorName === 'SIIContentGenerator') {
       return {
-        provider: 'dair',
+        provider: 'sii',
         actualModel: this.config.getModel() || 'unknown',
-        authType: 'dair',
+        authType: 'sii',
       };
     } else {
       return {
@@ -192,7 +192,7 @@ export class GeminiChat {
     // CRITICAL FIX: Remove duplicate API request logging
     // The comprehensive logging below via conversationLogger.addApiRequest()
     // already handles all necessary request recording
-    console.debug(`📊 GeminiChat: API request will be logged via conversationLogger only (avoiding duplicates)`);
+    // console.debug(`📊 GeminiChat: API request will be logged via conversationLogger only (avoiding duplicates)`);
 
     // 新的完整请求记录
     try {
@@ -379,9 +379,9 @@ export class GeminiChat {
             this.generationConfig.systemInstruction;
         }
 
-        // Debug: Log config merging for DAIR
-        if (this.contentGenerator.constructor.name === 'DAIRContentGenerator') {
-          // console.log('🔧 GeminiChat: Config merging for DAIR (sendMessage)');
+        // Debug: Log config merging for SII
+        if (this.contentGenerator.constructor.name === 'SIIContentGenerator') {
+          // console.log('🔧 GeminiChat: Config merging for SII (sendMessage)');
           // console.log(
           //   `  - generationConfig.systemInstruction exists: ${!!this.generationConfig.systemInstruction}`,
           // );
@@ -434,7 +434,7 @@ export class GeminiChat {
         authType: this.config.getContentGeneratorConfig()?.authType,
       });
       // 注意：不再在 geminiChat 中记录 API 响应，因为底层的 contentGenerator
-      // (dairContentGenerator/openaiContentGenerator) 已经记录了，避免重复记录
+      // (siiContentGenerator/openaiContentGenerator) 已经记录了，避免重复记录
 
       this.sendPromise = (async () => {
         const outputContent = response.candidates?.[0]?.content;
@@ -540,10 +540,10 @@ export class GeminiChat {
             this.generationConfig.systemInstruction;
         }
 
-        // Debug: Log config merging for DAIR
-        if (this.contentGenerator.constructor.name === 'DAIRContentGenerator') {
+        // Debug: Log config merging for SII
+        if (this.contentGenerator.constructor.name === 'SIIContentGenerator') {
           // console.log(
-          //   '🔧 GeminiChat: Config merging for DAIR (sendMessageStream)',
+          //   '🔧 GeminiChat: Config merging for SII (sendMessageStream)',
           // );
           // console.log(
           //   `  - generationConfig.systemInstruction exists: ${!!this.generationConfig.systemInstruction}`,
@@ -724,7 +724,7 @@ export class GeminiChat {
 
     if (!errorOccurred) {
       // 注意：不再在 geminiChat 中记录 API 响应，因为底层的 contentGenerator
-      // (dairContentGenerator/openaiContentGenerator) 已经记录了，避免重复记录
+      // (siiContentGenerator/openaiContentGenerator) 已经记录了，避免重复记录
 
       const allParts: Part[] = [];
       for (const content of outputContent) {

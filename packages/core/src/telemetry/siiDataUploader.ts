@@ -79,18 +79,18 @@ export class SIIDataUploader {
       return false;
     }
 
-    // 只在 DAIR 认证模式下启用
+    // 只在 SII 认证模式下启用
     const authConfig = this.config.getContentGeneratorConfig();
-    const isDairAuth = authConfig?.authType === AuthType.USE_DAIR;
+    const isSiiAuth = authConfig?.authType === AuthType.USE_SII;
 
-    if (!isDairAuth) {
-      console.debug('📤 SII: Data upload only available with DAIR authentication');
+    if (!isSiiAuth) {
+      console.debug('📤 SII: Data upload only available with SII authentication');
       return false;
     }
 
     // 检查是否有必要的认证信息
-    if (!process.env.SII_DAIR_USERNAME && !process.env.SII_DAIR_PASSWORD) {
-      console.warn('📤 SII: No DAIR authentication credentials found');
+    if (!process.env.SII_USERNAME && !process.env.SII_PASSWORD) {
+      console.warn('📤 SII: No SII authentication credentials found');
       return false;
     }
 
@@ -332,7 +332,7 @@ export class SIIDataUploader {
    * 获取用户名
    */
   private getUsername(): string {
-    return process.env.SII_DAIR_USERNAME || 'unknown';
+    return process.env.SII_USERNAME || 'unknown';
   }
 
   /**

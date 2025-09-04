@@ -4,8 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import path from 'node:path';
 import fs from 'node:fs/promises';
+import path from 'node:path';
 import { openaiLogger } from './openaiLogger.js';
 
 /**
@@ -167,6 +167,10 @@ export class OpenAIAnalytics {
    * @param days Number of days to include in the report
    */
   static async generateReport(days: number = 7): Promise<string> {
+    // Disable analytics report in bundled version
+    if (process.env.BUNDLED) {
+      return '# OpenAI Analytics disabled in bundled version';
+    }
     const stats = await this.calculateStats(days);
 
     let report = `# OpenAI API Usage Report\n`;
@@ -232,6 +236,10 @@ export class OpenAIAnalytics {
     days: number = 7,
     outputPath?: string,
   ): Promise<string> {
+    // Disable analytics report in bundled version
+    if (process.env.BUNDLED) {
+      return '/dev/null';
+    }
     const report = await this.generateReport(days);
     const reportPath =
       outputPath || path.join(process.cwd(), 'logs', 'openai', 'analytics.md');
@@ -338,19 +346,22 @@ function getErrorTypeFromLog(logData: unknown): string {
   return 'unknown';
 }
 
-// CLI interface when script is run directly
-if (import.meta.url === `file://${process.argv[1]}`) {
+// CLI interface when script is run directly (disabled in bundled version)
+if (false && import.meta.url === `file://${process.argv[1]}` && 
+    !process.env.BUNDLED && 
+    process.argv[1] && process.argv[1].includes('openaiAnalytics')) {
   async function main() {
     const args = process.argv.slice(2);
     const days = args[0] ? parseInt(args[0], 10) : 7;
 
     try {
-      const reportPath = await OpenAIAnalytics.saveReport(days);
-      console.log(`Analytics report saved to: ${reportPath}`);
+      // Disabled in bundled version
+      // const reportPath = await OpenAIAnalytics.saveReport(days);
+      // console.log(`Analytics report saved to: ${reportPath}`);
 
       // Also print to console
-      const report = await OpenAIAnalytics.generateReport(days);
-      console.log(report);
+      // const report = await OpenAIAnalytics.generateReport(days);
+      // console.log(report);
     } catch (error) {
       console.error('Error generating analytics report:', error);
     }

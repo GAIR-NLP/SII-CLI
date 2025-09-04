@@ -4,24 +4,24 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { BaseTool, Icon, ToolResult } from './tools.js';
-import { SchemaValidator } from '../utils/schemaValidator.js';
-import { getErrorMessage } from '../utils/errors.js';
-import * as path from 'path';
-import { glob } from 'glob';
-import { getCurrentGeminiMdFilename } from './memoryTool.js';
-import {
-  detectFileType,
-  processSingleFileContent,
-  DEFAULT_ENCODING,
-  getSpecificMimeType,
-} from '../utils/fileUtils.js';
 import { PartListUnion, Schema, Type } from '@google/genai';
+import { glob } from 'glob';
+import * as path from 'path';
 import { Config, DEFAULT_FILE_FILTERING_OPTIONS } from '../config/config.js';
 import {
-  recordFileOperationMetric,
-  FileOperation,
+    FileOperation,
+    recordFileOperationMetric,
 } from '../telemetry/metrics.js';
+import { getErrorMessage } from '../utils/errors.js';
+import {
+    DEFAULT_ENCODING,
+    detectFileType,
+    getSpecificMimeType,
+    processSingleFileContent,
+} from '../utils/fileUtils.js';
+import { SchemaValidator } from '../utils/schemaValidator.js';
+import { getCurrentGeminiMdFilename } from './memoryTool.js';
+import { BaseTool, Icon, ToolResult } from './tools.js';
 
 /**
  * Parameters for the ReadManyFilesTool.
@@ -429,6 +429,9 @@ Use this tool when the user's query implies needing the content of several files
       const fileReadResult = await processSingleFileContent(
         filePath,
         this.config.getTargetDir(),
+        undefined, // offset
+        undefined, // limit
+        this.config.getFileReadingConfig(),
       );
 
       if (fileReadResult.error) {

@@ -2,7 +2,7 @@
   "name": "sii-cli-vscode-ide-companion",
   "displayName": "SII Cli Companion",
   "description": "Enable SII Cli with direct access to your VS Code workspace.",
-  "version": "0.0.16",
+  "version": "0.0.18",
   "publisher": "GAIR-NLP",
   "icon": "assets/icon.png",
   "repository": {
@@ -88,13 +88,74 @@
       },
       {
         "command": "sii-cli.sessionFilter.showQuickPick",
-        "title": "Select Session Filter",
+        "title": "Switch Session",
         "category": "SII CLI",
-        "icon": "$(filter)"
+        "icon": "$(arrow-swap)"
+      },
+      {
+        "command": "sii-cli.session.createTerminal",
+        "title": "New Terminal Session",
+        "category": "SII CLI",
+        "icon": "$(terminal)"
+      },
+      {
+        "command": "sii-cli.session.createChat",
+        "title": "New Chat Session",
+        "category": "SII CLI",
+        "icon": "$(comment-discussion)"
+      },
+      {
+        "command": "sii-cli.sessions.switch",
+        "title": "Switch to Session",
+        "category": "SII CLI",
+        "icon": "$(arrow-swap)"
+      },
+      {
+        "command": "sii-cli.sessions.rename",
+        "title": "Rename Session",
+        "category": "SII CLI",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "sii-cli.sessions.duplicate",
+        "title": "Duplicate Session",
+        "category": "SII CLI",
+        "icon": "$(copy)"
+      },
+      {
+        "command": "sii-cli.debug.testCommunication",
+        "title": "Test SII CLI Communication",
+        "category": "SII CLI Debug",
+        "icon": "$(debug)"
+      },
+      {
+        "command": "sii-cli.debug.showLogs",
+        "title": "Show Debug Logs",
+        "category": "SII CLI Debug",
+        "icon": "$(output)"
+      },
+      {
+        "command": "siiCli.approveToolCall",
+        "title": "Approve Tool Call",
+        "category": "SII CLI",
+        "icon": "$(check)"
+      },
+      {
+        "command": "siiCli.cancelToolCall",
+        "title": "Cancel Tool Call",
+        "category": "SII CLI",
+        "icon": "$(close)"
       }
     ],
     "views": {
       "siiCliPanel": [
+        {
+          "id": "siiCliSessionControl",
+          "name": "Session Control",
+          "when": "siiCli.fileWatcher.enabled",
+          "icon": "$(settings-gear)",
+          "visibility": "visible"
+        },
         {
           "id": "siiCliFileChanges",
           "name": "File Changes",
@@ -102,16 +163,16 @@
           "icon": "$(diff)"
         },
         {
-          "id": "siiCliSessions",
-          "name": "Active Sessions",
-          "when": "siiCli.fileWatcher.enabled",
-          "icon": "$(pulse)"
-        },
-        {
           "id": "siiCliCommands",
           "name": "Command History",
           "when": "siiCli.fileWatcher.enabled",
           "icon": "$(history)"
+        },
+        {
+          "id": "siiCliSessions",
+          "name": "Sessions Manager",
+          "when": "siiCli.fileWatcher.enabled",
+          "icon": "$(pulse)"
         }
       ],
       "explorer": [
@@ -132,15 +193,23 @@
         }
       ]
     },
-    "viewsWelcome": [
-      {
-        "view": "siiCliFileChanges",
-        "contents": "No file changes detected yet.\n[Toggle File Watcher](command:sii-cli.fileWatcher.toggleWatcher)\nFile monitoring will show changes made by SII CLI and other tools.",
-        "when": "!siiCli.fileWatcher.active"
-      }
-    ],
     "menus": {
       "view/title": [
+        {
+          "command": "sii-cli.sessionFilter.showQuickPick",
+          "when": "view == siiCliSessionControl",
+          "group": "navigation@1"
+        },
+        {
+          "command": "sii-cli.sessions.createTerminal",
+          "when": "view == siiCliSessionControl",
+          "group": "1_create@1"
+        },
+        {
+          "command": "sii-cli.sessions.createChat",
+          "when": "view == siiCliSessionControl",
+          "group": "1_create@2"
+        },
         {
           "command": "sii-cli.fileWatcher.refresh",
           "when": "view == siiCliFileChanges",
@@ -169,6 +238,21 @@
       ],
       "view/item/context": [
         {
+          "command": "sii-cli.sessions.switch",
+          "when": "view == siiCliSessionControl && viewItem == sessionItem",
+          "group": "1_session@1"
+        },
+        {
+          "command": "sii-cli.sessions.rename",
+          "when": "view == siiCliSessionControl && (viewItem == sessionItem || viewItem == currentSession)",
+          "group": "2_modify@1"
+        },
+        {
+          "command": "sii-cli.sessions.duplicate",
+          "when": "view == siiCliSessionControl && (viewItem == sessionItem || viewItem == currentSession)",
+          "group": "2_modify@2"
+        },
+        {
           "command": "sii-cli.fileWatcher.openDiff",
           "when": "view == siiCliFileChanges && viewItem == fileChange",
           "group": "1_diff@1"
@@ -177,6 +261,16 @@
           "command": "sii-cli.fileWatcher.openDiff",
           "when": "view == siiCliFileChanges && viewItem == fileGroup",
           "group": "1_diff@1"
+        },
+        {
+          "command": "siiCli.approveToolCall",
+          "when": "view == siiCliCommandHistory && viewItem == command-pending_confirmation",
+          "group": "1_approval@1"
+        },
+        {
+          "command": "siiCli.cancelToolCall",
+          "when": "view == siiCliCommandHistory && viewItem == command-pending_confirmation",
+          "group": "1_approval@2"
         }
       ],
       "commandPalette": [
@@ -190,6 +284,14 @@
         },
         {
           "command": "sii-cli.fileWatcher.openDiff",
+          "when": "false"
+        },
+        {
+          "command": "siiCli.approveToolCall",
+          "when": "false"
+        },
+        {
+          "command": "siiCli.cancelToolCall",
           "when": "false"
         }
       ]
@@ -222,6 +324,11 @@
           "type": "boolean",
           "default": false,
           "description": "Automatically open diff view when files change"
+        },
+        "siiCli.fileWatcher.preserveFocusOnDiff": {
+          "type": "boolean",
+          "default": true,
+          "description": "Keep focus in CLI terminal when diff windows are automatically opened (recommended for better CLI workflow)"
         },
         "siiCli.fileWatcher.maxHistoryEntries": {
           "type": "number",
@@ -329,6 +436,11 @@
           "minimum": 60000,
           "maximum": 86400000,
           "description": "TTL (ms) for retaining processed operationIds for deduplication (default 1h)"
+        },
+        "siiCli.experimental.enhancedArchitecture": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable enhanced architecture with unified session management (recommended)"
         }
       }
     }

@@ -8,10 +8,10 @@ import { Config } from '@gair/sii-cli-core';
 import * as fs from 'fs/promises';
 import path from 'path';
 import {
-  type CommandContext,
-  type SlashCommand,
-  type SlashCommandActionReturn,
-  CommandKind,
+    type CommandContext,
+    type SlashCommand,
+    type SlashCommandActionReturn,
+    CommandKind,
 } from './types.js';
 
 async function restoreAction(
@@ -30,7 +30,7 @@ async function restoreAction(
     return {
       type: 'message',
       messageType: 'error',
-      content: 'Could not determine the .gemini directory path.',
+      content: 'Could not determine the .sii directory path.',
     };
   }
 

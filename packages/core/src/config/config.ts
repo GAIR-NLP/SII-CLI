@@ -8,9 +8,9 @@ import * as path from 'node:path';
 import process from 'node:process';
 import { GeminiClient } from '../core/client.js';
 import {
-  AuthType,
-  ContentGeneratorConfig,
-  createContentGeneratorConfig,
+    AuthType,
+    ContentGeneratorConfig,
+    createContentGeneratorConfig,
 } from '../core/contentGenerator.js';
 import { IdeClient } from '../ide/ide-client.js';
 import { MCPOAuthConfig } from '../mcp/oauth-provider.js';
@@ -18,10 +18,10 @@ import { PromptRegistry } from '../prompts/prompt-registry.js';
 import { FileDiscoveryService } from '../services/fileDiscoveryService.js';
 import { GitService } from '../services/gitService.js';
 import {
-  DEFAULT_OTLP_ENDPOINT,
-  DEFAULT_TELEMETRY_TARGET,
-  initializeTelemetry,
-  TelemetryTarget,
+    DEFAULT_OTLP_ENDPOINT,
+    DEFAULT_TELEMETRY_TARGET,
+    initializeTelemetry,
+    TelemetryTarget,
 } from '../telemetry/index.js';
 import { AgentTool } from '../tools/agent-tool/agent-tool.js';
 import { AuthToolManager } from '../tools/auth-tool-manager.js';
@@ -30,9 +30,9 @@ import { GlobTool } from '../tools/glob.js';
 import { GrepTool } from '../tools/grep.js';
 import { LSTool } from '../tools/ls.js';
 import {
-  GEMINI_CONFIG_DIR as GEMINI_DIR,
-  MemoryTool,
-  setGeminiMdFilename,
+    GEMINI_CONFIG_DIR as GEMINI_DIR,
+    MemoryTool,
+    setGeminiMdFilename,
 } from '../tools/memoryTool.js';
 import { ReadFileTool } from '../tools/read-file.js';
 import { ReadManyFilesTool } from '../tools/read-many-files.js';
@@ -45,8 +45,8 @@ import { getProjectTempDir } from '../utils/paths.js';
 import { DEFAULT_CONFIG } from './configSchema.js';
 import { EnvironmentHandler } from './environmentHandler.js';
 import {
-  DEFAULT_GEMINI_EMBEDDING_MODEL,
-  DEFAULT_GEMINI_FLASH_MODEL,
+    DEFAULT_GEMINI_EMBEDDING_MODEL,
+    DEFAULT_GEMINI_FLASH_MODEL,
 } from './models.js';
 
 // Re-export AuthType for use in other modules
@@ -92,7 +92,7 @@ export interface TelemetrySettings {
 
   // SII 数据上传配置
   siiDataUpload?: {
-    enabled?: boolean; // 是否启用 SII 数据上传 (默认: true，仅在 DAIR 认证时生效)
+    enabled?: boolean; // 是否启用 SII 数据上传 (默认: true，仅在 SII 认证时生效)
     maxRetries?: number; // 最大重试次数 (默认: 3)
     includeMetadata?: boolean; // 是否包含丰富的元数据 (默认: true)
     privacyMode?: 'full' | 'minimal' | 'none'; // 隐私模式 (默认: 'full')
@@ -191,6 +191,11 @@ export interface ConfigParameters {
     respectGitIgnore?: boolean;
     respectGeminiIgnore?: boolean;
     enableRecursiveFileSearch?: boolean;
+  };
+  fileReading?: {
+    maxContentLength?: number;
+    maxLineLength?: number;
+    maxLines?: number;
   };
   checkpointing?: boolean;
   agentTool?: {
@@ -347,6 +352,11 @@ export class Config {
   private readonly contentGenerator?: {
     timeout?: number;
     maxRetries?: number;
+  };
+  private readonly fileReadingConfig: {
+    maxContentLength: number;
+    maxLineLength: number;
+    maxLines: number;
   };
   constructor(params: ConfigParameters) {
     this.sessionId = params.sessionId;
@@ -533,6 +543,13 @@ export class Config {
     this.sampling_params = params.sampling_params;
     this.contentGenerator = params.contentGenerator;
 
+    // Initialize file reading configuration with defaults
+    this.fileReadingConfig = {
+      maxContentLength: params.fileReading?.maxContentLength ?? 100000, // 100KB default
+      maxLineLength: params.fileReading?.maxLineLength ?? 2000,
+      maxLines: params.fileReading?.maxLines ?? 2000,
+    };
+
     if (params.contextFileName) {
       setGeminiMdFilename(params.contextFileName);
     }
@@ -552,6 +569,16 @@ export class Config {
   async initialize(): Promise<void> {
     // Initialize centralized FileDiscoveryService
     this.getFileService();
+    
+    // Diagnose IDE Client status
+    if (this.debugMode) {
+      console.log('[CORE-CONFIG] IDE Integration Status:');
+      console.log(`  - IDE Mode: ${this.ideMode}`);
+      console.log(`  - IDE Client: ${this.ideClient ? 'available' : 'NOT AVAILABLE'}`);
+      if (!this.ideClient) {
+        console.warn('[CORE-CONFIG] WARNING: Tool call notifications will be lost (no IDE client)');
+      }
+    }
     if (this.getCheckpointingEnabled()) {
       await this.getGitService();
     }
@@ -604,7 +631,7 @@ export class Config {
    * Refresh all authentication-dependent tools based on current authentication type
    */
   private async refreshAuthDependentTools(): Promise<void> {
-    console.log(`[DEBUG] Config.refreshAuthDependentTools - Using AuthToolManager`);
+    // console.log(`[DEBUG] Config.refreshAuthDependentTools - Using AuthToolManager`);
     await this.authToolManager.refreshAllTools(this.toolRegistry);
   }
 
@@ -619,7 +646,7 @@ export class Config {
         const agentTool = new AgentTool(this, this.getGeminiClient(), this.toolRegistry);
         await agentTool.initialize();
         this.toolRegistry.registerTool(agentTool);
-        console.log('[DEBUG] AgentTool registered successfully');
+        // console.log('[DEBUG] AgentTool registered successfully');
       }
     }
   }
@@ -638,9 +665,9 @@ export class Config {
   } {
     const authType = this.getContentGeneratorConfig()?.authType;
 
-    if (authType === AuthType.USE_DAIR) {
+    if (authType === AuthType.USE_SII) {
       return {
-        name: 'DAIR Search',
+        name: 'SII Search',
         description: 'Enhanced search service with browsing capabilities',
       };
     }
@@ -653,7 +680,7 @@ export class Config {
         authType !== AuthType.USE_VERTEX_AI &&
         authType !== AuthType.LOGIN_WITH_GOOGLE &&
         authType !== AuthType.CLOUD_SHELL
-          ? 'For enhanced search capabilities, consider using DAIR authentication'
+          ? 'For enhanced search capabilities, consider using SII authentication'
           : undefined,
     };
   }
@@ -668,10 +695,10 @@ export class Config {
   } {
     const authType = this.getContentGeneratorConfig()?.authType;
 
-    if (authType === AuthType.USE_DAIR) {
+    if (authType === AuthType.USE_SII) {
       return {
-        name: 'DAIR Web Fetch',
-        description: 'Enhanced web content fetching service via DAIR backend',
+        name: 'SII Web Fetch',
+        description: 'Enhanced web content fetching service via SII backend',
       };
     }
 
@@ -683,7 +710,7 @@ export class Config {
         authType !== AuthType.USE_VERTEX_AI &&
         authType !== AuthType.LOGIN_WITH_GOOGLE &&
         authType !== AuthType.CLOUD_SHELL
-          ? 'For enhanced web fetching capabilities, consider using DAIR authentication'
+          ? 'For enhanced web fetching capabilities, consider using SII authentication'
           : undefined,
     };
   }
@@ -728,6 +755,14 @@ export class Config {
 
   getSessionTokenLimit(): number {
     return this.sessionTokenLimit;
+  }
+
+  getFileReadingConfig(): {
+    maxContentLength: number;
+    maxLineLength: number;
+    maxLines: number;
+  } {
+    return this.fileReadingConfig;
   }
 
   getMaxFolderItems(): number {

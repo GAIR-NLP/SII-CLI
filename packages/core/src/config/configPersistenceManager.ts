@@ -153,11 +153,41 @@ export class ConfigPersistenceManager {
 
   /**
    * 持久化 SII 环境变量到配置文件
+   * @param envVars 要持久化的环境变量
+   * @param preferEnvFile 是否优先使用 .env 文件（默认 true）
    */
   static async persistSIIEnvironmentVariables(
     envVars: Record<string, string>,
+    preferEnvFile: boolean = true,
   ): Promise<PersistenceResult> {
     try {
+      // 如果优先使用 .env 文件，尝试使用 EnvFileManager
+      if (preferEnvFile) {
+        try {
+          const { EnvFileManager } = await import('./envFileManager.js');
+          const envResult = await EnvFileManager.writeEnvFile(envVars, undefined, {
+            merge: true,
+            backup: true,
+            comment: 'SII CLI Environment Variables'
+          });
+
+          if (envResult.success) {
+            return {
+              success: true,
+              filePath: envResult.filePath!,
+              content: envResult.content!,
+              manualCommand: `# Configuration saved to ${envResult.filePath}\n# Restart your terminal or run: source ${envResult.filePath}`,
+            };
+          }
+
+          // 如果 .env 文件写入失败，继续使用 shell 配置文件作为 fallback
+          console.warn('[ConfigPersistenceManager] .env file write failed, falling back to shell config:', envResult.error);
+        } catch (error) {
+          console.warn('[ConfigPersistenceManager] EnvFileManager not available, falling back to shell config:', error);
+        }
+      }
+
+      // Fallback 到原有的 shell 配置文件方式
       const configFile = this.selectBestConfigFile();
 
       if (!configFile) {
@@ -456,7 +486,7 @@ export class ConfigPersistenceManager {
 
     if (configFile) {
       guide += `SII CLI 将尝试将环境变量写入到：\n`;
-      guide += `📁 ${configFile.path}\n\n`;
+      guide += `${configFile.path}\n\n`;
 
       if (isWindows) {
         guide += '如果自动写入失败，请手动执行以下步骤：\n';

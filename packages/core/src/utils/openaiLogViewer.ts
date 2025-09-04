@@ -16,6 +16,10 @@ export class OpenAILogViewer {
    * @param limit Optional limit on the number of logs to display
    */
   static async listLogs(limit?: number): Promise<void> {
+    // Disable log viewer in bundled version
+    if (process.env.BUNDLED) {
+      return;
+    }
     try {
       const logs = await openaiLogger.getLogFiles(limit);
 
@@ -145,8 +149,11 @@ function getRequestType(request: unknown): string {
   return 'api_call';
 }
 
-// CLI interface when script is run directly
-if (import.meta.url === `file://${process.argv[1]}`) {
+// CLI interface when script is run directly (disabled in bundled version)
+if (false && import.meta.url === `file://${process.argv[1]}` && 
+    !process.env.BUNDLED && 
+    process.argv[1] && process.argv[1].includes('openaiLogViewer')) {
+  console.trace('OpenAI Log Viewer CLI called from:');
   async function main() {
     const args = process.argv.slice(2);
     const command = args[0]?.toLowerCase();

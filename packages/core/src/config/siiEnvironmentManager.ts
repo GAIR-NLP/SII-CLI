@@ -83,6 +83,7 @@ export class SIIEnvironmentManager {
     apiKey: 'SII_OPENAI_API_KEY',
     baseUrl: 'SII_OPENAI_BASE_URL',
     model: 'SII_OPENAI_MODEL',
+    siiModel: 'SII_MODEL', // SII 专用模型环境变量
     azureApiVersion: 'SII_AZURE_API_VERSION',
     azureMode: 'SII_AZURE_MODE',
   } as const;
@@ -101,10 +102,13 @@ export class SIIEnvironmentManager {
     const azureModeValue = process.env[this.SII_ENV_MAPPING.azureMode];
     const azureMode = azureModeValue ? azureModeValue.toLowerCase() === 'true' : undefined;
 
+    // 优先使用 SII_MODEL，回退到 SII_OPENAI_MODEL
+    const model = process.env[this.SII_ENV_MAPPING.siiModel] || process.env[this.SII_ENV_MAPPING.model];
+
     return {
       apiKey: process.env[this.SII_ENV_MAPPING.apiKey],
       baseUrl: process.env[this.SII_ENV_MAPPING.baseUrl],
-      model: process.env[this.SII_ENV_MAPPING.model],
+      model,
       azureApiVersion: process.env[this.SII_ENV_MAPPING.azureApiVersion],
       azureMode,
     };
@@ -285,21 +289,24 @@ export class SIIEnvironmentManager {
       guide += '**Windows PowerShell:**\n';
       guide += '```powershell\n';
       guide += '$env:SII_OPENAI_API_KEY="your-api-key"\n';
-      guide += '$env:SII_OPENAI_MODEL="gpt-4"\n';
+      guide += '$env:SII_MODEL="gpt-4"                    # SII 专用模型配置\n';
+      guide += '# 或使用：$env:SII_OPENAI_MODEL="gpt-4"  # OpenAI 兼容配置\n';
       guide += '$env:SII_OPENAI_BASE_URL="https://api.openai.com/v1"  # 可选\n';
       guide += '```\n\n';
 
       guide += '**Windows CMD:**\n';
       guide += '```cmd\n';
       guide += 'set SII_OPENAI_API_KEY=your-api-key\n';
-      guide += 'set SII_OPENAI_MODEL=gpt-4\n';
+      guide += 'set SII_MODEL=gpt-4\n';
+      guide += 'REM 或使用：set SII_OPENAI_MODEL=gpt-4\n';
       guide += 'set SII_OPENAI_BASE_URL=https://api.openai.com/v1\n';
       guide += '```\n\n';
     } else {
       guide += '**macOS/Linux (Bash/Zsh):**\n';
       guide += '```bash\n';
       guide += 'export SII_OPENAI_API_KEY="your-api-key"\n';
-      guide += 'export SII_OPENAI_MODEL="gpt-4"\n';
+      guide += 'export SII_MODEL="gpt-4"                    # SII 专用模型配置\n';
+      guide += '# 或使用：export SII_OPENAI_MODEL="gpt-4"  # OpenAI 兼容配置\n';
       guide +=
         'export SII_OPENAI_BASE_URL="https://api.openai.com/v1"  # 可选\n';
       guide += '```\n\n';
@@ -308,7 +315,8 @@ export class SIIEnvironmentManager {
       guide += '```bash\n';
       guide +=
         'echo \'export SII_OPENAI_API_KEY="your-api-key"\' >> ~/.bashrc\n';
-      guide += 'echo \'export SII_OPENAI_MODEL="gpt-4"\' >> ~/.bashrc\n';
+      guide += 'echo \'export SII_MODEL="gpt-4"\' >> ~/.bashrc  # SII 专用\n';
+      guide += '# 或使用：echo \'export SII_OPENAI_MODEL="gpt-4"\' >> ~/.bashrc\n';
       guide += 'source ~/.bashrc\n';
       guide += '```\n\n';
     }
@@ -499,7 +507,8 @@ export class SIIEnvironmentManager {
         report += '1. 设置 API 密钥：`export SII_OPENAI_API_KEY="your-key"`\n';
       }
       if (!status.hasModel) {
-        report += '2. 设置模型：`export SII_OPENAI_MODEL="gpt-4"`\n';
+        report += '2. 设置模型：`export SII_MODEL="gpt-4"` (推荐)\n';
+        report += '   或：`export SII_OPENAI_MODEL="gpt-4"` (兼容)\n';
       }
       report += '3. 运行 `/config env-guide` 查看详细设置指南\n';
     }

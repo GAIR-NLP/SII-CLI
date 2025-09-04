@@ -11,13 +11,14 @@ import fs from 'fs';
 import path from 'path';
 import { ApprovalMode, Config } from '../config/config.js';
 import { vscodeDiffClient } from '../ide/vscode-diff-client.js';
+// 🔧 重新启用：导入文件变更通知器
 import {
-  FileOperation,
-  recordFileOperationMetric,
+    FileOperation,
+    recordFileOperationMetric,
 } from '../telemetry/metrics.js';
 import {
-  ensureCorrectEdit,
-  ensureCorrectFileContent,
+    ensureCorrectEdit,
+    ensureCorrectFileContent,
 } from '../utils/editCorrector.js';
 import { getErrorMessage, isNodeError } from '../utils/errors.js';
 import { getSpecificMimeType, isWithinRoot } from '../utils/fileUtils.js';
@@ -26,13 +27,13 @@ import { SchemaValidator } from '../utils/schemaValidator.js';
 import { DEFAULT_DIFF_OPTIONS } from './diffOptions.js';
 import { ModifiableTool, ModifyContext } from './modifiable-tool.js';
 import {
-  BaseTool,
-  FileDiff,
-  Icon,
-  ToolCallConfirmationDetails,
-  ToolConfirmationOutcome,
-  ToolEditConfirmationDetails,
-  ToolResult,
+    BaseTool,
+    FileDiff,
+    Icon,
+    ToolCallConfirmationDetails,
+    ToolConfirmationOutcome,
+    ToolEditConfirmationDetails,
+    ToolResult,
 } from './tools.js';
 
 
@@ -175,14 +176,15 @@ export class WriteFileTool
     );
     const fileName = path.basename(params.file_path);
 
+    // 生成唯一的操作ID用于幂等性控制和去重
+    const operationId = randomUUID();
+
     // 在IDE模式下显示VSCode diff弹窗（在用户确认之前）
     console.log(`[WriteFile] Checking IDE mode...`);
     console.log(`[WriteFile] Debug info:`, vscodeDiffClient.getDebugInfo());
 
     if (vscodeDiffClient.isIdeMode()) {
       try {
-        // 生成唯一的操作ID用于幂等性控制
-        const operationId = randomUUID();
         const isNewFile = !correctedContentResult.fileExists;
         const diffTitle = `${fileName} (SII CLI ${isNewFile ? 'Created' : 'Modified'})`;
 
@@ -237,6 +239,9 @@ export class WriteFileTool
     params: WriteFileToolParams,
     abortSignal: AbortSignal,
   ): Promise<ToolResult> {
+    // 生成唯一的操作ID用于幂等性控制和去重
+    const operationId = randomUUID();
+
     const validationError = this.validateToolParams(params);
     if (validationError) {
       return {
@@ -244,6 +249,10 @@ export class WriteFileTool
         returnDisplay: `Error: ${validationError}`,
       };
     }
+
+    // 🔧 调试：检查输入参数
+    console.log(`[WRITE-FILE] Input params.content length: ${params.content.length} chars`);
+    console.log(`[WRITE-FILE] Input params.content preview: ${JSON.stringify(params.content.substring(0, 100))}`);
 
     // 检查是否为大文件，如果是则跳过内容修正以提高性能
     const isLargeFile = params.content.length > 50000; // 50KB阈值
@@ -279,6 +288,11 @@ export class WriteFileTool
       correctedContent: fileContent,
       fileExists,
     } = correctedContentResult;
+
+    // 🔧 调试：检查correctedContentResult
+    console.log(`[WRITE-FILE] correctedContentResult.correctedContent length: ${correctedContentResult.correctedContent?.length || 0} chars`);
+    console.log(`[WRITE-FILE] fileContent length: ${fileContent?.length || 0} chars`);
+    console.log(`[WRITE-FILE] fileContent preview: ${JSON.stringify(fileContent?.substring(0, 100) || 'undefined')}`);
     // fileExists is true if the file existed (and was readable or unreadable but caught by readError).
     // fileExists is false if the file did not exist (ENOENT).
     const isNewFile =
@@ -341,16 +355,24 @@ export class WriteFileTool
           mimetype,
           extension,
         );
-        // 暂时禁用MCP通知路径，使用HTTP API统一处理
-        // TODO: 重新启用MCP通知或完全移除，取决于架构决策
-        /*
+        // 🔧 精准修复：重新启用通知，但标记为SII CLI操作以便去重
+        console.log(`[WRITE-FILE] Notifying file created: ${params.file_path}`);
+        console.log(`[WRITE-FILE] File content length: ${fileContent.length} chars`);
+
+        // 重新导入fileChangeNotifier
+        const { fileChangeNotifier } = await import('../ide/file-change-notifier.js');
         fileChangeNotifier.notifyFileCreated(
           params.file_path,
           WriteFileTool.Name,
           fileContent,
-          { lines, mimetype, extension }
+          {
+            lines,
+            mimetype,
+            extension,
+            operationId: operationId, // 添加operationId用于去重
+            isSIIOperation: true // 标记为SII操作
+          }
         );
-        */
       } else {
         recordFileOperationMetric(
           this.config,
@@ -359,18 +381,26 @@ export class WriteFileTool
           mimetype,
           extension,
         );
-        // 暂时禁用MCP通知路径，使用HTTP API统一处理
-        // TODO: 重新启用MCP通知或完全移除，取决于架构决策
-        /*
+        // 🔧 根本修复：重新启用文件修改通知，这是记录缺失的根本原因
+        console.log(`[WRITE-FILE] Notifying file modified: ${params.file_path}`);
+        console.log(`[WRITE-FILE] Original: ${correctedContentResult.originalContent?.length || 0} chars, New: ${correctedContentResult.correctedContent?.length || 0} chars`);
+
+        // 重新导入fileChangeNotifier
+        const { fileChangeNotifier } = await import('../ide/file-change-notifier.js');
         fileChangeNotifier.notifyFileModified(
           params.file_path,
           WriteFileTool.Name,
           correctedContentResult.originalContent,
-          correctedContentResult.correctedContent,
-          fileDiff,
-          { lines, mimetype, extension }
+          fileContent,
+          undefined, // diff will be calculated by the receiver
+          {
+            lines,
+            mimetype,
+            extension,
+            operationId: operationId, // 添加operationId用于去重
+            isSIIOperation: true // 标记为SII操作
+          }
         );
-        */
       }
 
       return {

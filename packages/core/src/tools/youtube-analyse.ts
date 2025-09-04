@@ -10,7 +10,7 @@ import * as path from 'path';
 import { ApprovalMode, Config } from '../config/config.js';
 import { getErrorMessage } from '../utils/errors.js';
 import { SchemaValidator } from '../utils/schemaValidator.js';
-import { DAIRClient } from './dair-client.js';
+import { SIIClient } from './sii-client.js';
 import {
     BaseTool,
     Icon,
@@ -31,16 +31,16 @@ export interface YoutubeAnalyseToolParams {
 }
 
 /**
- * A tool to analyze YouTube videos using DAIR backend YouTube API.
- * Only available when authenticated with DAIR.
+ * A tool to analyze YouTube videos using SII backend YouTube API.
+ * Only available when authenticated with SII.
  */
 export class YoutubeAnalyseTool extends BaseTool<
   YoutubeAnalyseToolParams,
   ToolResult
 > {
   static readonly Name: string = 'youtube_analyse';
-  private dairBaseUrl: string;
-  private dairClient: DAIRClient;
+  private siiBaseUrl: string;
+  private siiClient: SIIClient;
   private ensureValidToken: (forceRefresh?: boolean) => Promise<string>;
   private makeRequestWithRetry: (requestFn: () => Promise<Response>) => Promise<Response>;
 
@@ -48,7 +48,7 @@ export class YoutubeAnalyseTool extends BaseTool<
     super(
       YoutubeAnalyseTool.Name,
       'SII Youtube Analyse [DEPRECATED]',
-      '⚠️ DEPRECATED: This tool will be removed in a future version. Please use "SII Cognition Extract & Upload" instead, which supports YouTube URLs and provides enhanced functionality including cognition database storage. This tool analyzes YouTube videos to extract transcripts and generate cognitions using DAIR backend service. Only available when authenticated with DAIR.',
+      '⚠️ DEPRECATED: This tool will be removed in a future version. Please use "SII Cognition Extract & Upload" instead, which supports YouTube URLs and provides enhanced functionality including cognition database storage. This tool analyzes YouTube videos to extract transcripts and generate cognitions using SII backend service. Only available when authenticated with SII.',
       Icon.Globe,
       {
         type: Type.OBJECT,
@@ -62,10 +62,10 @@ export class YoutubeAnalyseTool extends BaseTool<
       },
     );
 
-    this.dairBaseUrl = process.env.SII_DAIR_BASE_URL || 'https://hk.opensii.ai/backend';
-    this.dairClient = new DAIRClient(this.config, this.dairBaseUrl);
-    this.ensureValidToken = this.dairClient.ensureValidToken.bind(this.dairClient);
-    this.makeRequestWithRetry = this.dairClient.makeRequestWithRetry.bind(this.dairClient);
+    this.siiBaseUrl = process.env.SII_BASE_URL || 'https://www.opensii.ai/backend';
+    this.siiClient = new SIIClient(this.config, this.siiBaseUrl);
+    this.ensureValidToken = this.siiClient.ensureValidToken.bind(this.siiClient);
+    this.makeRequestWithRetry = this.siiClient.makeRequestWithRetry.bind(this.siiClient);
   }
 
   /**
@@ -88,11 +88,11 @@ export class YoutubeAnalyseTool extends BaseTool<
     }
 
     // Check if we have credentials to acquire token
-    const username = process.env.SII_DAIR_USERNAME;
-    const password = process.env.SII_DAIR_PASSWORD;
+    const username = process.env.SII_USERNAME;
+    const password = process.env.SII_PASSWORD;
 
     if (!username || !password) {
-      return 'DAIR credentials not found. Please set SII_DAIR_USERNAME and SII_DAIR_PASSWORD environment variables.';
+      return 'SII credentials not found. Please set SII_USERNAME and SII_PASSWORD environment variables.';
     }
 
     return null;
@@ -281,7 +281,7 @@ ${transcript}
     }
 
     try {
-      const analyzeUrl = `${this.dairBaseUrl}/engineer/youtube/analyze`;
+      const analyzeUrl = `${this.siiBaseUrl}/engineer/youtube/analyze`;
       
       console.log(`[DEBUG] YouTube Analyze request URL: ${analyzeUrl}`);
       console.log(`[DEBUG] YouTube Analyze video URL: ${params.video_url}`);

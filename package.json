@@ -1,6 +1,6 @@
 {
   "name": "@gair/sii-cli",
-  "version": "0.0.16",
+  "version": "0.0.18",
   "engines": {
     "node": ">=20.0.0"
   },
@@ -13,7 +13,7 @@
     "url": "git+https://github.com/GAIR-NLP/sii-cli.git"
   },
   "config": {
-    "sandboxImageUri": "ghcr.io/GAIR-NLP/sii-cli:0.0.16"
+    "sandboxImageUri": "ghcr.io/GAIR-NLP/sii-cli:0.0.18"
   },
   "scripts": {
     "start": "node scripts/start.js",
@@ -56,7 +56,11 @@
     "release:full": "npm run preflight && npm run release:patch && npm run release:git",
     "telemetry": "node scripts/telemetry.js",
     "bench": "node packages/core/scripts/bench-runner.js",
-    "clean": "node scripts/clean.js"
+    "clean": "node scripts/clean.js",
+    "build:executables": "npm run bundle && node scripts/build-executables.js",
+    "build:macos": "node scripts/create-simple-macos-packages.js",
+    "sign:macos": "node scripts/sign-macos-executables.js",
+    "build:release": "npm run build:executables && node scripts/post-build-icon-processing.js && node scripts/create-distribution-packages.js"
   },
   "bin": {
     "sii": "bundle/sii.js"
@@ -90,12 +94,14 @@
     "memfs": "^4.17.2",
     "mock-fs": "^5.5.0",
     "prettier": "^3.5.3",
+    "rcedit": "^4.0.1",
     "react-devtools-core": "^4.28.5",
     "typescript-eslint": "^8.30.1",
     "vitest": "^3.2.4",
     "yargs": "^17.7.2"
   },
   "dependencies": {
+    "-": "^0.0.1",
     "duck-duck-scrape": "^2.2.7",
     "fast-uri": "^3.0.6",
     "tiktoken": "^1.0.21"

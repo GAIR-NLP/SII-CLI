@@ -108,6 +108,7 @@ export interface Settings {
 
   // Add other settings here.
   ideMode?: boolean;
+  noIdeMode?: boolean;
   memoryDiscoveryMaxDirs?: number;
   sampling_params?: Record<string, unknown>;
   systemPromptMappings?: Array<{
@@ -304,6 +305,98 @@ export function loadEnvironment(): void {
 
   if (envFilePath) {
     dotenv.config({ path: envFilePath, quiet: true });
+  }
+
+  // 额外加载 SII 专用的 .env 文件（如果存在）
+  loadSIIEnvironmentFiles();
+}
+
+/**
+ * 加载所有可能的 SII .env 文件并同步到 process.env
+ * 确保新创建的 .env 文件能被立即识别
+ */
+function loadSIIEnvironmentFiles(): void {
+  try {
+    // 使用静态导入，避免在打包后的可执行文件中运行时通过 require 查找模块失败
+    // （之前使用 createRequire + require 在 Bun 打包时会导致从可执行文件路径解析包失败）
+    const pathModule = path;
+    const fsModule = fs;
+    const dotenvModule = dotenv;
+
+    // 按优先级查找多个 .env 文件
+    const envPaths = [
+      // 1. 项目级配置
+      pathModule.join(process.cwd(), '.sii', '.env'),
+      // 2. 全局配置
+      pathModule.join(homedir(), '.sii', '.env')
+    ];
+
+    let loadedCount = 0;
+
+    for (const siiEnvPath of envPaths) {
+      if (fsModule.existsSync(siiEnvPath)) {
+        loadedCount++;
+        // console.log(`[DEBUG] Loading SII .env file: ${siiEnvPath}`);
+
+        // 在打包版本中禁用 dotenv 的所有输出
+        if (process.env.BUNDLED === 'true') {
+          // 临时禁用 console.log 来阻止 dotenv 的输出
+          const originalConsoleLog = console.log;
+          console.log = () => {};
+
+          const result = dotenvModule.config({
+            path: siiEnvPath,
+            quiet: true,
+            override: false  // 不覆盖已存在的环境变量
+          });
+
+          // 恢复 console.log
+          console.log = originalConsoleLog;
+
+          if (result.error) {
+            console.warn(`[WARN] Failed to load SII .env file: ${result.error.message}`);
+          } else {
+            // 手动确保变量被设置到 process.env（防止 dotenv 问题）
+            if (result.parsed) {
+              Object.entries(result.parsed).forEach(([key, value]) => {
+                if (key.startsWith('SII_') && !process.env[key]) {
+                  process.env[key] = value;
+                }
+              });
+            }
+          }
+        } else {
+          // 直接使用 dotenv 加载 .sii/.env 文件（开发模式）
+          const result = dotenvModule.config({
+            path: siiEnvPath,
+            quiet: true,
+            override: false  // 不覆盖已存在的环境变量
+          });
+
+          if (result.error) {
+            console.warn(`[WARN] Failed to load SII .env file: ${result.error.message}`);
+          } else {
+            const loadedVars = Object.keys(result.parsed || {}).filter(key => key.startsWith('SII_'));
+            console.log(`[INFO] Loaded ${loadedVars.length} SII variables from ${siiEnvPath}`);
+
+            // 手动确保变量被设置到 process.env（防止 dotenv 问题）
+            if (result.parsed) {
+              Object.entries(result.parsed).forEach(([key, value]) => {
+                if (key.startsWith('SII_') && !process.env[key]) {
+                  process.env[key] = value;
+                }
+              });
+            }
+          }
+        }
+      }
+    }
+
+    if (loadedCount === 0) {
+      console.log(`[DEBUG] No SII .env files found in: ${envPaths.join(', ')}`);
+    }
+  } catch (error) {
+    console.warn(`[WARN] Error loading SII environment files:`, error);
   }
 }
 

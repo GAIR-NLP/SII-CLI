@@ -4,8 +4,11 @@
  */
 
 import * as vscode from 'vscode';
-import { IActivityStore, Command, Session, FileChange } from './activity-store-types';
+import { Command, FileChange, IActivityStore, Session } from './activity-store-types';
+import { GlobalSessionFilter } from './global-session-filter';
 import { ISessionManager } from './session-manager';
+// 🔧 新增：导入统一差异显示服务
+import { UnifiedDiffService } from './unified-diff-service';
 
 export enum CommandsViewMode {
   BY_SESSION = 'bySession',     // 按会话分组显示（默认）
@@ -38,12 +41,17 @@ export class EnhancedCommandsProvider implements vscode.TreeDataProvider<Command
   private viewMode: CommandsViewMode = CommandsViewMode.BY_SESSION;
   private filterMode: CommandsFilterMode = CommandsFilterMode.ALL;
   private currentSessionId?: string;
+  // 🔧 新增：统一差异显示服务
+  private unifiedDiffService: UnifiedDiffService;
 
   constructor(
     private readonly activityStore: IActivityStore,
     private readonly sessionManager: ISessionManager,
-    private readonly logger: (message: string) => void
+    private readonly logger: (message: string) => void,
+    private readonly globalFilter?: GlobalSessionFilter
   ) {
+    // 🔧 初始化统一差异显示服务
+    this.unifiedDiffService = new UnifiedDiffService(activityStore, logger);
     // 监听会话变化
     this.sessionManager.onSessionChanged(({ action, session }) => {
       if (action === 'activated' || action === 'created') {
@@ -62,8 +70,15 @@ export class EnhancedCommandsProvider implements vscode.TreeDataProvider<Command
     // 监听命令变化 - 使用数据变化事件
     // 注意：具体的命令事件名称可能不同，这里使用通用的数据变化事件
 
-    // 获取当前会话
-    this.currentSessionId = this.sessionManager.getCurrentSession()?.id;
+    // 获取当前会话（仅用于UI初始状态）
+    this.currentSessionId = this.sessionManager.getSelectedSessionForUI()?.id;
+
+    // 监听全局会话筛选器变化
+    if (this.globalFilter) {
+      this.globalFilter.onFilterChanged(() => {
+        this.refresh();
+      });
+    }
   }
 
   getTreeItem(element: CommandTreeItem): vscode.TreeItem {
@@ -123,30 +138,41 @@ export class EnhancedCommandsProvider implements vscode.TreeDataProvider<Command
   }
 
   private getFilteredCommands(): Command[] {
-    const filter: any = {};
+    let baseCommands: Command[];
+    
+    // 首先应用全局会话筛选器（最重要的筛选）
+    if (this.globalFilter) {
+      baseCommands = this.globalFilter.getFilteredCommands();
+      this.logger(`[COMMANDS] Global filter applied, ${baseCommands.length} commands`);
+    } else {
+      // 回退到本地筛选逻辑
+      const filter: any = {};
+      
+      // 如果是当前会话模式，添加会话ID筛选
+      if (this.viewMode === CommandsViewMode.CURRENT_SESSION_ONLY && this.currentSessionId) {
+        filter.sessionId = this.currentSessionId;
+      }
+      
+      baseCommands = this.activityStore.getCommands(filter);
+    }
 
-    // 根据筛选模式设置状态过滤
+    // 然后应用本地状态筛选（在全局筛选的基础上进一步筛选）
     switch (this.filterMode) {
       case CommandsFilterMode.RUNNING:
-        filter.status = 'running';
+        baseCommands = baseCommands.filter(cmd => cmd.status === 'running');
         break;
       case CommandsFilterMode.SUCCESS_ONLY:
-        filter.status = 'success';
+        baseCommands = baseCommands.filter(cmd => cmd.status === 'success');
         break;
       case CommandsFilterMode.FAILED_ONLY:
-        filter.status = 'failed';
+        baseCommands = baseCommands.filter(cmd => cmd.status === 'failed');
         break;
       case CommandsFilterMode.COMPLETED:
-        // 需要自定义筛选逻辑，success 或 failed
+        baseCommands = baseCommands.filter(cmd => cmd.status === 'success' || cmd.status === 'failed');
         break;
     }
 
-    // 如果是当前会话模式，添加会话ID筛选
-    if (this.viewMode === CommandsViewMode.CURRENT_SESSION_ONLY && this.currentSessionId) {
-      filter.sessionId = this.currentSessionId;
-    }
-
-    let commands = this.activityStore.getCommands(filter);
+    let commands = baseCommands;
 
     // 对于 COMPLETED 模式，需要手动筛选
     if (this.filterMode === CommandsFilterMode.COMPLETED) {
@@ -352,13 +378,9 @@ export class EnhancedCommandsProvider implements vscode.TreeDataProvider<Command
         contextValue: 'fileChange',
         collapsibleState: vscode.TreeItemCollapsibleState.None,
         command: {
-          command: 'vscode.diff',
-          title: '查看差异',
-          arguments: [
-            vscode.Uri.file(filePath + '.before'),
-            vscode.Uri.file(filePath),
-            `${this.getFileName(filePath)} - 变更对比`
-          ]
+          command: 'siiCli.showCommandDiff',
+          title: '查看文件差异',
+          arguments: [command.id]
         }
       });
     }
@@ -373,6 +395,26 @@ export class EnhancedCommandsProvider implements vscode.TreeDataProvider<Command
     const hasFiles = command.affectedFileIds.length > 0;
     const duration = command.endedAt ? command.endedAt - command.startedAt : Date.now() - command.startedAt;
     
+    // ✅ 根据操作类型添加点击行为
+    let clickCommand: vscode.Command | undefined;
+    const operationType = command.metadata.operationType;
+    
+    if (operationType === 'run_shell' && command.metadata.output) {
+      // 显示命令输出
+      clickCommand = {
+        command: 'siiCli.showCommandOutput',
+        title: '查看命令输出',
+        arguments: [command.id]
+      };
+    } else if ((operationType === 'write_file' || operationType === 'edit_file') && hasFiles) {
+      // 显示文件差异
+      clickCommand = {
+        command: 'siiCli.showCommandDiff',
+        title: '查看文件差异',
+        arguments: [command.id]
+      };
+    }
+    
     return {
       itemType: 'command',
       commandData: command,
@@ -383,45 +425,116 @@ export class EnhancedCommandsProvider implements vscode.TreeDataProvider<Command
       contextValue: `command-${command.status}`,
       collapsibleState: hasFiles 
         ? vscode.TreeItemCollapsibleState.Collapsed 
-        : vscode.TreeItemCollapsibleState.None
+        : vscode.TreeItemCollapsibleState.None,
+      command: clickCommand
     };
   }
 
   // === 格式化方法 ===
 
   private formatCommandLabel(command: Command): string {
+    // ✅ 显示操作类型图标
+    const operationType = command.metadata.operationType;
+    let icon = '';
+    
+    switch (operationType) {
+      case 'write_file':
+        icon = '📝 ';
+        break;
+      case 'edit_file':
+        icon = '✏️ ';
+        break;
+      case 'run_shell':
+        icon = '⚙️ ';
+        break;
+      default:
+        icon = '🔧 ';
+    }
+    
     // 截断过长的命令，显示主要部分
-    const text = command.text.length > 50 
-      ? command.text.substring(0, 47) + '...' 
+    const text = command.text.length > 40 
+      ? command.text.substring(0, 37) + '...' 
       : command.text;
     
-    return text;
+    return `${icon}${text}`;
   }
 
   private formatCommandDescription(command: Command, duration: number): string {
     const durationStr = this.formatDuration(duration);
     const fileCount = command.affectedFileIds.length;
+    const parts: string[] = [];
     
-    if (command.status === 'running') {
-      return `运行中 • ${durationStr} • ${fileCount}个文件`;
-    } else {
-      return `${durationStr} • ${fileCount}个文件`;
+    // ✅ 添加操作类型标识
+    const operationType = command.metadata.operationType;
+    if (operationType && operationType !== 'other') {
+      parts.push(this.getOperationTypeLabel(operationType));
     }
+    
+    // 添加状态信息
+    if (command.status === 'running') {
+      parts.push('运行中');
+    }
+    
+    // 添加持续时间
+    parts.push(durationStr);
+    
+    // ✅ 根据操作类型显示不同信息
+    if (operationType === 'run_shell' && command.metadata.output) {
+      const outputLines = (command.metadata.output.stdout?.length || 0) + (command.metadata.output.stderr?.length || 0);
+      if (outputLines > 0) {
+        parts.push(`${outputLines}行输出`);
+      }
+    } else {
+      parts.push(`${fileCount}个文件`);
+    }
+    
+    return parts.join(' • ');
   }
 
   private formatCommandTooltip(command: Command, duration: number): string {
     const lines = [
       `命令: ${command.text}`,
       `状态: ${this.getStatusLabel(command.status)}`,
-      `开始: ${new Date(command.startedAt).toLocaleString()}`,
     ];
+
+    // ✅ 显示操作类型详情
+    const operationType = command.metadata.operationType;
+    if (operationType) {
+      lines.push(`操作类型: ${this.getOperationTypeLabel(operationType)}`);
+    }
+
+    lines.push(`开始: ${new Date(command.startedAt).toLocaleString()}`);
 
     if (command.endedAt) {
       lines.push(`结束: ${new Date(command.endedAt).toLocaleString()}`);
     }
     
     lines.push(`耗时: ${this.formatDuration(duration)}`);
-    lines.push(`影响文件: ${command.affectedFileIds.length}个`);
+
+    // ✅ 显示文件操作详情
+    if (command.metadata.fileOperations) {
+      const fileOp = command.metadata.fileOperations;
+      lines.push(`文件操作: ${fileOp.operationType} (${fileOp.targetFiles.length}个文件)`);
+      if (fileOp.description) {
+        lines.push(`操作描述: ${fileOp.description}`);
+      }
+    } else {
+      lines.push(`影响文件: ${command.affectedFileIds.length}个`);
+    }
+
+    // ✅ 显示输出摘要
+    if (command.metadata.output) {
+      const output = command.metadata.output;
+      const stdoutCount = output.stdout?.length || 0;
+      const stderrCount = output.stderr?.length || 0;
+      
+      if (stdoutCount > 0 || stderrCount > 0) {
+        lines.push(`输出: ${stdoutCount}行stdout, ${stderrCount}行stderr`);
+        if (output.truncated) {
+          lines.push(`输出已截断 (显示最后100行)`);
+        }
+      }
+    }
 
     if (command.metadata.exitCode !== undefined) {
       lines.push(`退出码: ${command.metadata.exitCode}`);
@@ -472,11 +585,16 @@ export class EnhancedCommandsProvider implements vscode.TreeDataProvider<Command
     return `${Math.floor(ms / 3600000)}h ${Math.floor((ms % 3600000) / 60000)}m`;
   }
 
-  private getStatusLabel(status: 'running' | 'success' | 'failed'): string {
+  private getStatusLabel(status: 'pending_confirmation' | 'awaiting_approval' | 'approved' | 'running' | 'executing' | 'success' | 'failed' | 'cancelled'): string {
     switch (status) {
+      case 'pending_confirmation': return '等待确认';
+      case 'awaiting_approval': return '等待批准';
+      case 'approved': return '已确认';
       case 'running': return '运行中';
+      case 'executing': return '执行中';
       case 'success': return '成功';
       case 'failed': return '失败';
+      case 'cancelled': return '已取消';
       default: return status;
     }
   }
@@ -495,16 +613,43 @@ export class EnhancedCommandsProvider implements vscode.TreeDataProvider<Command
     return filePath.split(/[/\\]/).pop() || filePath;
   }
 
+  private getOperationTypeLabel(operationType: 'write_file' | 'edit_file' | 'run_shell' | 'other' | 'pending'): string {
+    switch (operationType) {
+      case 'write_file':
+        return '创建文件';
+      case 'edit_file':
+        return '编辑文件';
+      case 'pending':
+        return '等待确认';
+      case 'run_shell':
+        return '执行命令';
+      case 'other':
+        return '其他操作';
+      default:
+        return operationType;
+    }
+  }
+
   // === 图标方法 ===
 
-  private getCommandIcon(status: 'running' | 'success' | 'failed'): vscode.ThemeIcon {
+  private getCommandIcon(status: 'pending_confirmation' | 'awaiting_approval' | 'approved' | 'running' | 'executing' | 'success' | 'failed' | 'cancelled'): vscode.ThemeIcon {
     switch (status) {
+      case 'pending_confirmation':
+        return new vscode.ThemeIcon('question', new vscode.ThemeColor('charts.yellow'));
+      case 'awaiting_approval':
+        return new vscode.ThemeIcon('clock', new vscode.ThemeColor('charts.orange'));
+      case 'approved':
+        return new vscode.ThemeIcon('check-all', new vscode.ThemeColor('charts.green'));
       case 'running':
         return new vscode.ThemeIcon('loading~spin');
+      case 'executing':
+        return new vscode.ThemeIcon('gear~spin', new vscode.ThemeColor('charts.blue'));
       case 'success':
         return new vscode.ThemeIcon('check', new vscode.ThemeColor('testing.iconPassed'));
       case 'failed':
         return new vscode.ThemeIcon('error', new vscode.ThemeColor('testing.iconFailed'));
+      case 'cancelled':
+        return new vscode.ThemeIcon('circle-slash', new vscode.ThemeColor('charts.red'));
       default:
         return new vscode.ThemeIcon('terminal');
     }
@@ -559,6 +704,16 @@ export class EnhancedCommandsProvider implements vscode.TreeDataProvider<Command
     return this.filterMode;
   }
 
+  // 🔧 新增：显示命令差异
+  async showCommandDiff(commandId: string): Promise<void> {
+    this.logger(`[COMMANDS-PROVIDER] Showing diff for command: ${commandId}`);
+    await this.unifiedDiffService.showCommandDiff(commandId, {
+      title: 'Command File Changes',
+      autoFocus: false,
+      preserveFocus: true
+    });
+  }
+
   // 获取统计信息
   getStats(): {
     totalCommands: number;
@@ -569,7 +724,7 @@ export class EnhancedCommandsProvider implements vscode.TreeDataProvider<Command
   } {
     const allCommands = this.activityStore.getCommands();
     const sessionsWithCommands = new Set(allCommands.map(c => c.sessionId)).size;
-    
+
     return {
       totalCommands: allCommands.length,
       runningCommands: allCommands.filter(c => c.status === 'running').length,

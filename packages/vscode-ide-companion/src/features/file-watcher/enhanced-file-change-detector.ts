@@ -73,13 +73,13 @@ export class EnhancedFileChangeDetector implements IFileChangeDetector {
   // 内容哈希去重：记录最近通过SII通道处理过的文件内容哈希
   private processedContentHashes = new Map<string, { hash: string; timestamp: number }>();
 
-  // dedupe 窗口和 operationId TTL 从配置读取（提供默认值）
+  // ✅ 优化去重参数：缩短去重窗口，解决短时性问题
   private get dedupeWindowMs(): number {
-    return this.config().get<number>('fileWatcher.dedupeWindowMs', 5 * 60 * 1000);
+    return this.config().get<number>('fileWatcher.dedupeWindowMs', 60 * 1000); // ✅ 从5分钟缩短到1分钟
   }
 
   private get processedOperationIdTTLMs(): number {
-    return this.config().get<number>('fileWatcher.processedOperationIdTTLMs', 60 * 60 * 1000); // 默认 1 小时
+    return this.config().get<number>('fileWatcher.processedOperationIdTTLMs', 30 * 60 * 1000); // ✅ 从1小时缩短到30分钟
   }
 
   constructor(
@@ -201,15 +201,24 @@ export class EnhancedFileChangeDetector implements IFileChangeDetector {
    * 设置SII CLI监控器
    */
   private setupSIICliWatcher(): void {
-    if (!this.ideServer?.onSIIFileChange) {
-      this.logger('No SII CLI file change event source available');
+    this.logger('🔍 Setting up SII CLI file change watcher...');
+    
+    if (!this.ideServer) {
+      this.logger('❌ IDE Server is not available - SII CLI events will not be monitored');
+      return;
+    }
+    
+    if (!this.ideServer.onSIIFileChange) {
+      this.logger('❌ IDE Server onSIIFileChange event is not available');
       return;
     }
 
-    this.logger('Setting up SII CLI file change watcher');
+    this.logger('✅ SII CLI file change event source is available');
     this.siiCliWatcher = this.ideServer.onSIIFileChange(siiChange => {
+      this.logger('📨 SII CLI file change event received!');
       this.handleSIICliFileChange(siiChange);
     });
+    this.logger('✅ SII CLI file change watcher setup complete');
   }
 
   /**
@@ -271,7 +280,7 @@ export class EnhancedFileChangeDetector implements IFileChangeDetector {
         // 检查是否是SII CLI的变化（通过时间戳判断）
         const isFromSII = this.isRecentSIIChange(filePath);
 
-        // 如果最近已通过SII通道处理过，尽量使用内容哈希或已知operationId判断幂等，跳过重复处理
+        // ✅ 改进去重逻辑：更智能的重复检测，避免误杀
         if (isFromSII) {
           try {
             // 读取当前文件内容计算哈希（对于删除文件可能失败）
@@ -287,9 +296,22 @@ export class EnhancedFileChangeDetector implements IFileChangeDetector {
             }
 
             const processed = this.processedContentHashes.get(filePath);
-            if (processed && currentHash && processed.hash === currentHash && (Date.now() - processed.timestamp) < this.dedupeWindowMs) {
-              this.logger(`Skipping VSCode FS event for ${filePath} - content hash matches recently processed SII change`);
-              return;
+            const timeDiff = Date.now() - (processed?.timestamp || 0);
+            
+            // ✅ 增强去重条件：哈希匹配 + 时间窗口 + 允许多次相同内容的独立变更
+            if (processed && currentHash && processed.hash === currentHash && timeDiff < this.dedupeWindowMs) {
+              // ✅ 添加额外检查：如果时间差很短（<2秒），可能是重复事件，可以跳过
+              // 如果时间差较长（>10秒），即使哈希相同也应该记录，因为可能是恢复操作
+              if (timeDiff < 2000) {
+                this.logger(`⏭️ Skipping VSCode FS event for ${filePath} - duplicate event detected (${timeDiff}ms ago)`);
+                return;
+              } else if (timeDiff > 10000) {
+                this.logger(`✅ Processing VSCode FS event for ${filePath} - time gap suggests independent operation (${timeDiff}ms ago)`);
+                // 继续处理，不跳过
+              } else {
+                this.logger(`⚠️ Potential duplicate VSCode FS event for ${filePath} - content hash matches recent SII change (${timeDiff}ms ago)`);
+                return;
+              }
             }
           } catch (err) {
             this.logger(`Error during dedupe check for ${filePath}: ${err}`);
@@ -369,17 +391,26 @@ export class EnhancedFileChangeDetector implements IFileChangeDetector {
       size: newContent ? Buffer.from(newContent, 'utf-8').length : 0
     };
     
-    // 发射增强事件
-    this._onEnhancedFileChange.fire(enhancedChange);
+    // 🔧 精准修复：重新启用detector事件，但加入智能去重
+    // 只有当这不是来自SII CLI的重复事件时才发射
+    const isRecentSIIChange = this.isRecentSIIChange(base.filePath);
+    if (!isRecentSIIChange) {
+      // 这是用户手动操作或其他工具操作，需要记录
+      this._onEnhancedFileChange.fire(enhancedChange);
+      this.logger(`[DETECTOR] User/external change detected: ${base.filePath}`);
+    } else {
+      // 这是SII CLI操作的副作用，跳过以避免重复
+      this.logger(`[DETECTOR] SII CLI change detected, skipping to avoid duplication: ${base.filePath}`);
+    }
     
-    // 发射兼容事件
-    this._onFileChange.fire({
-      filePath: base.filePath,
-      changeType: base.changeType,
-      timestamp: base.timestamp,
-      source: ChangeSource.SII_CLI,
-      size: enhancedChange.size
-    });
+    // ❌ 临时注释兼容事件发射，避免重复处理
+    // this._onFileChange.fire({
+    //   filePath: base.filePath,
+    //   changeType: base.changeType,
+    //   timestamp: base.timestamp,
+    //   source: ChangeSource.SII_CLI,
+    //   size: enhancedChange.size
+    // });
   }
 
   /** 清理陈旧的去重记录，防止内存无限增长 */
@@ -411,7 +442,8 @@ export class EnhancedFileChangeDetector implements IFileChangeDetector {
   }
 
   /**
-   * 通用文件变化处理
+   * 通用文件变化处理 - 修复版本
+   * ✅ 修复diff内容错误：确保每次显示单次变更的前后对比
    */
   private async processFileChange(
     filePath: string,
@@ -423,17 +455,32 @@ export class EnhancedFileChangeDetector implements IFileChangeDetector {
     try {
       const size = await this.getFileSize(filePath);
       
-      // 获取原始内容和新内容
+      // ✅ 修复1：改进原始内容获取逻辑
       let actualOriginalContent = originalContent;
       let actualNewContent = newContent;
 
       if (!actualOriginalContent && changeType !== FileChangeType.CREATED) {
-        // 从快照中获取原始内容
-        actualOriginalContent = this.fileContentSnapshots.get(filePath);
+        // ✅ 优先使用传入的原始内容，这通常来自SII CLI的diff数据
+        if (!originalContent) {
+          // 从快照中获取当前已知的内容作为基准
+          actualOriginalContent = this.fileContentSnapshots.get(filePath);
+          
+          // 如果没有快照，尝试读取当前文件内容作为基准
+          if (!actualOriginalContent) {
+            try {
+              const currentContent = await fs.readFile(filePath, 'utf-8');
+              // 注意：这里存储的是变更前的状态，不是变更后的
+              actualOriginalContent = currentContent;
+              this.logger(`📖 Read current file content as baseline for ${filePath}`);
+            } catch (error) {
+              this.logger(`Failed to read baseline content of ${filePath}: ${error}`);
+            }
+          }
+        }
       }
 
       if (!actualNewContent && changeType !== FileChangeType.DELETED) {
-        // 读取当前文件内容
+        // 读取当前文件内容作为新内容
         try {
           actualNewContent = await fs.readFile(filePath, 'utf-8');
         } catch (error) {
@@ -441,15 +488,7 @@ export class EnhancedFileChangeDetector implements IFileChangeDetector {
         }
       }
 
-      // 更新快照（在变化之后）
-      if (actualNewContent && changeType !== FileChangeType.DELETED) {
-        this.fileContentSnapshots.set(filePath, actualNewContent);
-      } else if (changeType === FileChangeType.DELETED) {
-        this.fileContentSnapshots.delete(filePath);
-      }
-
-      await this.updateFileSnapshot(filePath);
-
+      // ✅ 修复2：创建变更记录BEFORE更新快照，确保diff正确
       const enhancedChange: EnhancedFileChange = {
         filePath,
         changeType,
@@ -464,22 +503,37 @@ export class EnhancedFileChangeDetector implements IFileChangeDetector {
         size
       };
 
-      // 发射增强事件
+      // ✅ 修复3：先发射事件（包含正确的diff数据），再更新快照
       this._onEnhancedFileChange.fire(enhancedChange);
-      
-      // 发射兼容事件
-      this._onFileChange.fire({
-        filePath,
-        changeType,
-        timestamp: enhancedChange.timestamp,
-        source: enhancedChange.source,
-        originalContent: actualOriginalContent,
-        newContent: actualNewContent,
-        size
-      });
+      this.logger(`🔥 Fired enhanced file change: ${filePath}, original: ${actualOriginalContent ? actualOriginalContent.length : 'none'} chars, new: ${actualNewContent ? actualNewContent.length : 'none'} chars`);
+
+      // ✅ 修复4：仅在成功处理后更新快照为新的基准
+      this.updateContentSnapshot(filePath, changeType, actualNewContent);
+
+      await this.updateFileSnapshot(filePath);
 
     } catch (error) {
       this.logger(`Error processing file change for ${filePath}: ${error}`);
+    }
+  }
+  
+  /**
+   * ✅ 新增：智能更新内容快照
+   * 考虑不同变更类型的快照更新策略
+   */
+  private updateContentSnapshot(filePath: string, changeType: FileChangeType, newContent?: string): void {
+    try {
+      if (changeType === FileChangeType.DELETED) {
+        // 文件删除时移除快照
+        this.fileContentSnapshots.delete(filePath);
+        this.logger(`🗑️ Removed content snapshot for deleted file: ${filePath}`);
+      } else if (newContent !== undefined) {
+        // 正常情况：更新快照为新内容，供下次变更作为基准
+        this.fileContentSnapshots.set(filePath, newContent);
+        this.logger(`💾 Updated content snapshot for ${filePath} (${newContent.length} chars)`);
+      }
+    } catch (error) {
+      this.logger(`Error updating content snapshot for ${filePath}: ${error}`);
     }
   }
 
@@ -510,10 +564,11 @@ export class EnhancedFileChangeDetector implements IFileChangeDetector {
   }
 
   /**
-   * 判断是否为最近的SII CLI变化
+   * 判断是否为最近的SII CLI变化 - 优化版本
+   * ✅ 调整时间窗口，提升检测准确性
    */
   private isRecentSIIChange(filePath: string): boolean {
-    const recentThreshold = 3000; // 3秒的时间窗口
+    const recentThreshold = 8000; // ✅ 从3秒扩展到8秒，给CLI操作更充裕的时间
     const now = Date.now();
     
     // 首先检查文件是否被SII CLI直接标记过
@@ -686,11 +741,13 @@ export class EnhancedFileChangeDetector implements IFileChangeDetector {
   public cleanupCompletedSessions(): void {
     const maxAge = 60000; // 1分钟
     const now = Date.now();
-    
+
     for (const [sessionId, session] of this.activeSessions) {
       if (session.status === 'completed' && (now - (session.endTime || session.startTime)) > maxAge) {
         this.activeSessions.delete(sessionId);
       }
     }
   }
+
+
 }

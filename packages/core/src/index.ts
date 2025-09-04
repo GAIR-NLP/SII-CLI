@@ -14,6 +14,8 @@ export * from './config/configPersistenceManager.js';
 export * from './config/configSchema.js';
 export * from './config/configStatusChecker.js';
 export * from './config/configTemplates.js';
+export * from './config/defaults.js';
+export * from './config/envFileManager.js';
 export * from './config/environmentHandler.js';
 export * from './config/firstTimeSetupGuide.js';
 export * from './config/siiEnvironmentManager.js';
@@ -60,8 +62,10 @@ export * from './services/fileDiscoveryService.js';
 export * from './services/gitService.js';
 
 // Export IDE specific logic
+export * from './ide/file-change-notifier.js';
 export * from './ide/ide-client.js';
 export * from './ide/ideContext.js';
+export * from './ide/tool-call-notifier.js';
 
 // Export Shell Execution Service
 export * from './services/shellExecutionService.js';
@@ -76,10 +80,6 @@ export * from './tools/user-interaction-handler.js';
 export * from './prompts/mcp-prompts.js';
 
 // Export specific tool logic
-export * from './tools/dair-cognitions.js';
-export * from './tools/dair-deep-research.js';
-export * from './tools/dair-hybrid-search.js';
-export * from './tools/dair-web-search.js';
 export * from './tools/edit.js';
 export * from './tools/glob.js';
 export * from './tools/grep.js';
@@ -90,6 +90,10 @@ export * from './tools/memoryTool.js';
 export * from './tools/read-file.js';
 export * from './tools/read-many-files.js';
 export * from './tools/shell.js';
+export * from './tools/sii-cognitions.js';
+export * from './tools/sii-deep-research.js';
+export * from './tools/sii-hybrid-search.js';
+export * from './tools/sii-web-search.js';
 export * from './tools/web-fetch.js';
 export * from './tools/web-search.js';
 export * from './tools/write-file.js';

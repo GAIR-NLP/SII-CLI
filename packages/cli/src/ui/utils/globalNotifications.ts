@@ -214,9 +214,9 @@ class GlobalNotificationManager {
     success: boolean,
   ): string | null {
     if (success) {
-      return this.success(`📁 ${operation}成功`, filename, 2000);
+      return this.success(`${operation}成功`, filename, 2000);
     } else {
-      return this.error(`📁 ${operation}失败`, filename, 3000);
+      return this.error(`${operation}失败`, filename, 3000);
     }
   }
 }

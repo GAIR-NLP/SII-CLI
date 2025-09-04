@@ -37,7 +37,7 @@ export function OpenAIKeyPrompt({
       // 🛡️ 精确的焦点切换事件过滤 - 只过滤非用户输入的事件序列
       if (!key.sequence || key.sequence.length === 0) return;
 
-      // � 过滤掉 escape 序列开头的非标准输入（这些通常是焦点切换产生的）
+      //  过滤掉 escape 序列开头的非标准输入（这些通常是焦点切换产生的）
       // 但保留标准的功能键和用户真实输入
       if (key.sequence.startsWith('\x1b')) {
         // 允许标准的功能键
@@ -61,7 +61,7 @@ export function OpenAIKeyPrompt({
         }
       }
 
-      // � 过滤掉明显的焦点切换控制序列（但不过滤用户真实输入的字符）
+      //  过滤掉明显的焦点切换控制序列（但不过滤用户真实输入的字符）
       const focusChangeSequences = [
         '\x1b[O', // 焦点切换产生的序列
         '\x1b[I', // 焦点切换产生的序列

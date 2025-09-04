@@ -74,7 +74,7 @@ AgentTool introduces a **controlled delegation architecture** that addresses the
 // Supported agent types with specific tool access
 const agentTypes = {
   'file-analyst': ['read_file', 'read_many_files', 'ls', 'grep', 'glob'],
-  'research-agent': ['web_search', 'web_fetch', 'dair_web_search'],
+  'research-agent': ['web_search', 'web_fetch', 'sii_web_search'],
   'code-writer': ['write_file', 'edit', 'read_file', 'multi_file'],
   'shell-executor': ['shell', 'ls', 'read_file']
 };

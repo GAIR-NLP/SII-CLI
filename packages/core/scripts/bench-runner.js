@@ -6,7 +6,7 @@
  *     --dataset ./bench.json[.jsonl] \
  *     --models "modelA,modelB" \
  *     --out ./bench-results \
- *     [--turns 8] [--timeoutMs 120000] [--auth auto|gemini|vertex|openai|dair]
+ *     [--turns 8] [--timeoutMs 120000] [--auth auto|gemini|vertex|openai|sii]
  *
  * Dataset format:
  *   - JSON array: [{ id: string, prompt: string, expected?: string }]
@@ -19,9 +19,9 @@ import path from 'node:path';
 
 // Import from core package (built dist is required for local runs)
 import {
-    AuthType,
-    Config,
-    executeToolCall,
+  AuthType,
+  Config,
+  executeToolCall,
 } from '@gair/sii-cli-core';
 
 function parseArgs(argv) {
@@ -84,8 +84,8 @@ function detectAuthType(preferred) {
         return AuthType.USE_VERTEX_AI;
       case 'openai':
         return AuthType.USE_OPENAI;
-      case 'dair':
-        return AuthType.USE_DAIR;
+      case 'sii':
+        return AuthType.USE_SII;
       default:
         console.warn(`Unknown --auth=${preferred}, falling back to auto`);
     }
@@ -94,8 +94,8 @@ function detectAuthType(preferred) {
   if (process.env.SII_OPENAI_API_KEY || process.env.OPENAI_API_KEY) {
     return AuthType.USE_OPENAI;
   }
-  if (process.env.SII_DAIR_USERNAME) {
-    return AuthType.USE_DAIR;
+  if (process.env.SII_USERNAME) {
+    return AuthType.USE_SII;
   }
   if (process.env.GEMINI_API_KEY) {
     return AuthType.USE_GEMINI;

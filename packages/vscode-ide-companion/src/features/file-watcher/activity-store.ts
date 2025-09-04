@@ -3,18 +3,19 @@
  * 替换现有的 FileChangeHistory，提供统一的会话中心化数据管理
  */
 
-import * as vscode from 'vscode';
 import { EventEmitter } from 'events';
-import { 
-  Session, 
-  Command, 
-  FileChange, 
-  Snapshot, 
-  QueryFilter, 
-  ActivityStats, 
-  IActivityStore,
-  LegacyFileChange,
-  LegacySIICommandSession
+import * as path from 'path';
+import * as vscode from 'vscode';
+import {
+    ActivityStats,
+    Command,
+    FileChange,
+    IActivityStore,
+    LegacyFileChange,
+    LegacySIICommandSession,
+    QueryFilter,
+    Session,
+    Snapshot
 } from './activity-store-types';
 
 export class ActivityStore extends EventEmitter implements IActivityStore {
@@ -121,7 +122,7 @@ export class ActivityStore extends EventEmitter implements IActivityStore {
     return fullCommand;
   }
 
-  endCommand(commandId: string, status: 'success' | 'failed', metadata?: Partial<Command['metadata']>): void {
+  endCommand(commandId: string, status: 'success' | 'failed' | 'cancelled', metadata?: Partial<Command['metadata']>): void {
     const command = this.commands.get(commandId);
     if (!command) {
       this.logger(`Cannot end command: ${commandId} not found`);
@@ -164,9 +165,18 @@ export class ActivityStore extends EventEmitter implements IActivityStore {
   // === FileChange 管理 ===
 
   recordFileChange(change: FileChange): void {
+    // 🔧 调试：检查输入数据
+    this.logger(`[ACTIVITY-STORE] Recording file change: ${change.fileUri.fsPath}`);
+    this.logger(`[ACTIVITY-STORE] Input originalContent: ${!!change.originalContent} (${change.originalContent?.length || 0} chars)`);
+    this.logger(`[ACTIVITY-STORE] Input newContent: ${!!change.newContent} (${change.newContent?.length || 0} chars)`);
+
     // 增强的关联处理：在记录之前自动推断关联关系
     const enhancedChange = this.enhanceFileChangeWithAssociations(change);
-    
+
+    // 🔧 调试：检查增强后的数据
+    this.logger(`[ACTIVITY-STORE] Enhanced originalContent: ${!!enhancedChange.originalContent} (${enhancedChange.originalContent?.length || 0} chars)`);
+    this.logger(`[ACTIVITY-STORE] Enhanced newContent: ${!!enhancedChange.newContent} (${enhancedChange.newContent?.length || 0} chars)`);
+
     // 基于ID的智能去重检查
     if (this.isDuplicateFileChange(enhancedChange)) {
       this.logger(`Skipping duplicate file change: ${enhancedChange.fileUri.fsPath} (${this.getDedupeKey(enhancedChange)})`);
@@ -174,6 +184,11 @@ export class ActivityStore extends EventEmitter implements IActivityStore {
     }
 
     this.fileChanges.set(enhancedChange.id, enhancedChange);
+
+    // 🔧 调试：检查存储后的数据
+    const storedChange = this.fileChanges.get(enhancedChange.id);
+    this.logger(`[ACTIVITY-STORE] Stored originalContent: ${!!storedChange?.originalContent} (${storedChange?.originalContent?.length || 0} chars)`);
+    this.logger(`[ACTIVITY-STORE] Stored newContent: ${!!storedChange?.newContent} (${storedChange?.newContent?.length || 0} chars)`);
     
     // 维护数量限制
     this.maintainLimit(this.fileChanges, this.maxEntries.fileChanges);
@@ -192,6 +207,13 @@ export class ActivityStore extends EventEmitter implements IActivityStore {
     this.emit('dataChanged', { type: 'fileChange', operation: 'create', id: enhancedChange.id });
     
     this.logger(`File change recorded: ${enhancedChange.fileUri.fsPath} (${enhancedChange.changeType}) -> session: ${enhancedChange.sessionId || 'none'}, command: ${enhancedChange.commandId || 'none'}`);
+  }
+
+  /**
+   * 根据ID获取单个文件变更记录
+   */
+  getFileChange(id: string): FileChange | undefined {
+    return this.fileChanges.get(id);
   }
 
   getFileChanges(filter?: Partial<QueryFilter>): FileChange[] {
@@ -377,6 +399,7 @@ export class ActivityStore extends EventEmitter implements IActivityStore {
         changeType: this.mapLegacyChangeType(legacy.changeType),
         timestamp: legacy.timestamp,
         source: legacy.source === 'sii-cli' ? 'CLI' : 'USER',
+        trustLevel: legacy.source === 'sii-cli' ? 'CLI_CONFIRMED' : 'USER_MANUAL',
         size: legacy.size,
       };
       
@@ -447,13 +470,17 @@ export class ActivityStore extends EventEmitter implements IActivityStore {
       }
     }
     
+    // 🔧 修复：禁用自动命令创建，避免与enhanced-file-watcher-manager重复
+    // 现在由enhanced-file-watcher-manager统一管理命令创建
     // 4. 对于 CLI 源的变更，尝试创建或关联命令
     if (enhancedChange.source === 'CLI' && enhancedChange.sessionId && !enhancedChange.commandId) {
-      const commandId = this.getOrCreateCommandForCLIChange(enhancedChange);
-      if (commandId) {
-        enhancedChange.commandId = commandId;
-        this.logger(`Created/found command for CLI change: ${commandId}`);
+      // 🔧 只查找现有命令，不创建新命令
+      const existingCommandId = this.findExistingCommandForCLIChange(enhancedChange);
+      if (existingCommandId) {
+        enhancedChange.commandId = existingCommandId;
+        this.logger(`Found existing command for CLI change: ${existingCommandId}`);
       }
+      // 不再自动创建命令，由enhanced-file-watcher-manager负责
     }
     
     return enhancedChange;
@@ -540,45 +567,128 @@ export class ActivityStore extends EventEmitter implements IActivityStore {
   }
   
   /**
-   * 为 CLI 变更获取或创建命令记录
+   * 🔧 新增：只查找现有命令，不创建新命令
+   */
+  private findExistingCommandForCLIChange(change: FileChange): string | undefined {
+    if (!change.sessionId || change.source !== 'CLI') {
+      return undefined;
+    }
+
+    // 查找最近的命令（缩短时间窗口到1秒）
+    const recentCommands = this.getCommands({
+      sessionId: change.sessionId,
+      limit: 5
+    }).filter(cmd => {
+      const timeDiff = Math.abs(change.timestamp - cmd.startedAt);
+      return timeDiff < 1000; // 1秒时间窗口
+    });
+
+    if (recentCommands.length > 0) {
+      // 优先选择运行中的命令，其次选择最近的命令
+      const runningCmd = recentCommands.find(cmd => cmd.status === 'running');
+      if (runningCmd) {
+        this.logger(`✅ Found running command for CLI change: ${runningCmd.text} (${runningCmd.id})`);
+        return runningCmd.id;
+      }
+
+      // 选择时间上最接近的命令
+      recentCommands.sort((a, b) => Math.abs(change.timestamp - a.startedAt) - Math.abs(change.timestamp - b.startedAt));
+      this.logger(`✅ Found recent command for CLI change: ${recentCommands[0].text} (${recentCommands[0].id})`);
+      return recentCommands[0].id;
+    }
+
+    return undefined;
+  }
+
+  /**
+   * 为 CLI 变更获取或创建命令记录 - 优化版本（已废弃，保留用于兼容性）
+   * 1. 扩大查找范围，不仅限于 'running' 状态
+   * 2. 基于时间窗口匹配最近的命令
+   * 3. 避免创建无意义的"Auto-created"命令
    */
   private getOrCreateCommandForCLIChange(change: FileChange): string | undefined {
     if (!change.sessionId || change.source !== 'CLI') {
       return undefined;
     }
     
-    // 检查是否有最近的运行中命令可以关联
-    const runningCommands = this.getCommands({
+    // ✅ 修复1：扩大查找范围，包括最近完成的命令（10秒内）
+    const recentCommands = this.getCommands({
       sessionId: change.sessionId,
-      status: 'running'
+      limit: 20 // 查找最近20个命令
+    }).filter(cmd => {
+      const timeDiff = Math.abs(change.timestamp - cmd.startedAt);
+      return timeDiff < 10000; // 10秒时间窗口
     });
     
-    if (runningCommands.length > 0) {
-      // 返回最新的运行中命令
-      runningCommands.sort((a, b) => b.startedAt - a.startedAt);
-      return runningCommands[0].id;
+    if (recentCommands.length > 0) {
+      // 优先选择运行中的命令，其次选择最近的命令
+      const runningCmd = recentCommands.find(cmd => cmd.status === 'running');
+      if (runningCmd) {
+        this.logger(`✅ Found running command for CLI change: ${runningCmd.text} (${runningCmd.id})`);
+        return runningCmd.id;
+      }
+      
+      // 选择时间上最接近的命令
+      recentCommands.sort((a, b) => Math.abs(change.timestamp - a.startedAt) - Math.abs(change.timestamp - b.startedAt));
+      this.logger(`✅ Found recent command for CLI change: ${recentCommands[0].text} (${recentCommands[0].id})`);
+      return recentCommands[0].id;
     }
     
-    // 创建新的命令记录（用于未明确创建命令的 CLI 变更）
+    // ✅ 修复2：如果确实没有相关命令，根据文件变更推断操作类型
+    const inferredOperation = this.inferOperationFromChange(change);
+    const commandText = `${inferredOperation} (${this.getFileNameFromUri(change.fileUri)})`;
+    
     const commandId = this.generateId('cmd');
     const command: Command = {
       id: commandId,
       sessionId: change.sessionId,
-      text: 'Auto-created CLI command',
-      startedAt: change.timestamp - 1000, // 稍早于文件变更时间
-      status: 'running',
-      affectedFileIds: [],
+      text: commandText, // ✅ 使用推断的操作而不是"Auto-created CLI command"
+      startedAt: change.timestamp - 500, // 稍早于文件变更时间
+      status: 'success', // ✅ 设为成功状态，避免长期pending
+      completedAt: change.timestamp,
+      affectedFileIds: [change.id],
       metadata: {
-        commandType: 'auto-created',
-        error: 'Auto-created for CLI file change without explicit command'
+        commandType: 'inferred', // ✅ 改为'inferred'而不是'auto-created'
+        operationType: inferredOperation as 'write_file' | 'edit_file' | 'run_shell' | 'other',
+        note: 'Inferred from file change pattern'
       }
     };
     
     this.commands.set(commandId, command);
     this.emit('dataChanged', { type: 'command', operation: 'create', id: commandId });
     
-    this.logger(`Auto-created command for CLI change: ${commandId} in session ${change.sessionId}`);
+    this.logger(`📝 Inferred command from CLI change: ${commandText} (${commandId}) in session ${change.sessionId}`);
     return commandId;
+  }
+  
+  /**
+   * 根据文件变更推断操作类型
+   */
+  private inferOperationFromChange(change: FileChange): string {
+    const fileName = this.getFileNameFromUri(change.fileUri);
+    
+    switch (change.changeType) {
+      case 'add':
+        return 'write_file';
+      case 'modify':
+        // 基于文件扩展名和大小变化推断
+        const ext = fileName.split('.').pop()?.toLowerCase() || '';
+        if (['ts', 'js', 'py', 'java', 'go'].includes(ext)) {
+          return 'edit_file';
+        }
+        return 'write_file';
+      case 'delete':
+        return 'other'; // delete_file 不在允许的类型中，使用 other
+      default:
+        return 'other';
+    }
+  }
+  
+  /**
+   * 从URI获取文件名
+   */
+  private getFileNameFromUri(fileUri: vscode.Uri): string {
+    return path.basename(fileUri.fsPath);
   }
   
   /**
@@ -586,7 +696,9 @@ export class ActivityStore extends EventEmitter implements IActivityStore {
    * 实现设计文档中提到的 commandId + fileUri 唯一键去重逻辑
    */
   private isDuplicateFileChange(change: FileChange): boolean {
-    // 策略1：基于 commandId + fileUri 的强唯一性检查
+    // 🔧 修复：更宽松的去重逻辑，允许合理的重复记录
+
+    // 策略1：基于 commandId + fileUri 的强唯一性检查（保持不变）
     if (change.commandId) {
       const commandBasedKey = this.getCommandBasedDedupeKey(change.commandId, change.fileUri.fsPath);
       const existingByCommandKey = Array.from(this.fileChanges.values()).find(existing =>
@@ -594,16 +706,16 @@ export class ActivityStore extends EventEmitter implements IActivityStore {
         existing.fileUri.fsPath === change.fileUri.fsPath &&
         existing.changeType === change.changeType
       );
-      
+
       if (existingByCommandKey) {
         this.logger(`Duplicate detected by commandId+fileUri: ${commandBasedKey}`);
         return true;
       }
     }
-    
-    // 策略2：基于 sessionId + fileUri + 时间窗口的软去重
+
+    // 策略2：🔧 修复：进一步放宽时间窗口，允许正常的后续操作
     if (change.sessionId) {
-      const timeWindow = 2000; // 2秒时间窗口
+      const timeWindow = 30; // 🔧 进一步缩短到30ms，只阻止几乎同时的重复
       const sessionBasedDuplicates = Array.from(this.fileChanges.values()).filter(existing =>
         existing.sessionId === change.sessionId &&
         existing.fileUri.fsPath === change.fileUri.fsPath &&
@@ -611,27 +723,29 @@ export class ActivityStore extends EventEmitter implements IActivityStore {
         existing.source === change.source &&
         Math.abs(existing.timestamp - change.timestamp) < timeWindow
       );
-      
+
       if (sessionBasedDuplicates.length > 0) {
-        this.logger(`Duplicate detected by sessionId+fileUri+time: session=${change.sessionId}, file=${change.fileUri.fsPath}`);
+        this.logger(`Duplicate detected by sessionId+fileUri+time (very strict): session=${change.sessionId}, file=${change.fileUri.fsPath}, time_diff=${Math.min(...sessionBasedDuplicates.map(d => Math.abs(d.timestamp - change.timestamp)))}ms`);
         return true;
       }
     }
-    
-    // 策略3：基于文件路径 + 时间戳的紧急去重（兜底策略）
-    const emergencyTimeWindow = 500; // 500ms 极短时间窗口
+
+    // 策略3：🔧 修复：极短紧急去重时间窗口，只阻止真正的重复
+    const emergencyTimeWindow = 20; // 🔧 进一步缩短到20ms，只阻止真正同时的重复
     const emergencyDuplicates = Array.from(this.fileChanges.values()).filter(existing =>
       existing.fileUri.fsPath === change.fileUri.fsPath &&
       existing.changeType === change.changeType &&
       existing.source === change.source &&
       Math.abs(existing.timestamp - change.timestamp) < emergencyTimeWindow
     );
-    
+
     if (emergencyDuplicates.length > 0) {
-      this.logger(`Duplicate detected by emergency dedupe: file=${change.fileUri.fsPath}, time_diff=${Math.min(...emergencyDuplicates.map(d => Math.abs(d.timestamp - change.timestamp)))}ms`);
+      this.logger(`Duplicate detected by emergency dedupe (ultra strict): file=${change.fileUri.fsPath}, time_diff=${Math.min(...emergencyDuplicates.map(d => Math.abs(d.timestamp - change.timestamp)))}ms`);
       return true;
     }
-    
+
+    // 🔧 新增：允许更多的文件变更记录
+    this.logger(`File change allowed: ${change.fileUri.fsPath} (${change.changeType}) from ${change.source}`);
     return false;
   }
   

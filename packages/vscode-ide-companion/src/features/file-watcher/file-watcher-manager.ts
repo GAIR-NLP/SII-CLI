@@ -65,7 +65,7 @@ export class FileWatcherManager implements IFeature {
     });
 
     // 创建历史树视图（使用原有的增强树提供器）
-    this.categorizedTreeView = vscode.window.createTreeView('siiCliHistory', {
+    this.categorizedTreeView = vscode.window.createTreeView('siiCliCommands', {
       treeDataProvider: this.treeProvider,
       showCollapseAll: true
     });
@@ -361,7 +361,7 @@ export class FileWatcherManager implements IFeature {
               }
             };
             await this.diffManager.showEnhancedDiff(enhancedChange, {
-              autoFocus: true,
+              autoFocus: false,  // 用户主动点击时也保持焦点，除非配置要求跳转
               preview: false
             });
           } else {
@@ -388,7 +388,7 @@ export class FileWatcherManager implements IFeature {
                 }
               };
               await this.diffManager.showEnhancedDiff(enhancedChange, {
-                autoFocus: true,
+                autoFocus: false,  // 用户主动点击时也保持焦点，除非配置要求跳转
                 preview: false
               });
             } else {

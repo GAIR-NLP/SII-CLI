@@ -22,6 +22,7 @@ import {
 } from '@google/genai';
 import OpenAI from 'openai';
 import { Config } from '../config/config.js';
+import { SII_ENV_DEFAULTS } from '../config/defaults.js';
 import { SIIEnvironmentManager } from '../config/siiEnvironmentManager.js';
 import { logApiResponse } from '../telemetry/loggers.js';
 import { ApiResponseEvent } from '../telemetry/types.js';
@@ -95,7 +96,8 @@ export class OpenAIContentGenerator
   > = new Map();
 
   constructor(apiKey: string, model: string, config: Config) {
-    this.model = model;
+    // OpenAI 登录优先级：SII_OPENAI_MODEL → SII_MODEL → 默认值
+    this.model = this.getModelWithFallback(model);
     this.config = config;
 
     // 从 SII 环境变量获取 baseURL
@@ -172,6 +174,17 @@ export class OpenAIContentGenerator
       defaultHeaders,
       defaultQuery,
     });
+  }
+
+  /**
+   * OpenAI 登录模式的智能模型选择
+   * 优先级：参数 → SII_OPENAI_MODEL → SII_MODEL → 默认值
+   */
+  private getModelWithFallback(providedModel?: string): string {
+    return providedModel || 
+      process.env.SII_OPENAI_MODEL || 
+      process.env.SII_MODEL || 
+      SII_ENV_DEFAULTS.SII_OPENAI_MODEL;
   }
 
   /**
@@ -1820,6 +1833,7 @@ export class OpenAIContentGenerator
 
   /**
    * Clean up orphaned tool calls for logging purposes
+   * Enhanced to prevent OpenAI API errors with orphaned tool responses
    */
   private cleanOrphanedToolCallsForLogging(
     messages: OpenAIMessage[],
@@ -1839,6 +1853,20 @@ export class OpenAIContentGenerator
       } else if (message.role === 'tool' && message.tool_call_id) {
         toolResponseIds.add(message.tool_call_id);
       }
+    }
+
+    // Log diagnostic information for debugging
+    console.debug(`📝 OpenAI: Found ${toolCallIds.size} tool calls and ${toolResponseIds.size} tool responses`);
+
+    // Check for potential mismatches that could cause API errors
+    const orphanedResponses = Array.from(toolResponseIds).filter(id => !toolCallIds.has(id));
+    const orphanedCalls = Array.from(toolCallIds).filter(id => !toolResponseIds.has(id));
+
+    if (orphanedResponses.length > 0) {
+      console.warn(`📝 OpenAI: Found ${orphanedResponses.length} orphaned tool responses that could cause API errors:`, orphanedResponses);
+    }
+    if (orphanedCalls.length > 0) {
+      console.warn(`📝 OpenAI: Found ${orphanedCalls.length} orphaned tool calls:`, orphanedCalls);
     }
 
     // Second pass: filter out orphaned messages
@@ -1922,7 +1950,49 @@ export class OpenAIContentGenerator
       }
     }
 
-    return finalCleaned;
+    // Final validation: ensure no orphaned tool responses remain
+    const validatedMessages = this.validateToolCallSequence(finalCleaned);
+
+    return validatedMessages;
+  }
+
+  /**
+   * Validates that all tool responses have corresponding tool calls
+   * This prevents OpenAI API errors about orphaned tool messages
+   */
+  private validateToolCallSequence(messages: OpenAIMessage[]): OpenAIMessage[] {
+    const validated: OpenAIMessage[] = [];
+    const activeToolCallIds = new Set<string>();
+
+    for (const message of messages) {
+      if (message.role === 'assistant' && message.tool_calls) {
+        // Track active tool call IDs
+        for (const toolCall of message.tool_calls) {
+          if (toolCall.id) {
+            activeToolCallIds.add(toolCall.id);
+          }
+        }
+        validated.push(message);
+      } else if (message.role === 'tool' && message.tool_call_id) {
+        // Only include tool responses that have active tool calls
+        if (activeToolCallIds.has(message.tool_call_id)) {
+          validated.push(message);
+          // Remove the tool call ID as it's now been responded to
+          activeToolCallIds.delete(message.tool_call_id);
+        } else {
+          console.warn(`📝 OpenAI: Skipping orphaned tool response for call ID: ${message.tool_call_id}`);
+        }
+      } else {
+        validated.push(message);
+      }
+    }
+
+    // Log any remaining unmatched tool calls
+    if (activeToolCallIds.size > 0) {
+      console.warn(`📝 OpenAI: ${activeToolCallIds.size} tool calls without responses:`, Array.from(activeToolCallIds));
+    }
+
+    return validated;
   }
 
   /**

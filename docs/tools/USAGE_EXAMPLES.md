@@ -1,16 +1,16 @@
-# DAIR Hybrid Search Tool - 使用示例
+# SII Hybrid Search Tool - 使用示例
 
 ## 概述
 
-优化后的 DAIR Hybrid Search Tool 提供了强大的混合搜索功能，结合了网络搜索和认知库搜索。新设计允许 LLM 直接控制两种不同的查询策略，避免了自动转换可能带来的信息丢失。
+优化后的 SII Hybrid Search Tool 提供了强大的混合搜索功能，结合了网络搜索和认知库搜索。新设计允许 LLM 直接控制两种不同的查询策略，避免了自动转换可能带来的信息丢失。
 
 ## 基础使用
 
 ### 1. 混合搜索（推荐方式）
 ```typescript
-import { DAIRHybridSearchTool } from '@gair/sii-cli-core';
+import { SIIHybridSearchTool } from '@gair/sii-cli-core';
 
-const hybridSearch = new DAIRHybridSearchTool(config);
+const hybridSearch = new SIIHybridSearchTool(config);
 
 // 分别为两种搜索提供优化的查询
 const result = await hybridSearch.execute({
@@ -243,7 +243,7 @@ const deepSearch = await hybridSearch.execute({
 
 ## 总结
 
-优化后的 DAIR Hybrid Search Tool 提供了：
+优化后的 SII Hybrid Search Tool 提供了：
 
 1. **智能查询优化**：自动适配不同搜索源的查询格式
 2. **丰富的筛选选项**：时间、主题、来源、作者等多维度筛选

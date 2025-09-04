@@ -80,21 +80,25 @@ The Gemini CLI provides a comprehensive suite of tools for interacting with the 
 
 ## 5. `search_file_content` (SearchText)
 
-`search_file_content` searches for a regular expression pattern within the content of files in a specified directory. Can filter files by a glob pattern. Returns the lines containing matches, along with their file paths and line numbers.
+`search_file_content` searches file contents within a specified directory using a regular expression. It supports filtering by multiple file-glob patterns, merges and deduplicates results across patterns, and returns paginated results with metadata (total matches, whether more results are available, current offset, etc.).
 
 - **Tool name:** `search_file_content`
 - **Display name:** SearchText
 - **File:** `grep.ts`
 - **Parameters:**
-  - `pattern` (string, required): The regular expression (regex) to search for (e.g., `"function\s+myFunction"`).
+  - `pattern` (string, required): The regular expression to search for (e.g., `"function\s+myFunction"`).
   - `path` (string, optional): The absolute path to the directory to search within. Defaults to the current working directory.
-  - `include` (string, optional): A glob pattern to filter which files are searched (e.g., `"*.js"`, `"src/**/*.{ts,tsx}"`). If omitted, searches most files (respecting common ignores).
+  - `include` (string[], optional): An array of file-glob patterns to include in the search (e.g., `["*.js", "*.ts"]` or `['*.{ts,tsx}', 'src/**']`). If omitted, searches most files (respecting common ignore rules).
+  - `limit` (number, optional): Maximum number of results returned per pattern. Default: 20.
+  - `totalLimit` (number, optional): Maximum total results across all patterns. Default: 100.
+  - `offset` (number, optional): Number of results to skip for pagination. Default: 0 (e.g., `offset=0,limit=20` is page 1; `offset=20,limit=20` is page 2).
 - **Behavior:**
-  - Uses `git grep` if available in a Git repository for speed; otherwise, falls back to system `grep` or a JavaScript-based search.
-  - Returns a list of matching lines, each prefixed with its file path (relative to the search directory) and line number.
-- **Output (`llmContent`):** A formatted string of matches, e.g.:
+  - Prefer `git grep` when inside a Git repository; otherwise fall back to `ripgrep (rg)`, `ag`, system `grep`, and finally a JS implementation.
+  - Search each pattern independently, apply a stable sort, then perform a fair round-robin merge and deduplicate results; enforce per-pattern `limit` and the global `totalLimit`.
+  - Return matching lines with metadata (total matches, whether more results are available, current offset, etc.).
+- **Output (`llmContent`):** Formatted match results, for example:
   ```
-  Found 3 matches for pattern "myFunction" in path "." (filter: "*.ts"):
+  Found 3 matches for pattern "myFunction" in files matching [*.ts]
   ---
   File: src/utils.ts
   L15: export function myFunction() {
@@ -103,6 +107,8 @@ The Gemini CLI provides a comprehensive suite of tools for interacting with the 
   File: src/index.ts
   L5: import { myFunction } from './utils';
   ---
+
+  More results available. To see next batch, use: offset=3, limit=20
   ```
 - **Confirmation:** No.
 

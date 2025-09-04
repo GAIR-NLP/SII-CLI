@@ -148,18 +148,18 @@ export function getAuthErrorGuidance(status: AuthStatus): string | null {
   const method = status.method;
   const error = status.error || '';
 
-  // DAIR-specific guidance
-  if (method === 'DAIR') {
+  // SII-specific guidance
+  if (method === 'SII') {
     if (error.includes('401') || error.includes('authentication')) {
-      return 'Please check your DAIR username and password. You can update them using environment variables SII_DAIR_USERNAME and SII_DAIR_PASSWORD.';
+      return 'Please check your SII username and password. You can update them using environment variables SII_USERNAME and SII_PASSWORD.';
     }
     if (error.includes('connection') || error.includes('timeout')) {
-      return 'Cannot reach DAIR server. Please check your internet connection or verify the server URL.';
+      return 'Cannot reach SII server. Please check your internet connection or verify the server URL.';
     }
     if (error.includes('credentials not found')) {
-      return 'DAIR credentials not configured. Please set SII_DAIR_USERNAME and SII_DAIR_PASSWORD environment variables.';
+      return 'SII credentials not configured. Please set SII_USERNAME and SII_PASSWORD environment variables.';
     }
-    return 'Please verify your DAIR credentials and server configuration.';
+    return 'Please verify your SII credentials and server configuration.';
   }
 
   // OpenAI-specific guidance

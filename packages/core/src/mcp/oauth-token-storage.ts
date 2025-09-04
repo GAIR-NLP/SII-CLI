@@ -5,8 +5,8 @@
  */
 
 import { promises as fs } from 'node:fs';
-import * as path from 'node:path';
 import * as os from 'node:os';
+import * as path from 'node:path';
 import { getErrorMessage } from '../utils/errors.js';
 
 /**
@@ -37,7 +37,7 @@ export interface MCPOAuthCredentials {
  */
 export class MCPOAuthTokenStorage {
   private static readonly TOKEN_FILE = 'mcp-oauth-tokens.json';
-  private static readonly CONFIG_DIR = '.gemini';
+  private static readonly CONFIG_DIR = '.sii';
 
   /**
    * Get the path to the token storage file.

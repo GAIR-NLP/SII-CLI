@@ -1,0 +1,414 @@
+name: Build Cross-Platform Executables with Icons
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version'
+        required: true
+        default: 'manual-build'
+
+jobs:
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Setup Bun
+      uses: oven-sh/setup-bun@v1
+      with:
+        bun-version: latest
+    
+    - name: Install dependencies
+      run: bun install
+    
+    - name: Build project
+      run: bun run build
+    
+    - name: Build Linux executable
+      run: bun build bundle/sii.js --compile --target=bun-linux-x64 --outfile=dist/sii-linux
+    
+    - name: Create Linux distribution package
+      run: |
+        mkdir -p dist/sii-cli-linux
+        cp dist/sii-linux dist/sii-cli-linux/sii-cli
+        chmod +x dist/sii-cli-linux/sii-cli
+        
+        # Copy icon
+        cp packages/vscode-ide-companion/assets/icon.png dist/sii-cli-linux/sii-cli-icon.png
+        
+        # Create desktop file
+        cat > dist/sii-cli-linux/sii-cli.desktop << 'EOF'
+        [Desktop Entry]
+        Version=1.0
+        Type=Application
+        Name=SII CLI
+        Comment=SII Command Line Interface Tool
+        Exec=/usr/local/bin/sii-cli
+        Icon=/usr/local/share/pixmaps/sii-cli-icon.png
+        Terminal=true
+        Categories=Development;Utility;
+        EOF
+        
+        # Create install script
+        cat > dist/sii-cli-linux/install.sh << 'EOF'
+        #!/bin/bash
+        set -e
+        
+        INSTALL_DIR="$HOME/.local/bin"
+        DESKTOP_DIR="$HOME/.local/share/applications"
+        ICON_DIR="$HOME/.local/share/icons"
+        
+        echo "Installing SII CLI..."
+        
+        mkdir -p "$INSTALL_DIR" "$DESKTOP_DIR" "$ICON_DIR"
+        
+        cp sii-cli "$INSTALL_DIR/"
+        chmod +x "$INSTALL_DIR/sii-cli"
+        
+        if [ -f "sii-cli-icon.png" ]; then
+            cp sii-cli-icon.png "$ICON_DIR/"
+        fi
+        
+        if [ -f "sii-cli.desktop" ]; then
+            sed "s|Exec=.*|Exec=$INSTALL_DIR/sii-cli|g" sii-cli.desktop > "$DESKTOP_DIR/sii-cli.desktop"
+            sed -i "s|Icon=.*|Icon=$ICON_DIR/sii-cli-icon.png|g" "$DESKTOP_DIR/sii-cli.desktop"
+            chmod +x "$DESKTOP_DIR/sii-cli.desktop"
+        fi
+        
+        echo "✅ SII CLI installed successfully!"
+        echo "You can now run: sii-cli"
+        EOF
+        
+        chmod +x dist/sii-cli-linux/install.sh
+        
+        # Create README
+        cat > dist/sii-cli-linux/README.md << 'EOF'
+        # SII CLI for Linux
+        
+        ## Quick Install
+        ```bash
+        ./install.sh
+        ```
+        
+        ## Manual Usage
+        ```bash
+        ./sii-cli [options]
+        ```
+        
+        ## Files
+        - `sii-cli`: Main executable
+        - `install.sh`: Installation script
+        - `sii-cli.desktop`: Desktop integration file
+        - `sii-cli-icon.png`: Application icon
+        EOF
+        
+        # Create tar.gz
+        cd dist && tar -czf sii-cli-linux-${{ github.event.inputs.version || github.ref_name }}.tar.gz sii-cli-linux
+    
+    - name: Upload Linux artifacts
+      uses: actions/upload-artifact@v4
+      with:
+        name: linux-executable
+        path: dist/sii-cli-linux-*.tar.gz
+
+  build-macos:
+    runs-on: macos-latest
+    strategy:
+      matrix:
+        arch: [x64, arm64]
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Setup Bun
+      uses: oven-sh/setup-bun@v1
+      with:
+        bun-version: latest
+    
+    - name: Install dependencies
+      run: bun install
+    
+    - name: Build project
+      run: bun run build
+    
+    - name: Build macOS executable
+      run: |
+        if [ "${{ matrix.arch }}" = "x64" ]; then
+          bun build bundle/sii.js --compile --target=bun-darwin-x64 --outfile=dist/sii-macos
+        else
+          bun build bundle/sii.js --compile --target=bun-darwin-arm64 --outfile=dist/sii-macos-arm64
+        fi
+    
+    - name: Create macOS app bundle
+      run: |
+        if [ "${{ matrix.arch }}" = "x64" ]; then
+          EXEC_NAME="sii-macos"
+        else
+          EXEC_NAME="sii-macos-arm64"
+        fi
+        
+        APP_NAME="SII-CLI.app"
+        APP_PATH="dist/$EXEC_NAME.app"
+        
+        # Create app structure
+        mkdir -p "$APP_PATH/Contents/MacOS"
+        mkdir -p "$APP_PATH/Contents/Resources"
+        
+        # Copy executable
+        cp "dist/$EXEC_NAME" "$APP_PATH/Contents/MacOS/sii-cli"
+        chmod +x "$APP_PATH/Contents/MacOS/sii-cli"
+        
+        # Convert PNG to ICNS
+        sips -s format icns packages/vscode-ide-companion/assets/icon.png --out "$APP_PATH/Contents/Resources/app.icns" || \
+        cp packages/vscode-ide-companion/assets/icon.png "$APP_PATH/Contents/Resources/app.png"
+        
+        # Create Info.plist
+        cat > "$APP_PATH/Contents/Info.plist" << 'EOF'
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+        <plist version="1.0">
+        <dict>
+            <key>CFBundleExecutable</key>
+            <string>sii-cli</string>
+            <key>CFBundleIdentifier</key>
+            <string>com.sii.cli</string>
+            <key>CFBundleName</key>
+            <string>SII CLI</string>
+            <key>CFBundleVersion</key>
+            <string>1.0</string>
+            <key>CFBundleIconFile</key>
+            <string>app</string>
+            <key>CFBundlePackageType</key>
+            <string>APPL</string>
+        </dict>
+        </plist>
+        EOF
+    
+    - name: Create DMG
+      run: |
+        if [ "${{ matrix.arch }}" = "x64" ]; then
+          EXEC_NAME="sii-macos"
+        else
+          EXEC_NAME="sii-macos-arm64"
+        fi
+        
+        APP_PATH="dist/$EXEC_NAME.app"
+        DMG_NAME="sii-cli-macos-${{ matrix.arch }}-${{ github.event.inputs.version || github.ref_name }}.dmg"
+        
+        # Create DMG
+        hdiutil create -size 100m -fs HFS+ -volname "SII CLI ${{ matrix.arch }}" "dist/temp.dmg"
+        MOUNT_POINT=$(hdiutil attach "dist/temp.dmg" -readwrite -noverify -noautoopen | grep "/Volumes/" | awk '{print $3}')
+        
+        # Copy app
+        cp -R "$APP_PATH" "$MOUNT_POINT/"
+        
+        # Unmount and convert to compressed DMG
+        hdiutil detach "$MOUNT_POINT"
+        hdiutil convert "dist/temp.dmg" -format UDZO -o "dist/$DMG_NAME"
+        rm "dist/temp.dmg"
+    
+    - name: Upload macOS artifacts
+      uses: actions/upload-artifact@v4
+      with:
+        name: macos-${{ matrix.arch }}-executable
+        path: dist/sii-cli-macos-*.dmg
+
+  build-windows:
+    runs-on: windows-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Setup Bun
+      uses: oven-sh/setup-bun@v1
+      with:
+        bun-version: latest
+    
+    - name: Install dependencies
+      run: bun install
+    
+    - name: Build project
+      run: bun run build
+    
+    - name: Build Windows executable with icon
+      run: |
+        bun build bundle/sii.js --compile --target=bun-windows-x64 --outfile=dist/sii-windows.exe --windows-icon=packages/vscode-ide-companion/assets/icon.png --windows-title="SII CLI" --windows-publisher="SII CLI Team" --windows-version=1.0.0.0 --windows-description="SII Command Line Interface Tool"
+    
+    - name: Create Windows distribution package
+      shell: bash
+      run: |
+        mkdir -p dist/sii-cli-windows
+        
+        # Copy executable
+        cp dist/sii-windows.exe dist/sii-cli-windows/sii-cli.exe
+        
+        # Create batch file
+        cat > dist/sii-cli-windows/sii-cli.bat << 'EOF'
+        @echo off
+        REM SII CLI Launcher - Ensures compatibility with cmd.exe
+        REM This batch file forces the program to run in cmd.exe environment
+        
+        setlocal enabledelayedexpansion
+        
+        REM Get the directory where this batch file is located
+        set "SCRIPT_DIR=%~dp0"
+        
+        REM Change to the script directory
+        cd /d "%SCRIPT_DIR%"
+        
+        REM Run the executable with all passed arguments
+        "%SCRIPT_DIR%sii-cli.exe" %*
+        
+        REM Preserve exit code
+        set "EXIT_CODE=%ERRORLEVEL%"
+        
+        REM Pause only if double-clicked (not run from command line)
+        echo %cmdcmdline% | find /i "%~0" >nul
+        if not errorlevel 1 (
+            echo.
+            echo Press any key to exit...
+            pause >nul
+        )
+        
+        exit /b %EXIT_CODE%
+        EOF
+        
+        # Create PowerShell warning
+        cat > dist/sii-cli-windows/PowerShell-Warning.txt << 'EOF'
+        ⚠️  POWERSHELL COMPATIBILITY WARNING / PowerShell 兼容性警告
+        
+        This application does not work properly in PowerShell environment.
+        该应用程序在 PowerShell 环境中无法正常工作。
+        
+        Please use one of these alternatives instead:
+        请改用以下方式之一：
+        
+        1. Double-click "sii-cli.bat" (Recommended / 推荐)
+        2. Run in Command Prompt (cmd.exe):
+           在命令提示符 (cmd.exe) 中运行：
+           > sii-cli.bat [options]
+        
+        3. Direct execution (may inherit shell environment):
+           直接执行（可能继承当前 shell 环境）：
+           > sii-cli.exe [options]
+        
+        For technical support, please refer to README files.
+        如需技术支持，请参阅说明文件。
+        EOF
+        
+        # Create English README
+        cat > dist/sii-cli-windows/README.txt << 'EOF'
+        # SII CLI for Windows
+        
+        ## Quick Start (新手推荐)
+        1. Double-click "sii-cli.bat" to run (recommended for beginners)
+        2. Or double-click "sii-cli.exe" to run directly
+        
+        ## Command Line Usage
+        Open Command Prompt (cmd.exe) and run:
+        ```cmd
+        sii-cli.bat [options]
+        ```
+        
+        ## ⚠️ Important Notes
+        - This application does NOT work in PowerShell
+        - Please use Command Prompt (cmd.exe) instead
+        - The .bat file ensures proper cmd.exe compatibility
+        
+        ## Files
+        - `sii-cli.exe`: Main executable
+        - `sii-cli.bat`: Command Prompt launcher (recommended)
+        - `PowerShell-Warning.txt`: Important PowerShell compatibility notice
+        - `README.txt`: This file (English)
+        - `说明文档.txt`: Chinese instructions
+        EOF
+        
+        # Create Chinese README
+        cat > "dist/sii-cli-windows/说明文档.txt" << 'EOF'
+        # SII CLI Windows 版本使用说明
+        
+        ## 快速开始（推荐新手）
+        1. 双击 "sii-cli.bat" 文件运行（推荐新手使用）
+        2. 或者双击 "sii-cli.exe" 直接运行
+        
+        ## 命令行使用方法
+        打开命令提示符（cmd.exe）并运行：
+        ```cmd
+        sii-cli.bat [选项]
+        ```
+        
+        ## ⚠️ 重要提醒
+        - 本程序无法在 PowerShell 中正常运行
+        - 请使用命令提示符（cmd.exe）
+        - .bat 文件确保在正确的环境中运行
+        
+        ## 文件说明
+        - `sii-cli.exe`：主程序
+        - `sii-cli.bat`：命令提示符启动器（推荐使用）
+        - `PowerShell-Warning.txt`：PowerShell 兼容性重要提醒
+        - `README.txt`：英文说明文档
+        - `说明文档.txt`：中文说明文档（本文件）
+        
+        ## 如何打开命令提示符
+        1. 按 Win + R 键
+        2. 输入 "cmd" 并按回车
+        3. 使用 cd 命令导航到程序所在文件夹
+        4. 运行 sii-cli.bat
+        
+        ## 常见问题
+        Q: 双击程序后窗口闪烁就关闭了？
+        A: 这是正常现象，程序需要命令行参数。请使用 sii-cli.bat --help 查看使用方法。
+        
+        Q: 在 PowerShell 中运行报错？
+        A: 请改用命令提示符（cmd.exe），本程序不支持 PowerShell。
+        EOF
+        
+        # Create zip
+        cd dist && 7z a "sii-cli-windows-${{ github.event.inputs.version || github.ref_name }}.zip" sii-cli-windows
+    
+    - name: Upload Windows artifacts
+      uses: actions/upload-artifact@v4
+      with:
+        name: windows-executable
+        path: dist/sii-cli-windows-*.zip
+
+  create-release:
+    needs: [build-linux, build-macos, build-windows]
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/')
+    steps:
+    - name: Download all artifacts
+      uses: actions/download-artifact@v4
+    
+    - name: Create Release
+      uses: softprops/action-gh-release@v1
+      with:
+        files: |
+          linux-executable/*
+          macos-x64-executable/*
+          macos-arm64-executable/*
+          windows-executable/*
+        body: |
+          ## SII CLI Cross-Platform Release
+          
+          ### 📦 Available Downloads:
+          - **Windows**: `sii-cli-windows-*.zip` - 双击 `.bat` 文件运行 (不支持 PowerShell)
+          - **macOS Intel**: `sii-cli-macos-x64-*.dmg` - 双击安装 .dmg 文件
+          - **macOS Apple Silicon**: `sii-cli-macos-arm64-*.dmg` - 双击安装 .dmg 文件  
+          - **Linux**: `sii-cli-linux-*.tar.gz` - 解压后运行 `install.sh`
+          
+          ### 🎯 For Beginners (新手用户):
+          1. **Windows**: 下载 zip 文件，解压后双击 `sii-cli.bat`
+          2. **macOS**: 下载 dmg 文件，双击安装后运行应用
+          3. **Linux**: 下载 tar.gz 文件，解压后运行 `./install.sh`
+          
+          ### ⚠️ Important Notes:
+          - Windows version does NOT work in PowerShell, use Command Prompt (cmd.exe)
+          - All executables include custom icons and are self-contained
+          - No Node.js installation required
+        draft: false
+        prerelease: false
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

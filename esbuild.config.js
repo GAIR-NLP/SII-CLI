@@ -30,6 +30,8 @@ esbuild
     },
     define: {
       'process.env.CLI_VERSION': JSON.stringify(pkg.version),
+      'process.env.BUNDLED': '"true"',  // 标识这是打包版本
+      'process.env.DOTENV_LOGGING': '"false"',  // 禁用 dotenv 日志
     },
     banner: {
       js: `import { createRequire } from 'module'; const require = createRequire(import.meta.url); globalThis.__filename = require('url').fileURLToPath(import.meta.url); globalThis.__dirname = require('path').dirname(globalThis.__filename);`,

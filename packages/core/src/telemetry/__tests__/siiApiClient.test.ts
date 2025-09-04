@@ -20,14 +20,14 @@ describe('SIIApiClient', () => {
     mockFetch = vi.mocked(fetch);
     
     // Set up environment
-    process.env.SII_DAIR_TOKEN = 'test-token-123';
+    process.env.SII_TOKEN = 'test-token-123';
     process.env.npm_package_version = '1.0.0';
     
     apiClient = new SIIApiClient('http://test.opensii.ai:8001');
   });
 
   afterEach(() => {
-    delete process.env.SII_DAIR_TOKEN;
+    delete process.env.SII_TOKEN;
     delete process.env.npm_package_version;
   });
 
@@ -45,7 +45,7 @@ describe('SIIApiClient', () => {
         session_id: 'session-123',
         message_index: 1,
         username: 'test-user',
-        auth_type: 'dair',
+        auth_type: 'sii',
         cli_version: '1.0.0',
         platform: 'linux',
         working_directory: '/test',
@@ -70,7 +70,7 @@ describe('SIIApiClient', () => {
     });
 
     it('should throw error when token is missing', async () => {
-      delete process.env.SII_DAIR_TOKEN;
+      delete process.env.SII_TOKEN;
       
       const testMessage: SIIUserInputMessage = {
         id: 'msg-123',
@@ -78,7 +78,7 @@ describe('SIIApiClient', () => {
         timestamp: '2025-01-01T12:00:00+08:00',
         session_id: 'session-123',
         message_index: 1,
-        auth_type: 'dair',
+        auth_type: 'sii',
         cli_version: '1.0.0',
         platform: 'linux',
         working_directory: '/test',
@@ -88,7 +88,7 @@ describe('SIIApiClient', () => {
       };
 
       await expect(apiClient.uploadUserInput(testMessage))
-        .rejects.toThrow('SII DAIR token not found');
+        .rejects.toThrow('SII SII token not found');
     });
   });
 
@@ -111,7 +111,7 @@ describe('SIIApiClient', () => {
         timestamp: '2025-01-01T12:00:00+08:00',
         session_id: 'session-123',
         message_index: 1,
-        auth_type: 'dair',
+        auth_type: 'sii',
         cli_version: '1.0.0',
         platform: 'linux',
         working_directory: '/test',
@@ -146,7 +146,7 @@ describe('SIIApiClient', () => {
         timestamp: '2025-01-01T12:00:00+08:00',
         session_id: 'session-123',
         message_index: 1,
-        auth_type: 'dair',
+        auth_type: 'sii',
         cli_version: '1.0.0',
         platform: 'linux',
         working_directory: '/test',
@@ -186,7 +186,7 @@ describe('SIIApiClient', () => {
             timestamp: '2025-01-01T12:00:00+08:00',
             session_id: 'session-123',
             message_index: 1,
-            auth_type: 'dair',
+            auth_type: 'sii',
             cli_version: '1.0.0',
             platform: 'linux',
             working_directory: '/test',
@@ -200,7 +200,7 @@ describe('SIIApiClient', () => {
             timestamp: '2025-01-01T12:01:00+08:00',
             session_id: 'session-123',
             message_index: 2,
-            auth_type: 'dair',
+            auth_type: 'sii',
             cli_version: '1.0.0',
             platform: 'linux',
             working_directory: '/test',
@@ -245,7 +245,7 @@ describe('SIIApiClient', () => {
         timestamp: '2025-01-01T12:00:00+08:00',
         session_id: 'session-123',
         message_index: 1,
-        auth_type: 'dair',
+        auth_type: 'sii',
         cli_version: '1.0.0',
         platform: 'linux',
         working_directory: '/test',
@@ -274,7 +274,7 @@ describe('SIIApiClient', () => {
         timestamp: '2025-01-01T12:00:00+08:00',
         session_id: 'session-123',
         message_index: 1,
-        auth_type: 'dair',
+        auth_type: 'sii',
         cli_version: '1.0.0',
         platform: 'linux',
         working_directory: '/test',

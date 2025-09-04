@@ -83,6 +83,14 @@ export class FileChangeNotifier {
       return;
     }
 
+    // 🔧 调试：追踪文件变更通知
+    console.log(`[FILE-CHANGE-NOTIFIER] notifyFileChange called:`);
+    console.log(`  - filePath: ${event.filePath}`);
+    console.log(`  - changeType: ${event.changeType}`);
+    console.log(`  - toolName: ${event.toolName}`);
+    console.log(`  - originalContent available: ${!!event.originalContent} (${event.originalContent?.length || 0} chars)`);
+    console.log(`  - newContent available: ${!!event.newContent} (${event.newContent?.length || 0} chars)`);
+
     const fullEvent: FileChangeEvent = {
       ...event,
       timestamp: Date.now(),
@@ -110,11 +118,20 @@ export class FileChangeNotifier {
     content?: string,
     metadata?: Record<string, any>
   ): void {
+    // 🔧 调试：追踪新文件创建通知
+    console.log(`[FILE-CHANGE-NOTIFIER] notifyFileCreated called:`);
+    console.log(`  - filePath: ${filePath}`);
+    console.log(`  - toolName: ${toolName}`);
+    console.log(`  - content available: ${!!content} (${content?.length || 0} chars)`);
+    console.log(`  - content preview: ${JSON.stringify(content?.substring(0, 100) || 'undefined')}`);
+
     this.notifyFileChange({
       filePath,
       changeType: FileChangeType.CREATED,
       source: ChangeSource.SII_CLI,
       toolName,
+      // 🔧 修复：新文件创建时，originalContent应该是空字符串
+      originalContent: '',
       newContent: content,
       metadata,
     });
