@@ -8,9 +8,9 @@ import * as path from 'node:path';
 import process from 'node:process';
 import { GeminiClient } from '../core/client.js';
 import {
-    AuthType,
-    ContentGeneratorConfig,
-    createContentGeneratorConfig,
+  AuthType,
+  ContentGeneratorConfig,
+  createContentGeneratorConfig,
 } from '../core/contentGenerator.js';
 import { IdeClient } from '../ide/ide-client.js';
 import { MCPOAuthConfig } from '../mcp/oauth-provider.js';
@@ -18,10 +18,10 @@ import { PromptRegistry } from '../prompts/prompt-registry.js';
 import { FileDiscoveryService } from '../services/fileDiscoveryService.js';
 import { GitService } from '../services/gitService.js';
 import {
-    DEFAULT_OTLP_ENDPOINT,
-    DEFAULT_TELEMETRY_TARGET,
-    initializeTelemetry,
-    TelemetryTarget,
+  DEFAULT_OTLP_ENDPOINT,
+  DEFAULT_TELEMETRY_TARGET,
+  initializeTelemetry,
+  TelemetryTarget,
 } from '../telemetry/index.js';
 import { AgentTool } from '../tools/agent-tool/agent-tool.js';
 import { AuthToolManager } from '../tools/auth-tool-manager.js';
@@ -30,9 +30,9 @@ import { GlobTool } from '../tools/glob.js';
 import { GrepTool } from '../tools/grep.js';
 import { LSTool } from '../tools/ls.js';
 import {
-    GEMINI_CONFIG_DIR as GEMINI_DIR,
-    MemoryTool,
-    setGeminiMdFilename,
+  GEMINI_CONFIG_DIR as GEMINI_DIR,
+  MemoryTool,
+  setGeminiMdFilename,
 } from '../tools/memoryTool.js';
 import { ReadFileTool } from '../tools/read-file.js';
 import { ReadManyFilesTool } from '../tools/read-many-files.js';
@@ -45,8 +45,8 @@ import { getProjectTempDir } from '../utils/paths.js';
 import { DEFAULT_CONFIG } from './configSchema.js';
 import { EnvironmentHandler } from './environmentHandler.js';
 import {
-    DEFAULT_GEMINI_EMBEDDING_MODEL,
-    DEFAULT_GEMINI_FLASH_MODEL,
+  DEFAULT_GEMINI_EMBEDDING_MODEL,
+  DEFAULT_GEMINI_FLASH_MODEL,
 } from './models.js';
 
 // Re-export AuthType for use in other modules
@@ -528,7 +528,7 @@ export class Config {
     this.model = params.model;
     this.extensionContextFilePaths = params.extensionContextFilePaths ?? [];
     this.maxSessionTurns = params.maxSessionTurns ?? -1;
-    this.sessionTokenLimit = params.sessionTokenLimit ?? 128000;
+    this.sessionTokenLimit = params.sessionTokenLimit ?? 131072;
     this.maxFolderItems = params.maxFolderItems ?? 20;
     this.experimentalAcp = params.experimentalAcp ?? false;
     this.listExtensions = params.listExtensions ?? false;
@@ -754,6 +754,10 @@ export class Config {
   }
 
   getSessionTokenLimit(): number {
+    // console.log('[Config DEBUG] getSessionTokenLimit called:', {
+    //   sessionTokenLimit: this.sessionTokenLimit,
+    //   source: 'Config.getSessionTokenLimit()'
+    // });
     return this.sessionTokenLimit;
   }
 
@@ -1152,8 +1156,8 @@ export class Config {
     if (this.agentToolConfig.resourceLimits.memoryLimitMB <= 0 || this.agentToolConfig.resourceLimits.memoryLimitMB > 4096) {
       errors.push('resourceLimits.memoryLimitMB must be between 1 and 4096');
     }
-    if (this.agentToolConfig.resourceLimits.tokenLimit <= 0 || this.agentToolConfig.resourceLimits.tokenLimit > 128000) {
-      errors.push('resourceLimits.tokenLimit must be between 1 and 128000');
+    if (this.agentToolConfig.resourceLimits.tokenLimit <= 0 || this.agentToolConfig.resourceLimits.tokenLimit > 131072) {
+      errors.push('resourceLimits.tokenLimit must be between 1 and 131072');
     }
 
     // Validate log level

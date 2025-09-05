@@ -19,6 +19,7 @@ import { UserTierId } from '../code_assist/types.js';
 import { Config } from '../config/config.js';
 import { DEFAULT_GEMINI_FLASH_MODEL } from '../config/models.js';
 import { ideContext } from '../ide/ideContext.js';
+import { getCompressionManager } from '../services/contextCompressionManager.js';
 import { LoopDetectionService } from '../services/loopDetectionService.js';
 import { conversationLogger } from '../telemetry/conversationLogger.js';
 import { logFlashDecidedToContinue } from '../telemetry/loggers.js';
@@ -712,6 +713,27 @@ export class GeminiClient {
     });
   }
 
+  /**
+   * Check if compression is needed based on current context usage
+   * Returns compression decision with event information for UI handling
+   */
+  checkCompressionNeeds(): { shouldCompress: boolean; isUrgent: boolean; event?: any } {
+    const compressionManager = getCompressionManager();
+    const model = this.config.getModel();
+    const decision = compressionManager.checkCompressionNeeds(model);
+
+    if (decision.event) {
+      // Emit event for UI handling (will be connected to UI components later)
+      console.log(`🔔 Compression event: ${decision.event.type} - ${(decision.event.data.usage * 100).toFixed(1)}% usage`);
+    }
+
+    return {
+      shouldCompress: decision.shouldCompress,
+      isUrgent: decision.isUrgent,
+      event: decision.event
+    };
+  }
+
   async tryCompressChat(
     prompt_id: string,
     force: boolean = false,
@@ -794,6 +816,10 @@ export class GeminiClient {
       console.warn('Could not determine compressed history token count.');
       return null;
     }
+
+    // Record compression in the compression manager
+    const compressionManager = getCompressionManager();
+    compressionManager.recordCompressionCompleted(originalTokenCount, newTokenCount);
 
     return {
       originalTokenCount,

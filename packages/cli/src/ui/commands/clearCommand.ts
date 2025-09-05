@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { uiTelemetryService } from '@gair/sii-cli-core';
+import { getTokenTracker, uiTelemetryService } from '@gair/sii-cli-core';
 import { CommandKind, SlashCommand } from './types.js';
 
 export const clearCommand: SlashCommand = {
@@ -24,6 +24,12 @@ export const clearCommand: SlashCommand = {
     }
 
     uiTelemetryService.resetLastPromptTokenCount();
+
+    // Reset TokenTracker when clearing session to ensure consistent state
+    const tokenTracker = getTokenTracker();
+    tokenTracker.resetSession();
+    console.log('🔄 Clear: Reset TokenTracker session state');
+
     context.session.resetSession();
     context.ui.clear();
   },

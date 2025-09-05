@@ -424,8 +424,8 @@ SII CLI 使用以下优先级顺序来确定配置值：
 
     if (varName === 'SII_AGENT_TOOL_TOKEN_LIMIT') {
       const num = parseInt(value, 10);
-      if (isNaN(num) || num <= 0 || num > 128000) {
-        return { valid: false, error: '令牌限制必须是1-128000之间的整数' };
+      if (isNaN(num) || num <= 0 || num > 131072) {
+        return { valid: false, error: '令牌限制必须是1-131072之间的整数' };
       }
     }
 

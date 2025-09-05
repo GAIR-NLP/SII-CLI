@@ -1,9 +1,11 @@
+
 /**
  * @license
  * Copyright 2025 Google LLC
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { getTokenTracker } from '@gair/sii-cli-core';
 import { HistoryItemCompression, MessageType } from '../types.js';
 import { CommandKind, SlashCommand } from './types.js';
 
@@ -41,6 +43,7 @@ export const compressCommand: SlashCommand = {
         ?.getGeminiClient()
         ?.tryCompressChat(promptId, true);
       if (compressed) {
+        getTokenTracker().recordCompression(compressed.originalTokenCount, compressed.newTokenCount);
         ui.addItem(
           {
             type: MessageType.COMPRESSION,

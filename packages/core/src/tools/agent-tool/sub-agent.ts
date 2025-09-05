@@ -262,12 +262,13 @@ Begin working on the task immediately.`;
           console.log(`[SubAgent ${this.id.substring(0, 8)}] Function calls: ${lastResponse.functionCalls.map(fc => fc.name).join(', ')}`);
         }
 
-        // Track token usage and resource limits
+        // Track local token usage for resource limits only
+        // Note: Global token tracking is handled centrally by uiTelemetry.ts
         if (lastResponse && lastResponse.usageMetadata) {
           const totalTokens = lastResponse.usageMetadata.totalTokenCount || 0;
           this.tokensUsed += totalTokens;
           console.log(`[SubAgent ${this.id.substring(0, 8)}] Tokens used this turn: ${totalTokens}, total: ${this.tokensUsed}`);
-          
+
           // Check resource limits
           if (this.config.resourceLimits.maxTokens && this.tokensUsed > this.config.resourceLimits.maxTokens) {
             if (updateOutput) {

@@ -5,18 +5,18 @@
  */
 
 import {
-    Config,
-    getErrorMessage,
-    isNodeError,
-    unescapePath,
+  Config,
+  getErrorMessage,
+  isNodeError,
+  unescapePath,
 } from '@gair/sii-cli-core';
 import { PartListUnion, PartUnion } from '@google/genai';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import {
-    HistoryItem,
-    IndividualToolCallDisplay,
-    ToolCallStatus,
+  HistoryItem,
+  IndividualToolCallDisplay,
+  ToolCallStatus,
 } from '../types.js';
 import { UseHistoryManagerReturn } from './useHistoryManager.js';
 
@@ -348,17 +348,17 @@ export async function handleAtCommand({
 
   // Inform user about ignored paths
   const totalIgnored =
-    ignoredByReason.git.length +
-    ignoredByReason.sii.length +
-    ignoredByReason.both.length;
+  ignoredByReason.git.length +
+  ignoredByReason.gemini.length +
+  ignoredByReason.both.length;
 
   if (totalIgnored > 0) {
     const messages = [];
     if (ignoredByReason.git.length) {
       messages.push(`Git-ignored: ${ignoredByReason.git.join(', ')}`);
     }
-    if (ignoredByReason.sii.length) {
-      messages.push(`Gemini-ignored: ${ignoredByReason.sii.join(', ')}`);
+    if (ignoredByReason.gemini.length) {
+      messages.push(`Gemini-ignored: ${ignoredByReason.gemini.join(', ')}`);
     }
     if (ignoredByReason.both.length) {
       messages.push(`Ignored by both: ${ignoredByReason.both.join(', ')}`);

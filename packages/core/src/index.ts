@@ -61,6 +61,13 @@ export * from './utils/textUtils.js';
 export * from './services/fileDiscoveryService.js';
 export * from './services/gitService.js';
 
+// Export critical singleton services (avoid deep path imports)
+export { getCompressionManager, resetCompressionManager } from './services/contextCompressionManager.js';
+export { getTokenTracker, resetTokenTracker } from './services/tokenTrackingService.js';
+
+// Export utility functions (avoid deep path imports)
+export { checkNextSpeaker } from './utils/nextSpeakerChecker.js';
+
 // Export IDE specific logic
 export * from './ide/file-change-notifier.js';
 export * from './ide/ide-client.js';

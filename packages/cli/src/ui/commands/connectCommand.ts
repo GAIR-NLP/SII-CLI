@@ -614,7 +614,7 @@ async function checkWebSocketNextSpeaker(
 ): Promise<boolean> {
   try {
     // 🔧 关键：使用与交互式模式相同的 checkNextSpeaker 逻辑
-    const { checkNextSpeaker } = await import('../../../../core/src/utils/nextSpeakerChecker.js');
+    const { checkNextSpeaker } = await import('@gair/sii-cli-core');
 
     const chat = await geminiClient.getChat();
     const nextSpeakerCheck = await checkNextSpeaker(

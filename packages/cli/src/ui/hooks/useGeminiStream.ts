@@ -5,27 +5,27 @@
  */
 
 import {
-    Config,
-    ServerGeminiContentEvent as ContentEvent,
-    conversationLogger,
-    DEFAULT_GEMINI_FLASH_MODEL,
-    EditorType,
-    ServerGeminiErrorEvent as ErrorEvent,
-    GeminiClient,
-    ServerGeminiStreamEvent as GeminiEvent,
-    getCoreSystemPrompt,
-    getErrorMessage,
-    GitService,
-    isNodeError,
-    logUserPrompt,
-    MessageSenderType,
-    ServerGeminiChatCompressedEvent,
-    GeminiEventType as ServerGeminiEventType,
-    ServerGeminiFinishedEvent,
-    ThoughtSummary,
-    ToolCallRequestInfo,
-    UnauthorizedError,
-    UserPromptEvent,
+  Config,
+  ServerGeminiContentEvent as ContentEvent,
+  conversationLogger,
+  DEFAULT_GEMINI_FLASH_MODEL,
+  EditorType,
+  ServerGeminiErrorEvent as ErrorEvent,
+  GeminiClient,
+  ServerGeminiStreamEvent as GeminiEvent,
+  getCoreSystemPrompt,
+  getErrorMessage,
+  GitService,
+  isNodeError,
+  logUserPrompt,
+  MessageSenderType,
+  ServerGeminiChatCompressedEvent,
+  GeminiEventType as ServerGeminiEventType,
+  ServerGeminiFinishedEvent,
+  ThoughtSummary,
+  ToolCallRequestInfo,
+  UnauthorizedError,
+  UserPromptEvent,
 } from '@gair/sii-cli-core';
 import { type Part, type PartListUnion, FinishReason } from '@google/genai';
 import { promises as fs } from 'fs';
@@ -34,27 +34,28 @@ import path from 'path';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSessionStats } from '../contexts/SessionContext.js';
 import {
-    HistoryItem,
-    HistoryItemToolGroup,
-    HistoryItemWithoutId,
-    MessageType,
-    SlashCommandProcessorResult,
-    StreamingState,
-    ToolCallStatus,
+  HistoryItem,
+  HistoryItemToolGroup,
+  HistoryItemWithoutId,
+  MessageType,
+  SlashCommandProcessorResult,
+  StreamingState,
+  ToolCallStatus,
 } from '../types.js';
 import { isAtCommand } from '../utils/commandUtils.js';
 import { parseAndFormatApiError } from '../utils/errorParsing.js';
 import { findLastSafeSplitPoint } from '../utils/markdownUtilities.js';
+import { taskInterruptionManager } from '../utils/taskInterruptionManager.js';
 import { handleAtCommand } from './atCommandProcessor.js';
 import { useShellCommandProcessor } from './shellCommandProcessor.js';
 import { UseHistoryManagerReturn } from './useHistoryManager.js';
 import { useLogger } from './useLogger.js';
 import {
-    mapToDisplay as mapTrackedToolCallsToDisplay,
-    TrackedCancelledToolCall,
-    TrackedCompletedToolCall,
-    TrackedToolCall,
-    useReactToolScheduler,
+  mapToDisplay as mapTrackedToolCallsToDisplay,
+  TrackedCancelledToolCall,
+  TrackedCompletedToolCall,
+  TrackedToolCall,
+  useReactToolScheduler,
 } from './useReactToolScheduler.js';
 import { useStateAndRef } from './useStateAndRef.js';
 
@@ -619,7 +620,7 @@ export const useGeminiStream = (
             `🚫 Session token limit exceeded: ${value.currentTokens.toLocaleString()} tokens > ${value.limit.toLocaleString()} limit.\n\n` +
             `💡 Solutions:\n` +
             `   • Start a new session: Use /clear command\n` +
-            `   • Increase limit: Add "sessionTokenLimit": (e.g., 128000) to your settings.json\n` +
+            `   • Increase limit: Add "sessionTokenLimit": (e.g., 131072) to your settings.json\n` +
             `   • Compress history: Use /compress command to compress history`,
         },
         Date.now(),
@@ -656,9 +657,17 @@ export const useGeminiStream = (
               geminiMessageBuffer,
               userMessageTimestamp,
             );
+            // 更新任务管理器中的部分助手文本，用于恢复决策
+            taskInterruptionManager.updateCurrentTaskContext({
+              partialAssistantText: geminiMessageBuffer
+            });
             break;
           case ServerGeminiEventType.ToolCallRequest:
             toolCallRequests.push(event.value);
+            // 更新任务管理器中的待处理工具调用，用于恢复决策
+            taskInterruptionManager.updateCurrentTaskContext({
+              pendingToolCalls: toolCallRequests
+            });
             break;
           case ServerGeminiEventType.UserCancelled:
             handleUserCancelledEvent(userMessageTimestamp);
@@ -805,6 +814,24 @@ export const useGeminiStream = (
       setIsResponding(true);
       setInitError(null);
 
+      // 注册当前任务到中断管理器
+      taskInterruptionManager.registerTask({
+        type: 'model_execution',
+        context: {
+          query: queryToSend,
+          prompt_id: prompt_id!,
+          isContinuation: options?.isContinuation,
+          abortController: abortControllerRef.current,
+          userMessageTimestamp
+        },
+        resumeCallback: async () => {
+          // 恢复任务：重新提交查询（以 continuation 方式，避免重复记录和提示语）
+          console.log('🔄 恢复模型执行任务 (continuation)');
+          const resumeOptions = { ...(options || {}), isContinuation: true } as typeof options & { isContinuation: true };
+          await submitQuery(queryToSend, resumeOptions, prompt_id);
+        }
+      });
+
       try {
         const stream = geminiClient.sendMessageStream(
           queryToSend,
@@ -853,6 +880,8 @@ export const useGeminiStream = (
         }
       } finally {
         setIsResponding(false);
+        // 清除任务注册
+        taskInterruptionManager.clearCurrentTask();
       }
     },
     [

@@ -5,35 +5,36 @@
  */
 
 import {
-    ApprovalMode,
-    AuthType,
-    conversationLogger,
-    EditorType,
-    FlashFallbackEvent,
-    getAllGeminiMdFilenames,
-    getErrorMessage,
-    ideContext,
-    isEditorAvailable,
-    isGenericQuotaExceededError,
-    isProQuotaExceededError,
-    logFlashFallback,
-    setGlobalNotificationManager,
-    UserTierId,
-    type Config,
-    type OpenFiles,
+  ApprovalMode,
+  AuthType,
+  conversationLogger,
+  EditorType,
+  FlashFallbackEvent,
+  getAllGeminiMdFilenames,
+  getErrorMessage,
+  ideContext,
+  isEditorAvailable,
+  isGenericQuotaExceededError,
+  isProQuotaExceededError,
+  logFlashFallback,
+  setGlobalNotificationManager,
+  uiTelemetryService,
+  UserTierId,
+  type Config,
+  type OpenFiles
 } from '@gair/sii-cli-core';
 import ansiEscapes from 'ansi-escapes';
 import * as fs from 'fs';
 import {
-    Box,
-    DOMElement,
-    measureElement,
-    Static,
-    Text,
-    useInput,
-    useStdin,
-    useStdout,
-    type Key as InkKeyType,
+  Box,
+  DOMElement,
+  measureElement,
+  Static,
+  Text,
+  useInput,
+  useStdin,
+  useStdout,
+  type Key as InkKeyType,
 } from 'ink';
 import process from 'node:process';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -45,6 +46,7 @@ import { Colors } from './colors.js';
 import { AuthDialog } from './components/AuthDialog.js';
 import { AuthInProgress } from './components/AuthInProgress.js';
 import { AutoAcceptIndicator } from './components/AutoAcceptIndicator.js';
+import { CompressionConfirmationDialog, CompressionConfirmationOutcome } from './components/CompressionConfirmationDialog.js';
 import { ContextSummaryDisplay } from './components/ContextSummaryDisplay.js';
 import { DetailedMessagesDisplay } from './components/DetailedMessagesDisplay.js';
 import { EditorSettingsDialog } from './components/EditorSettingsDialog.js';
@@ -64,16 +66,16 @@ import { StableSIIConfigDialog } from './components/StableSIIConfigDialog.js';
 import { ThemeDialog } from './components/ThemeDialog.js';
 import { Tips } from './components/Tips.js';
 import { UpdateNotification } from './components/UpdateNotification.js';
-import { NotificationProvider } from './contexts/NotificationContext.js';
+import { NotificationProvider, useNotifications } from './contexts/NotificationContext.js';
 import { OverflowProvider } from './contexts/OverflowContext.js';
 import {
-    SessionStatsProvider,
-    useSessionStats,
+  SessionStatsProvider,
+  useSessionStats,
 } from './contexts/SessionContext.js';
 import { StreamingContext } from './contexts/StreamingContext.js';
 import {
-    SystemStatusProvider,
-    useSystemStatusHelpers,
+  SystemStatusProvider,
+  useSystemStatusHelpers,
 } from './contexts/SystemStatusContext.js';
 import { useVimMode, VimModeProvider } from './contexts/VimModeContext.js';
 import { useSlashCommandProcessor } from './hooks/slashCommandProcessor.js';
@@ -92,9 +94,9 @@ import { useTerminalSize } from './hooks/useTerminalSize.js';
 import { useThemeCommand } from './hooks/useThemeCommand.js';
 import { useVim } from './hooks/vim.js';
 import { PrivacyNotice } from './privacy/PrivacyNotice.js';
-import { MessageType, StreamingState, type HistoryItem } from './types.js';
+import { HistoryItemCompression, MessageType, StreamingState, type HistoryItem } from './types.js';
 import { ConsolePatcher } from './utils/ConsolePatcher.js';
-import { globalNotifications } from './utils/globalNotifications.js';
+import { globalNotifications, notify } from './utils/globalNotifications.js';
 import { UINotificationHandler } from './utils/uiNotificationHandler.js';
 import { checkForUpdates } from './utils/updateCheck.js';
 
@@ -132,6 +134,9 @@ const AppInner = ({
   // 获取系统状态管理器
   const systemStatusHelpers = useSystemStatusHelpers();
 
+  // 获取通知管理器
+  const { removeNotification } = useNotifications();
+
   // 创建UI通知处理器（现在使用全局API，不需要参数）
   const uiNotificationHandler = useMemo(() => new UINotificationHandler(), []);
 
@@ -141,6 +146,110 @@ const AppInner = ({
   }, []);
 
   const isFocused = useFocus();
+  // 在压缩期间禁用输入
+
+  // 压缩过程的通知管理
+  const compressionNotificationIdRef = useRef<string | null>(null);
+  const compressionTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+  // 使用ref存储函数引用，避免useEffect依赖问题
+  const systemStatusHelpersRef = useRef(systemStatusHelpers);
+  const removeNotificationRef = useRef(removeNotification);
+
+  // 更新ref引用
+  useEffect(() => {
+    systemStatusHelpersRef.current = systemStatusHelpers;
+    removeNotificationRef.current = removeNotification;
+  });
+
+  // 订阅压缩生命周期事件：禁用/恢复输入 + 状态栏提示 + 持久通知
+  useEffect(() => {
+    const onCompressionStarted = () => {
+      console.log('[App] 🗜️ 压缩开始事件收到');
+
+      // 清理可能存在的旧超时（防止重复触发）
+      if (compressionTimeoutRef.current) {
+        clearTimeout(compressionTimeoutRef.current);
+        compressionTimeoutRef.current = null;
+      }
+
+      setIsProcessing(true); // 禁用输入
+      systemStatusHelpersRef.current.setStreamingStatus('disabled', '🗜️ 正在压缩上下文，请稍候...');
+
+      // 显示持久通知
+      const notificationId = notify.info(
+        '🗜️ 正在压缩上下文',
+        '请稍候，正在优化对话历史...',
+        0 // 持久显示，直到手动关闭
+      );
+
+      if (notificationId) {
+        compressionNotificationIdRef.current = notificationId;
+        console.log('[App] 压缩通知已显示，ID:', notificationId);
+      }
+
+      // 设置60秒兜底超时，仅作为最后的安全网（实际压缩可能需要较长时间）
+      compressionTimeoutRef.current = setTimeout(() => {
+        console.log('[App] ⚠️ 压缩通知60秒兜底超时触发，可能压缩异常');
+        if (compressionNotificationIdRef.current) {
+          removeNotificationRef.current(compressionNotificationIdRef.current);
+          compressionNotificationIdRef.current = null;
+        }
+        setIsProcessing(false);
+        systemStatusHelpersRef.current.setStreamingStatus('fallback', '⚠️ 压缩可能异常，请检查');
+        // 显示警告通知
+        notify.warning('压缩超时', '压缩过程可能异常，建议手动检查', 5000);
+      }, 60000); // 60秒超时，给压缩充足时间
+    };
+
+    const onCompressionFinished = (payload: { success: boolean }) => {
+      console.log('[App] ✅ 压缩结束事件收到:', payload);
+
+      // 清理兜底超时（正常完成，取消超时）
+      if (compressionTimeoutRef.current) {
+        clearTimeout(compressionTimeoutRef.current);
+        compressionTimeoutRef.current = null;
+        console.log('[App] 压缩正常完成，已清理兜底超时');
+      }
+
+      // 关闭持久通知
+      if (compressionNotificationIdRef.current) {
+        removeNotificationRef.current(compressionNotificationIdRef.current);
+        compressionNotificationIdRef.current = null;
+        console.log('[App] 压缩通知已关闭');
+      }
+
+      setIsProcessing(false); // 重新启用输入
+      systemStatusHelpersRef.current.setStreamingStatus(
+        payload.success ? 'enabled' : 'fallback',
+        payload.success ? '🟢 压缩完成' : '⚠️ 压缩失败或已取消',
+      );
+
+      // 显示结果通知（短暂显示）
+      if (payload.success) {
+        notify.success('压缩完成', '上下文已成功优化', 2000);
+      } else {
+        notify.warning('压缩失败', '上下文压缩未能完成', 3000);
+      }
+    };
+
+    uiTelemetryService.on('compression:started', onCompressionStarted);
+    uiTelemetryService.on('compression:finished', onCompressionFinished);
+
+    return () => {
+      uiTelemetryService.off('compression:started', onCompressionStarted);
+      uiTelemetryService.off('compression:finished', onCompressionFinished);
+
+      // 组件卸载时清理
+      if (compressionTimeoutRef.current) {
+        clearTimeout(compressionTimeoutRef.current);
+      }
+      if (compressionNotificationIdRef.current) {
+        removeNotificationRef.current(compressionNotificationIdRef.current);
+      }
+    };
+  }, []); // 空依赖数组，避免无限循环
+
   useBracketedPaste();
   const [updateMessage, setUpdateMessage] = useState<string | null>(null);
   const { stdout } = useStdout();
@@ -181,6 +290,13 @@ const AppInner = ({
   const [authError, setAuthError] = useState<string | null>(null);
   const [editorError, setEditorError] = useState<string | null>(null);
   const [isSIIConfigDialogOpen, setIsSIIConfigDialogOpen] = useState(false);
+  const [isCompressionDialogOpen, setIsCompressionDialogOpen] = useState(false);
+  const [compressionDialogData, setCompressionDialogData] = useState<{
+    currentTokens: number;
+    tokenLimit: number;
+    estimatedSavings: number;
+    isUrgent: boolean;
+  } | null>(null);
   const [footerHeight, setFooterHeight] = useState<number>(0);
   const [corgiMode, setCorgiMode] = useState(false);
   const [currentModel, setCurrentModel] = useState(config.getModel());
@@ -475,6 +591,65 @@ const AppInner = ({
 
   const toggleCorgiMode = useCallback(() => {
     setCorgiMode((prev) => !prev);
+  }, []);
+
+  // Compression confirmation dialog handlers
+  const handleCompressionConfirm = useCallback(async (outcome: CompressionConfirmationOutcome) => {
+    setIsCompressionDialogOpen(false);
+
+    if (outcome === CompressionConfirmationOutcome.Compress || outcome === CompressionConfirmationOutcome.CompressAlways) {
+      try {
+        const promptId = `compression-${Date.now()}`;
+        const compressed = await config.getGeminiClient()?.tryCompressChat(promptId, true);
+
+        if (compressed) {
+          addItem(
+            {
+              type: 'compression',
+              compression: {
+                isPending: false,
+                originalTokenCount: compressed.originalTokenCount,
+                newTokenCount: compressed.newTokenCount,
+              },
+            } as HistoryItemCompression,
+            Date.now(),
+          );
+
+          // TODO: If CompressAlways was selected, update compression settings
+          if (outcome === CompressionConfirmationOutcome.CompressAlways) {
+            console.log('🔧 Auto-compression enabled for future 80% thresholds');
+          }
+        } else {
+          addItem(
+            {
+              type: MessageType.ERROR,
+              text: 'Failed to compress chat history.',
+            },
+            Date.now(),
+          );
+        }
+      } catch (error) {
+        addItem(
+          {
+            type: MessageType.ERROR,
+            text: `Failed to compress chat history: ${error instanceof Error ? error.message : String(error)}`,
+          },
+          Date.now(),
+        );
+      }
+    }
+
+    setCompressionDialogData(null);
+  }, [config, addItem]);
+
+  const showCompressionDialog = useCallback((data: {
+    currentTokens: number;
+    tokenLimit: number;
+    estimatedSavings: number;
+    isUrgent: boolean;
+  }) => {
+    setCompressionDialogData(data);
+    setIsCompressionDialogOpen(true);
   }, []);
 
   const performMemoryRefresh = useCallback(async () => {
@@ -908,6 +1083,7 @@ const AppInner = ({
     fetchUserMessages();
   }, [history, logger]);
 
+  // 压缩期间禁用输入：通过系统事件控制 isProcessing
   const isInputActive =
     streamingState === StreamingState.Idle && !initError && !isProcessing;
 
@@ -1189,6 +1365,18 @@ const AppInner = ({
                 onExit={exitEditorDialog}
               />
             </Box>
+          ) : isCompressionDialogOpen && compressionDialogData ? (
+            <Box flexDirection="column">
+              <CompressionConfirmationDialog
+                currentTokens={compressionDialogData.currentTokens}
+                tokenLimit={compressionDialogData.tokenLimit}
+                estimatedSavings={compressionDialogData.estimatedSavings}
+                isUrgent={compressionDialogData.isUrgent}
+                onConfirm={handleCompressionConfirm}
+                isFocused={true}
+                terminalWidth={terminalWidth}
+              />
+            </Box>
           ) : showPrivacyNotice ? (
             <PrivacyNotice
               onExit={() => setShowPrivacyNotice(false)}
@@ -1338,6 +1526,7 @@ const AppInner = ({
             vimMode={vimModeEnabled ? vimMode : undefined}
             sessionStats={sessionStats}
             authStatus={authStatus}
+            config={config}
           />
         </Box>
       </Box>

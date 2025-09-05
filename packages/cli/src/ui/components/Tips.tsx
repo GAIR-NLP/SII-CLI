@@ -66,7 +66,7 @@ export const Tips: React.FC<TipsProps> = ({ config }) => {
       </Text>
       <Text> </Text>
 
-      <Text color={Colors.AccentYellow}>💫 Let's create the unimaginable, together.</Text>
+      <Text color={Colors.AccentYellow}>💫 Together, let's create the unimaginable!</Text>
     </Box>
   );
 };

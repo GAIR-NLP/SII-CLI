@@ -256,7 +256,7 @@ export const DEFAULT_CONFIG: UnifiedConfig = {
     autoSave: true,
     confirmBeforeExit: false,
     maxHistoryItems: 100,
-    sessionTokenLimit: 128000,
+    sessionTokenLimit: 131072,
   },
   api: {
     openaiApiKey: '',

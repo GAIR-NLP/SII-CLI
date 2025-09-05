@@ -19,6 +19,7 @@ import {
 } from '@google/genai';
 import { Config } from '../config/config.js';
 import { DEFAULT_GEMINI_FLASH_MODEL } from '../config/models.js';
+
 import { conversationLogger } from '../telemetry/conversationLogger.js';
 import { logApiError } from '../telemetry/loggers.js';
 import { ApiErrorEvent } from '../telemetry/types.js';
@@ -435,6 +436,8 @@ export class GeminiChat {
       });
       // 注意：不再在 geminiChat 中记录 API 响应，因为底层的 contentGenerator
       // (siiContentGenerator/openaiContentGenerator) 已经记录了，避免重复记录
+
+      // Token tracking is now handled centrally in uiTelemetry.ts
 
       this.sendPromise = (async () => {
         const outputContent = response.candidates?.[0]?.content;

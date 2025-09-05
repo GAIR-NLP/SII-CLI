@@ -195,7 +195,7 @@ describe('Gemini Client (client.ts)', () => {
       getWorkingDir: vi.fn().mockReturnValue('/test/dir'),
       getFileService: vi.fn().mockReturnValue(fileService),
       getMaxSessionTurns: vi.fn().mockReturnValue(0),
-      getSessionTokenLimit: vi.fn().mockReturnValue(128000),
+      getSessionTokenLimit: vi.fn().mockReturnValue(131072),
       getMaxFolderItems: vi.fn().mockReturnValue(20),
       getQuotaErrorOccurred: vi.fn().mockReturnValue(false),
       setQuotaErrorOccurred: vi.fn(),

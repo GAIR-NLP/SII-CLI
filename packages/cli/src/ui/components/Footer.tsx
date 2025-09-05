@@ -4,7 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { shortenPath, tildeifyPath, tokenLimit } from '@gair/sii-cli-core';
+import type { Config } from '@gair/sii-cli-core';
+import { getTokenTracker, shortenPath, tildeifyPath, tokenLimit } from '@gair/sii-cli-core';
 import { Box, Text } from 'ink';
 import Gradient from 'ink-gradient';
 import process from 'node:process';
@@ -31,6 +32,7 @@ interface FooterProps {
   vimMode?: string;
   sessionStats?: SessionStatsState;
   authStatus?: any;
+  config: Config;
 }
 
 export const Footer: React.FC<FooterProps> = ({
@@ -43,14 +45,32 @@ export const Footer: React.FC<FooterProps> = ({
   errorCount,
   showErrorDetails,
   showMemoryUsage,
-  promptTokenCount,
+  promptTokenCount, // Legacy parameter - now using TokenTrackingService for accurate context usage
   nightly,
   vimMode,
   sessionStats,
   authStatus,
+  config,
 }) => {
-  const limit = tokenLimit(model);
-  const percentage = promptTokenCount / limit;
+  const modelLimit = tokenLimit(model);
+  const sessionLimit = config.getSessionTokenLimit();
+  const effectiveLimit = Math.min(modelLimit, sessionLimit);
+
+  // Get accurate context usage from TokenTrackingService
+  const tokenTracker = getTokenTracker();
+  const currentContextTokens = tokenTracker.getCurrentContextUsage();
+  const contextUsagePercentage = currentContextTokens / effectiveLimit;
+
+  // DEBUG: Log token calculation details
+  // console.log('[Footer DEBUG]', {
+  //   model,
+  //   modelLimit,
+  //   sessionLimit,
+  //   effectiveLimit,
+  //   currentContextTokens,
+  //   contextUsagePercentage: (contextUsagePercentage * 100).toFixed(1) + '%',
+  //   calculation: `${currentContextTokens} / ${effectiveLimit} = ${contextUsagePercentage.toFixed(4)}`
+  // });
 
   // Calculate cumulative input and output tokens
   const totalInputTokens = sessionStats
@@ -140,7 +160,7 @@ export const Footer: React.FC<FooterProps> = ({
           {' '}
           {model}{' '}
           <Text color={Colors.Gray}>
-            ({((1 - percentage) * 100).toFixed(0)}% context left | In:{' '}
+            ({(contextUsagePercentage * 100).toFixed(0)}% context used | Total In:{' '}
             {totalInputTokens.toLocaleString()} | Out:{' '}
             {totalOutputTokens.toLocaleString()})
           </Text>

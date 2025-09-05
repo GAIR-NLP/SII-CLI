@@ -5,29 +5,30 @@
  */
 
 import {
-    Content,
-    CountTokensResponse,
-    EmbedContentResponse,
-    FinishReason,
-    FunctionCall,
-    FunctionResponse,
-    GenerateContentParameters,
-    GenerateContentResponse,
-    Part,
+  Content,
+  CountTokensResponse,
+  EmbedContentResponse,
+  FinishReason,
+  FunctionCall,
+  FunctionResponse,
+  GenerateContentParameters,
+  GenerateContentResponse,
+  Part,
 } from '@google/genai';
 import OpenAI from 'openai';
 import { Config } from '../config/config.js';
+import { SII_ENV_DEFAULTS } from '../config/defaults.js';
+
 import { conversationLogger } from '../telemetry/conversationLogger.js';
 import { logApiResponse } from '../telemetry/loggers.js';
 import { ApiResponseEvent } from '../telemetry/types.js';
 import { AuthStatus, AuthStatusProvider } from '../types/auth.js';
 import {
-    NotificationHandler,
-    createConsoleNotificationHandler,
+  NotificationHandler,
+  createConsoleNotificationHandler,
 } from '../types/notifications.js';
 import { ContentGenerator } from './contentGenerator.js';
 import { SIIDebugLogger, createSIILogger } from './siiDebugLogger.js';
-import { SII_ENV_DEFAULTS } from '../config/defaults.js';
 
 // OpenAI API type definitions for logging compatibility
 interface OpenAIToolCall {
@@ -603,7 +604,7 @@ export class SIIContentGenerator
         response.usageMetadata,
         responseText || undefined, // 包含实际的响应文本
         undefined, // no error
-        false, // NOT an internal call - this is user-facing
+        undefined, // Let uiTelemetry.ts auto-detect internal calls
         toolCalls.length > 0 ? toolCalls : undefined, // 包含工具调用信息
       );
 
@@ -863,7 +864,7 @@ export class SIIContentGenerator
         finalUsageMetadata,
         responseText || undefined, // 使用结构化合并后的响应文本
         undefined, // no error
-        false, // NOT an internal call - this is user-facing
+        undefined, // Let uiTelemetry.ts auto-detect internal calls
         // 故意不传递 streamToolCalls - 让 conversationLogger 通过 combineStreamResponsesForLogging 的结果处理工具调用
       );
 

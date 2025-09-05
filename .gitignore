@@ -3,7 +3,7 @@
 .env~
 
 # gemini-cli settings
-.sii/
+.gemini/
 !gemini/config.yaml
 
 # Note: .sii-clipboard/ is NOT in gitignore so Gemini can access pasted images

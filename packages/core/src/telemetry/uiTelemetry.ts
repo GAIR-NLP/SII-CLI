@@ -6,18 +6,22 @@
 
 import { EventEmitter } from 'events';
 import {
-    EVENT_API_ERROR,
-    EVENT_API_RESPONSE,
-    EVENT_TOOL_CALL,
+  EVENT_API_ERROR,
+  EVENT_API_RESPONSE,
+  EVENT_TOOL_CALL,
 } from './constants.js';
 
 import { Config } from '../config/config.js';
+import { tokenLimit } from '../core/tokenLimits.js';
+import { setGlobalSessionLimit } from '../services/sessionLimitStore.js';
+import { CompressionAction, getTokenTracker } from '../services/tokenTrackingService.js';
+
 import { conversationLogger } from './conversationLogger.js';
 import {
-    ApiErrorEvent,
-    ApiResponseEvent,
-    ToolCallDecision,
-    ToolCallEvent,
+  ApiErrorEvent,
+  ApiResponseEvent,
+  ToolCallDecision,
+  ToolCallEvent,
 } from './types.js';
 
 export type UiEvent =
@@ -107,6 +111,8 @@ export class UiTelemetryService extends EventEmitter {
   #currentSessionTokenCount = 0; // 新增：跟踪当前会话的总 token 数量
   #config: Config | null = null;
   #processedTokenEvents = new Set<string>(); // 跟踪已处理的 token 事件，避免重复计数
+  #compressionLevel: 'NONE' | 'WARN' | 'AUTO' = 'NONE'; // 阈值带状态机：跨带时才触发事件
+  #sessionLimit: number | null = null;
 
   addEvent(event: UiEvent) {
     switch (event['event.name']) {
@@ -145,6 +151,18 @@ export class UiTelemetryService extends EventEmitter {
 
   setConfig(config: Config): void {
     this.#config = config;
+    this.#sessionLimit = config.getSessionTokenLimit?.() ?? null;
+    console.log('[UiTelemetry DEBUG] setConfig called:', {
+      sessionLimit: this.#sessionLimit,
+      configMethod: typeof config.getSessionTokenLimit,
+      source: 'UiTelemetryService.setConfig()'
+    });
+    // Propagate to global session limit store for other services (e.g., compression manager)
+    setGlobalSessionLimit(this.#sessionLimit);
+  }
+
+  getSessionTokenLimit(): number | null {
+    return this.#sessionLimit;
   }
 
   resetLastPromptTokenCount(): void {
@@ -161,11 +179,68 @@ export class UiTelemetryService extends EventEmitter {
     this.#lastPromptTokenCount = 0;
     this.#currentSessionTokenCount = 0;
     this.#processedTokenEvents.clear(); // 清理重复检测缓存
+    this.#compressionLevel = 'NONE'; // 允许后续再次跨阈值时触发
     this.emit('update', {
       metrics: this.#metrics,
       lastPromptTokenCount: this.#lastPromptTokenCount,
       currentSessionTokenCount: this.#currentSessionTokenCount,
     });
+  }
+
+  /**
+   * 阈值带状态机：只在跨带时触发压缩事件，带滞后效应防止振荡
+   */
+  #updateCompressionLevel(action: CompressionAction, model: string): void {
+    const usage = action.usage;
+    let newLevel: 'NONE' | 'WARN' | 'AUTO';
+
+    // 确定当前应处于的级别
+    if (usage >= 0.8) {
+      newLevel = 'AUTO';
+    } else if (usage >= 0.5) {
+      newLevel = 'WARN';
+    } else {
+      newLevel = 'NONE';
+    }
+
+    // 滞后效应：防止在阈值边界振荡
+    if (this.#compressionLevel === 'AUTO' && newLevel === 'WARN') {
+      // 从AUTO降到WARN需要usage < 0.75
+      if (usage >= 0.75) {
+        newLevel = 'AUTO';
+      }
+    } else if (this.#compressionLevel === 'WARN' && newLevel === 'NONE') {
+      // 从WARN降到NONE需要usage < 0.45
+      if (usage >= 0.45) {
+        newLevel = 'WARN';
+      }
+    }
+
+    // 只在跨带时触发事件
+    const shouldEmit =
+      (this.#compressionLevel === 'NONE' && newLevel === 'WARN') ||
+      (this.#compressionLevel === 'WARN' && newLevel === 'AUTO') ||
+      (this.#compressionLevel !== 'AUTO' && newLevel === 'AUTO'); // 从任何状态直接跳到AUTO
+
+    if (shouldEmit) {
+      this.#compressionLevel = newLevel;
+      this.emit('token:compression', {
+        model: model,
+        usage: action.usage,
+        currentTokens: action.currentTokens,
+        tokenLimit: action.tokenLimit,
+        estimatedSavings: action.estimatedSavings,
+        urgent: action.type === 'AUTO_COMPRESS',
+      });
+    } else {
+      // 静默更新级别（无事件）
+      this.#compressionLevel = newLevel;
+    }
+
+    // 当tokens降到45%以下时，重置状态为NONE（压缩后的恢复逻辑）
+    if (usage < 0.45) {
+      this.#compressionLevel = 'NONE';
+    }
   }
 
   private getOrCreateModelMetrics(modelName: string): ModelMetrics {
@@ -179,16 +254,12 @@ export class UiTelemetryService extends EventEmitter {
     // 生成唯一的事件标识符，包含更多信息以避免误判重复
     const eventId = `${event.prompt_id}-${event.input_token_count}-${event.output_token_count}-${event.total_token_count}-${event.model}`;
 
-    // 检查是否已经处理过这个具体的 token 事件
-    if (this.#processedTokenEvents.has(eventId)) {
-      console.debug(
-        `📊 Skipped duplicate token counting for event: ${eventId}`,
-      );
-      return;
+    // 检查是否已经处理过这个具体的 token 事件（仅用于metrics，不影响TokenTracker）
+    const isDuplicateForMetrics = this.#processedTokenEvents.has(eventId);
+    if (!isDuplicateForMetrics) {
+      // 标记这个事件为已处理（仅用于metrics重复检测）
+      this.#processedTokenEvents.add(eventId);
     }
-
-    // 标记这个事件为已处理
-    this.#processedTokenEvents.add(eventId);
 
     // 清理旧的事件记录（保留最近1000个）
     if (this.#processedTokenEvents.size > 1000) {
@@ -199,13 +270,17 @@ export class UiTelemetryService extends EventEmitter {
       console.debug(`📊 Cleaned up processed token events cache, kept ${this.#processedTokenEvents.size} recent events`);
     }
 
-    const modelMetrics = this.getOrCreateModelMetrics(event.model);
-
-    modelMetrics.api.totalRequests++;
-    modelMetrics.api.totalLatencyMs += event.duration_ms;
-
     // Detect internal calls using multiple strategies
     const isInternalCall = this.detectInternalCall(event);
+
+    // Get model metrics (needed for both duplicate and non-duplicate events)
+    const modelMetrics = this.getOrCreateModelMetrics(event.model);
+
+    // Only update API metrics if this is not a duplicate event
+    if (!isDuplicateForMetrics) {
+      modelMetrics.api.totalRequests++;
+      modelMetrics.api.totalLatencyMs += event.duration_ms;
+    }
 
     // Check configuration option for including internal tokens in display
     const includeInternalInDisplay =
@@ -233,6 +308,36 @@ export class UiTelemetryService extends EventEmitter {
         },
       },
     );
+
+    // 🎯 UNIFIED TOKEN TRACKING: Track token usage with TokenTrackingService
+    // This is the single point where all API responses (Gemini, SII, OpenAI) are processed
+    if (event.total_token_count > 0) {
+      const tokenTracker = getTokenTracker();
+      const tokenUsage = {
+        input: event.input_token_count,
+        output: event.output_token_count,
+        total: event.total_token_count,
+        cached: event.cached_content_token_count,
+        isEstimated: false,
+        timestamp: new Date()
+      };
+
+      // Update session usage: isInternal determines if tokens count toward context
+      tokenTracker.updateSessionUsage(tokenUsage, isInternalCall);
+
+      // Only check compression for user-facing calls (not internal calls)
+      if (!isInternalCall) {
+        const modelLimit = tokenLimit(event.model);
+        const sessionLimit = this.getSessionTokenLimit() ?? Number.POSITIVE_INFINITY;
+        const effectiveLimit = Math.min(modelLimit, sessionLimit);
+
+        const compressionAction =
+          tokenTracker.shouldCompressWithLimit(effectiveLimit);
+
+        // 使用阈值带状态机，只在跨带时触发事件
+        this.#updateCompressionLevel(compressionAction, event.model);
+      }
+    }
 
     // 如果是用户面向的API响应且有响应文本，同时记录为助手消息
     // 这样确保对话记录中有完整的消息序列
