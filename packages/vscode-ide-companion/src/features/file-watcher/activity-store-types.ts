@@ -285,6 +285,13 @@ export interface ActivityStats {
     totalSize: number;
     byTrigger: Record<string, number>;
   };
+  /** Phase 3: 并发统计信息 */
+  concurrency: {
+    multipleActiveSessions: number;
+    sessionCollisions: number;
+    confidenceThresholdFails: number;
+    lastCollisionTime: number;
+  };
 }
 
 /** 事件类型定义 */

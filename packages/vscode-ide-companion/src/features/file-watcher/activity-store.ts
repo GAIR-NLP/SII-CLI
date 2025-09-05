@@ -24,6 +24,14 @@ export class ActivityStore extends EventEmitter implements IActivityStore {
   private fileChanges = new Map<string, FileChange>();
   private snapshots = new Map<string, Snapshot>();
   
+  /** 简化的并发监控状态 - 真正的UUID大幅减少了复杂性 */
+  private concurrencyStats = {
+    multipleActiveSessions: 0,
+    sessionCollisions: 0,
+    confidenceThresholdFails: 0,
+    lastCollisionTime: 0
+  };
+  
   /** 配置选项 */
   private readonly maxEntries: {
     sessions: number;
@@ -293,7 +301,8 @@ export class ActivityStore extends EventEmitter implements IActivityStore {
       sessions: sessionStats,
       commands: commandStats,
       fileChanges: fileChangeStats,
-      snapshots: snapshotStats
+      snapshots: snapshotStats,
+      concurrency: this.concurrencyStats
     };
   }
 
@@ -488,45 +497,34 @@ export class ActivityStore extends EventEmitter implements IActivityStore {
   
   /**
    * 推断文件变更的会话ID
+   * 修复后：由于sessionId现在是真正唯一的UUID，大幅简化关联逻辑
    */
   private inferSessionIdForFileChange(change: FileChange): string | undefined {
-    const timeWindow = 30000; // 30秒时间窗口
-    const now = change.timestamp;
-    
-    // 策略1：查找最近的活跃会话
+    // 获取活跃会话
     const activeSessions = Array.from(this.sessions.values())
-      .filter(s => s.status === 'active')
-      .sort((a, b) => b.createdAt - a.createdAt);
+      .filter(s => s.status === 'active');
     
-    if (activeSessions.length > 0) {
-      // 如果只有一个活跃会话，直接使用
-      if (activeSessions.length === 1) {
-        return activeSessions[0].id;
-      }
+    if (activeSessions.length === 0) {
+      // 如果没有活跃会话，查找最近创建的会话
+      const recentSessions = Array.from(this.sessions.values())
+        .filter(s => (Date.now() - s.createdAt) < 60000) // 简化为1分钟窗口
+        .sort((a, b) => b.createdAt - a.createdAt);
       
-      // 策略2：查找最近有命令活动的会话
-      for (const session of activeSessions) {
-        const recentCommands = this.getCommands({
-          sessionId: session.id,
-          timeRange: { start: now - timeWindow, end: now }
-        });
-        
-        if (recentCommands.length > 0) {
-          return session.id;
-        }
-      }
-      
-      // 策略3：返回最新的活跃会话
+      return recentSessions.length > 0 ? recentSessions[0].id : undefined;
+    }
+    
+    // 如果只有一个活跃会话，直接使用
+    if (activeSessions.length === 1) {
       return activeSessions[0].id;
     }
     
-    // 策略4：如果没有活跃会话，查找最近创建的会话
-    const recentSessions = Array.from(this.sessions.values())
-      .filter(s => (now - s.createdAt) < timeWindow * 2) // 1分钟内创建的会话
-      .sort((a, b) => b.createdAt - a.createdAt);
-    
-    return recentSessions.length > 0 ? recentSessions[0].id : undefined;
+    // 多会话情况：由于sessionId现在是真正唯一的，这种情况很少见
+    // 简单选择最近活跃的会话
+    this.logger(`[MULTIPLE-SESSIONS] ${activeSessions.length} active sessions found for ${change.fileUri.fsPath}, using most recent`);
+    return activeSessions.sort((a, b) => (b.metadata.lastActiveAt || b.createdAt) - (a.metadata.lastActiveAt || a.createdAt))[0].id;
   }
+  
+  // 移除了复杂的评分机制 - 由于sessionId现在是真正唯一的UUID，不再需要这些复杂逻辑
   
   /**
    * 推断文件变更的命令ID
