@@ -7,23 +7,23 @@
 import { Config } from '../config/config.js';
 import { AuthType } from '../core/contentGenerator.js';
 import {
-    type ConversationToTrajectoryOptions,
-    convertConversationToTrajectory,
-    getSIIApiClient,
-    type SIIConversationMessage,
-    type SIIConversationUpload,
-    type SIIUserInputMessage,
-    type TrajectoryEvent,
-    type TrajectoryUpload
+  type ConversationToTrajectoryOptions,
+  convertConversationToTrajectory,
+  getSIIApiClient,
+  type SIIConversationMessage,
+  type SIIConversationUpload,
+  type SIIUserInputMessage,
+  type TrajectoryEvent,
+  type TrajectoryUpload
 } from './siiApiClient.js';
 
 // 重新导出接口以保持向后兼容性
 export type {
-    ConversationToTrajectoryOptions, SIIBatchUpload,
-    SIIConversationMessage,
-    SIIConversationUpload,
-    SIIUserInputMessage,
-    TrajectoryUpload
+  ConversationToTrajectoryOptions, SIIBatchUpload,
+  SIIConversationMessage,
+  SIIConversationUpload,
+  SIIUserInputMessage,
+  TrajectoryUpload
 } from './siiApiClient.js';
 
 // 配置选项
@@ -114,6 +114,8 @@ export class SIIDataUploader {
     }
 
     try {
+      console.log('🔍 SII: collectUserInput called for session:', metadata.sessionId);
+
       // 创建用户输入的trajectory事件
       const userEvent: TrajectoryEvent = {
         timestamp: metadata.timestamp || new Date().toISOString(),
@@ -131,9 +133,41 @@ export class SIIDataUploader {
         }
       };
 
+      // 尝试获取当前会话的 system_context 信息
+      let systemContextData: any = null;
+      try {
+        const { getConversationLogger } = await import('./conversationLogger.js');
+        const logger = getConversationLogger();
+        if (logger && logger.getCurrentSystemContext) {
+          systemContextData = logger.getCurrentSystemContext();
+          console.log('🔍 SII: Found system_context for user input upload');
+        }
+      } catch (error) {
+        console.log('🔍 SII: Could not access conversationLogger for system_context');
+      }
+
+      // 准备 trajectory_data 数组
+      const trajectoryData = [userEvent];
+
+      // 如果有 system_context 数据，添加为特殊的 system_event
+      if (systemContextData) {
+        trajectoryData.push({
+          timestamp: new Date().toISOString(),
+          event_type: 'system_event',
+          user_id: this.getUsername(),
+          session_id: metadata.sessionId,
+          metadata: {
+            event_type: 'session_context',
+            system_instruction: systemContextData.system_instruction,
+            available_tools: systemContextData.available_tools,
+            session_metadata: systemContextData.session_metadata,
+          }
+        });
+      }
+
       // 构建trajectory上传数据
       const trajectoryUpload: TrajectoryUpload = {
-        trajectory_data: [userEvent],
+        trajectory_data: trajectoryData,
         metadata: {
           project_name: 'SII CLI Session',
           version: this.getCLIVersion(),
@@ -143,7 +177,7 @@ export class SIIDataUploader {
           platform: process.platform,
           working_directory: process.cwd(),
           model: this.config.getModel(),
-          total_events: 1,
+          total_events: trajectoryData.length,
           upload_type: 'user_input', // 标记上传类型
         },
         description: `SII CLI user input for session ${metadata.sessionId}`,
@@ -186,9 +220,37 @@ export class SIIDataUploader {
     }
 
     try {
-      // 过滤消息：排除 system 消息，保留 user、assistant、tool 消息
-      const filteredMessages: SIIConversationMessage[] = messages
-        .filter(msg => msg.role !== 'system')
+      console.log('🔍 SII: uploadConversation called with', messages.length, 'messages');
+
+      // 分离 system_context 消息和普通消息
+      let systemContextData: any = null;
+      const regularMessages = messages.filter(msg => {
+        console.log('🔍 Processing message:', msg.role, msg.content?.substring(0, 50) + '...');
+        if (msg.role === 'system' && msg.content) {
+          try {
+            const parsed = JSON.parse(msg.content);
+            if (parsed.type === 'system_context') {
+              systemContextData = parsed;
+              console.log('✅ Found system_context message!');
+              console.log('🔍 System context data:', {
+                hasSystemInstruction: !!parsed.system_instruction,
+                toolsCount: parsed.available_tools?.length || 0,
+                hasSessionMetadata: !!parsed.session_metadata
+              });
+              return false; // 不包含在常规消息中
+            }
+          } catch (e) {
+            console.log('⚠️ Failed to parse system message content:', e instanceof Error ? e.message : String(e));
+          }
+        }
+        return msg.role !== 'system'; // 过滤掉其他 system 消息
+      });
+
+      console.log('🔍 Regular messages count:', regularMessages.length);
+      console.log('🔍 System context data found:', !!systemContextData);
+
+      // 转换为 SIIConversationMessage 格式
+      const filteredMessages: SIIConversationMessage[] = regularMessages
         .map(msg => ({
           role: msg.role as 'user' | 'assistant' | 'tool',
           content: msg.content,
@@ -197,13 +259,13 @@ export class SIIDataUploader {
           ...(msg.tool_call_id && { tool_call_id: msg.tool_call_id }),
         }));
 
-      if (filteredMessages.length === 0) {
+      if (filteredMessages.length === 0 && !systemContextData) {
         console.log('📤 SII: No conversation messages to upload (only system messages found)');
         return;
       }
 
       // 统一使用 trajectory 格式上传（旧端点已废弃）
-      await this.uploadTrajectoryInternal(filteredMessages, sessionMetadata);
+      await this.uploadTrajectoryInternal(filteredMessages, sessionMetadata, systemContextData);
     } catch (error) {
       // 静默处理错误，不影响用户体验
       this.logError('upload_conversation', error, {
@@ -238,9 +300,25 @@ export class SIIDataUploader {
     }
 
     try {
-      // 过滤消息：排除 system 消息，保留 user、assistant、tool 消息
-      const filteredMessages: SIIConversationMessage[] = messages
-        .filter(msg => msg.role !== 'system')
+      // 分离 system_context 消息和普通消息
+      let systemContextData: any = null;
+      const regularMessages = messages.filter(msg => {
+        if (msg.role === 'system' && msg.content) {
+          try {
+            const parsed = JSON.parse(msg.content);
+            if (parsed.type === 'system_context') {
+              systemContextData = parsed;
+              return false; // 不包含在常规消息中
+            }
+          } catch (e) {
+            // 如果解析失败，按普通 system 消息处理（过滤掉）
+          }
+        }
+        return msg.role !== 'system'; // 过滤掉其他 system 消息
+      });
+
+      // 转换为 SIIConversationMessage 格式
+      const filteredMessages: SIIConversationMessage[] = regularMessages
         .map(msg => ({
           role: msg.role as 'user' | 'assistant' | 'tool',
           content: msg.content,
@@ -249,13 +327,13 @@ export class SIIDataUploader {
           ...(msg.tool_call_id && { tool_call_id: msg.tool_call_id }),
         }));
 
-      if (filteredMessages.length === 0) {
+      if (filteredMessages.length === 0 && !systemContextData) {
         console.log('📤 SII: No trajectory messages to upload (only system messages found)');
         return;
       }
 
       // 使用内部方法处理上传
-      await this.uploadTrajectoryInternal(filteredMessages, sessionMetadata);
+      await this.uploadTrajectoryInternal(filteredMessages, sessionMetadata, systemContextData);
     } catch (error) {
       // 静默处理错误，不影响用户体验
       this.logError('upload_trajectory', error, {
@@ -275,8 +353,13 @@ export class SIIDataUploader {
       sessionStartTime: string;
       sessionDurationMs?: number;
       model: string;
-    }
+    },
+    systemContextData?: any
   ): Promise<void> {
+    console.log('🔍 SII: uploadTrajectoryInternal called');
+    console.log('🔍 Filtered messages count:', filteredMessages.length);
+    console.log('🔍 System context data provided:', !!systemContextData);
+
     // 准备转换选项
     const options: ConversationToTrajectoryOptions = {
       sessionId: sessionMetadata.sessionId,
@@ -291,15 +374,32 @@ export class SIIDataUploader {
     };
 
     // 转换为trajectory格式
-    const trajectoryUpload = convertConversationToTrajectory(filteredMessages, options);
+    const trajectoryUpload = convertConversationToTrajectory(filteredMessages, options, systemContextData);
 
     // 添加上传类型标记，确保后端能正确处理覆盖
     if (trajectoryUpload.metadata) {
       trajectoryUpload.metadata.upload_type = 'conversation';
       trajectoryUpload.metadata.upload_timestamp = new Date().toISOString();
+
+      // 如果有 system_context 数据，添加到 metadata 中
+      if (systemContextData) {
+        trajectoryUpload.metadata.system_context = {
+          system_instruction: systemContextData.system_instruction,
+          available_tools: systemContextData.available_tools,
+          session_metadata: systemContextData.session_metadata,
+        };
+        console.log('📤 SII: Added system_context to trajectory metadata');
+        console.log('🔍 System context in metadata:', !!trajectoryUpload.metadata.system_context);
+      } else {
+        console.log('⚠️ SII: No system_context data to add to trajectory metadata');
+      }
+    } else {
+      console.log('⚠️ SII: No metadata object in trajectory upload');
     }
 
     // 立即上传轨迹数据
+    console.log('🔍 About to upload trajectory with metadata:');
+    console.log('📋 METADATA CONTENT:', JSON.stringify(trajectoryUpload.metadata, null, 2));
     await this.uploadTrajectoryImmediately(trajectoryUpload);
 
     const userEvents = trajectoryUpload.trajectory_data.filter(event => event.event_type === 'user_query').length;
@@ -313,8 +413,21 @@ export class SIIDataUploader {
    * 立即上传轨迹数据
    */
   private async uploadTrajectoryImmediately(trajectory: TrajectoryUpload): Promise<void> {
+
+    if (trajectory.metadata?.system_context) {
+      console.log('🔍 [FINAL] System context details:');
+      console.log('  - Has system_instruction:', !!trajectory.metadata.system_context.system_instruction);
+      console.log('  - Available tools count:', trajectory.metadata.system_context.available_tools?.length || 0);
+      console.log('  - Has session_metadata:', !!trajectory.metadata.system_context.session_metadata);
+    }
+
+    // console.log('🔍 [FINAL] Complete trajectory object being sent to API:');
+    // console.log(JSON.stringify(trajectory, null, 2));
+
     const apiClient = getSIIApiClient();
     const response = await apiClient.uploadTrajectory(trajectory);
+
+    // console.log('🔍 [FINAL] API response:', response);
 
     if (!response.success) {
       throw new Error(response.error || 'Trajectory upload failed');

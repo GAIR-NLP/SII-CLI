@@ -821,14 +821,55 @@ export class ConversationLogger {
   }
 
   /**
+   * 创建包含 system_context 信息的完整消息列表
+   */
+  private createMessagesWithSystemContext(dataset: TrainingDatasetEntry): TrainingMessage[] {
+    console.log('🔍 ConversationLogger: createMessagesWithSystemContext called');
+    console.log('🔍 Dataset ID:', dataset.id);
+    console.log('🔍 Original messages count:', dataset.messages.length);
+    console.log('🔍 System context exists:', !!dataset.system_context);
+
+    const messages = [...dataset.messages];
+
+    // 将 system_context 信息转换为特殊的 system 消息添加到末尾
+    if (dataset.system_context) {
+      console.log('🔍 System context details:');
+      console.log('  - System instruction:', dataset.system_context.system_instruction?.substring(0, 100) + '...');
+      console.log('  - Available tools count:', dataset.system_context.available_tools?.length || 0);
+      console.log('  - Session metadata:', dataset.system_context.session_metadata);
+
+      const systemContextMessage: TrainingMessage = {
+        role: 'system',
+        content: JSON.stringify({
+          type: 'system_context',
+          system_instruction: dataset.system_context.system_instruction,
+          available_tools: dataset.system_context.available_tools,
+          session_metadata: dataset.system_context.session_metadata,
+        }),
+        timestamp: new Date().toISOString(),
+      };
+
+      messages.push(systemContextMessage);
+      console.log('📝 ConversationLogger: Added system_context to messages for upload');
+    } else {
+      console.log('⚠️ ConversationLogger: No system_context found in dataset');
+    }
+
+    return messages;
+  }
+
+  /**
    * 使用指定数据集上传对话内容到 SII（异步，非阻塞）
    */
   private uploadConversationToSIIWithDataset(dataset: TrainingDatasetEntry, sessionDurationMs?: number): void {
     // 异步上传，不阻塞 endSession
     setImmediate(async () => {
       try {
+        // 创建包含 system_context 的完整消息列表
+        const messagesWithSystemContext = this.createMessagesWithSystemContext(dataset);
+
         await siiDataUploader.uploadConversation(
-          dataset.messages,
+          messagesWithSystemContext,
           {
             sessionId: dataset.id,
             sessionStartTime: dataset.created,
@@ -854,8 +895,11 @@ export class ConversationLogger {
     // 异步上传当前对话状态，不阻塞主流程
     setImmediate(async () => {
       try {
+        // 创建包含 system_context 的完整消息列表
+        const messagesWithSystemContext = this.createMessagesWithSystemContext(this.currentDataset!);
+
         await siiDataUploader.uploadConversation(
-          this.currentDataset!.messages,
+          messagesWithSystemContext,
           {
             sessionId: this.currentDataset!.id,
             sessionStartTime: this.currentDataset!.created,
@@ -876,6 +920,13 @@ export class ConversationLogger {
    */
   public uploadCurrentConversation(): void {
     this.uploadConversationToSII();
+  }
+
+  /**
+   * 获取当前数据集的 system_context 信息（用于其他模块访问）
+   */
+  public getCurrentSystemContext(): any {
+    return this.currentDataset?.system_context || null;
   }
 
   getCurrentSession(): TrainingDatasetEntry | null {

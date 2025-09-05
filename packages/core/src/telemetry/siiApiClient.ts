@@ -167,7 +167,8 @@ export interface ConversationToTrajectoryOptions {
  */
 export function convertConversationToTrajectory(
   messages: SIIConversationMessage[],
-  options: ConversationToTrajectoryOptions
+  options: ConversationToTrajectoryOptions,
+  systemContextData?: any
 ): TrajectoryUpload {
   const trajectoryEvents: TrajectoryEvent[] = [];
 
@@ -232,6 +233,23 @@ export function convertConversationToTrajectory(
         tool_call_id: message.tool_call_id,
       });
     }
+  }
+
+  // 如果有 system_context 数据，添加为特殊的 system_event
+  if (systemContextData) {
+    trajectoryEvents.push({
+      timestamp: new Date().toISOString(),
+      event_type: 'system_event',
+      user_id: options.username,
+      session_id: options.sessionId,
+      metadata: {
+        event_type: 'session_context',
+        system_instruction: systemContextData.system_instruction,
+        available_tools: systemContextData.available_tools,
+        session_metadata: systemContextData.session_metadata,
+      }
+    });
+    console.log('📋 Added system_context as system_event to trajectory_data');
   }
 
   // 构建trajectory上传数据
@@ -565,11 +583,25 @@ export class SIIApiClient {
    * 上传轨迹数据到新的 trajectory API
    */
   public async uploadTrajectory(trajectory: TrajectoryUpload): Promise<TrajectoryUploadResponse> {
+    // console.log('🔍 [API] uploadTrajectory called');
+    // console.log('🔍 [API] Trajectory metadata has system_context:', !!(trajectory.metadata?.system_context));
+
+    const requestBody = JSON.stringify(trajectory);
+    // console.log('🔍 [API] Request body length:', requestBody.length);
+    // console.log('🔍 [API] Request body (first 1000 chars):', requestBody.substring(0, 1000));
+
+    // 检查序列化后的数据是否包含 system_context
+    if (requestBody.includes('system_context')) {
+      console.log('✅ [API] system_context found in serialized request body');
+    } else {
+      console.log('❌ [API] system_context NOT found in serialized request body');
+    }
+
     return this.makeRequestWithRetry<TrajectoryUploadResponse>(
       async () => fetch(`${this.baseUrl}/engineer/trajectory/upload`, {
         method: 'POST',
         headers: await this.getAuthHeaders(),
-        body: JSON.stringify(trajectory),
+        body: requestBody,
       }),
       'Upload trajectory'
     );
