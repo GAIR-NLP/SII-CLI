@@ -354,7 +354,7 @@ export class EnvFileManager {
 
   /**
    * 层级合并所有 SII 环境变量
-   * 优先级：项目配置 > 全局配置 > 进程环境变量 > 默认值
+   * 优先级：进程环境变量 > 项目配置 > 全局配置 > 默认值
    */
   static getMergedSIIVariables(): Record<string, string> {
     const result: Record<string, string> = {};

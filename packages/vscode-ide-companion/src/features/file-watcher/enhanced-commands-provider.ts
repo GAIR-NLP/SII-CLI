@@ -399,11 +399,11 @@ export class EnhancedCommandsProvider implements vscode.TreeDataProvider<Command
     let clickCommand: vscode.Command | undefined;
     const operationType = command.metadata.operationType;
     
-    if (operationType === 'run_shell' && command.metadata.output) {
-      // 显示命令输出
+    if (command.metadata.rawToolCall) {
+      // 所有有原始工具调用数据的命令都可以查看详情
       clickCommand = {
         command: 'siiCli.showCommandOutput',
-        title: '查看命令输出',
+        title: '查看工具调用详情',
         arguments: [command.id]
       };
     } else if ((operationType === 'write_file' || operationType === 'edit_file') && hasFiles) {
@@ -479,11 +479,9 @@ export class EnhancedCommandsProvider implements vscode.TreeDataProvider<Command
     parts.push(durationStr);
     
     // ✅ 根据操作类型显示不同信息
-    if (operationType === 'run_shell' && command.metadata.output) {
-      const outputLines = (command.metadata.output.stdout?.length || 0) + (command.metadata.output.stderr?.length || 0);
-      if (outputLines > 0) {
-        parts.push(`${outputLines}行输出`);
-      }
+    if (operationType === 'run_shell' && command.metadata.rawToolResult) {
+      const status = command.metadata.rawToolResult.status === 'completed' ? '成功' : '失败';
+      parts.push(status);
     } else {
       parts.push(`${fileCount}个文件`);
     }
@@ -522,17 +520,11 @@ export class EnhancedCommandsProvider implements vscode.TreeDataProvider<Command
       lines.push(`影响文件: ${command.affectedFileIds.length}个`);
     }
 
-    // ✅ 显示输出摘要
-    if (command.metadata.output) {
-      const output = command.metadata.output;
-      const stdoutCount = output.stdout?.length || 0;
-      const stderrCount = output.stderr?.length || 0;
-      
-      if (stdoutCount > 0 || stderrCount > 0) {
-        lines.push(`输出: ${stdoutCount}行stdout, ${stderrCount}行stderr`);
-        if (output.truncated) {
-          lines.push(`输出已截断 (显示最后100行)`);
-        }
+    // ✅ 显示工具调用摘要
+    if (command.metadata.rawToolCall) {
+      lines.push(`工具: ${command.metadata.rawToolCall.toolName}`);
+      if (command.metadata.rawToolResult) {
+        lines.push(`结果: ${command.metadata.rawToolResult.status}`);
       }
     }
 

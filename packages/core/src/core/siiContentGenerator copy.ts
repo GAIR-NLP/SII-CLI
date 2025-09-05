@@ -17,6 +17,7 @@ import {
 } from '@google/genai';
 import OpenAI from 'openai';
 import { Config } from '../config/config.js';
+import { SII_ENV_DEFAULTS } from '../config/defaults.js';
 import { conversationLogger } from '../telemetry/conversationLogger.js';
 import { logApiResponse } from '../telemetry/loggers.js';
 import { ApiResponseEvent } from '../telemetry/types.js';
@@ -26,7 +27,6 @@ import {
   createConsoleNotificationHandler,
 } from '../types/notifications.js';
 import { ContentGenerator } from './contentGenerator.js';
-import { SII_ENV_DEFAULTS } from '../config/defaults.js';
 
 // OpenAI API type definitions for logging compatibility
 interface OpenAIToolCall {
@@ -326,40 +326,87 @@ export class SIIContentGenerator
         };
       }
 
-      // Test token validity by calling a lightweight chat completions endpoint
-      // Note: /auth/me is not allowed, so we use the engineer chat endpoint with minimal request
+      // Check token validity and account balance using the token-info endpoint
       const response = await fetch(
-        `${this.siiBaseUrl}/engineer/v1/chat/completions`,
+        `${this.siiBaseUrl}/auth/user/token-info`,
         {
-          method: 'POST',
+          method: 'GET',
           headers: {
             Authorization: `Bearer ${currentToken}`,
-            'Content-Type': 'application/json',
           },
-          body: JSON.stringify({
-            model: this.model, // 使用实际配置的模型而不是硬编码
-            messages: [{ role: 'user', content: 'test' }],
-            max_tokens: 1,
-          }),
         },
       );
 
       if (response.ok) {
-        // Since we can't access /auth/me, extract username from environment
-        const username = process.env.SII_USERNAME || 'Unknown';
-        return {
-          isAuthenticated: true,
-          method: 'SII',
-          username,
-          connectionStatus: 'connected',
-          lastChecked: new Date(),
-          serviceInfo: {
-            baseUrl: this.siiBaseUrl,
-            model: this.model,
-          },
-        };
+        try {
+          const tokenInfo = await response.json();
+
+          // Check if the response has the expected structure
+          if (tokenInfo.status === 'success' && tokenInfo.data) {
+            const data = tokenInfo.data;
+            const totalAvailable = data.total_available || 0;
+            const username = data.username || process.env.SII_USERNAME || 'Unknown';
+
+            // Check if account has sufficient balance
+            if (totalAvailable > 0) {
+              return {
+                isAuthenticated: true,
+                method: 'SII',
+                username,
+                connectionStatus: 'connected',
+                lastChecked: new Date(),
+                serviceInfo: {
+                  baseUrl: this.siiBaseUrl,
+                  model: this.model,
+                  balance: totalAvailable,
+                  userLevel: data.user_level,
+                  tokenRemaining: data.token_remaining,
+                },
+              };
+            } else {
+              return {
+                isAuthenticated: false,
+                method: 'SII',
+                username,
+                connectionStatus: 'failed',
+                error: 'Account balance insufficient (total_available: 0)',
+                lastChecked: new Date(),
+                serviceInfo: {
+                  baseUrl: this.siiBaseUrl,
+                  model: this.model,
+                  balance: totalAvailable,
+                  userLevel: data.user_level,
+                },
+              };
+            }
+          } else {
+            return {
+              isAuthenticated: false,
+              method: 'SII',
+              connectionStatus: 'failed',
+              error: 'Invalid token info response format',
+              lastChecked: new Date(),
+              serviceInfo: {
+                baseUrl: this.siiBaseUrl,
+                model: this.model,
+              },
+            };
+          }
+        } catch (parseError) {
+          return {
+            isAuthenticated: false,
+            method: 'SII',
+            connectionStatus: 'failed',
+            error: 'Failed to parse token info response',
+            lastChecked: new Date(),
+            serviceInfo: {
+              baseUrl: this.siiBaseUrl,
+              model: this.model,
+            },
+          };
+        }
       } else {
-        let errorMessage = `Authentication check failed (${response.status})`;
+        let errorMessage = `Token info check failed (${response.status})`;
         try {
           const errorData = await response.json();
           errorMessage = errorData.detail || errorData.message || errorMessage;

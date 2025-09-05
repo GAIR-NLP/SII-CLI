@@ -248,6 +248,85 @@ export async function activate(context: vscode.ExtensionContext) {
         vscode.window.showErrorMessage(`Diagnostic failed: ${errorMsg}`);
       }
     }),
+
+    // 注册命令输出查看命令
+    vscode.commands.registerCommand('siiCli.showCommandOutput', async (commandId: string) => {
+      try {
+        if (!fileWatcherManager) {
+          vscode.window.showErrorMessage('File watcher manager not available');
+          return;
+        }
+
+        // 从ActivityStore获取命令数据
+        const activityStore = (fileWatcherManager as any).activityStore;
+        if (!activityStore) {
+          vscode.window.showErrorMessage('Activity store not available');
+          return;
+        }
+        const command = activityStore.getCommand(commandId);
+        if (!command) {
+          vscode.window.showErrorMessage(`Command not found: ${commandId}`);
+          return;
+        }
+
+        // 提取信息
+        const duration = command.endedAt ? command.endedAt - command.startedAt : 0;
+        const rawToolCall = command.metadata.rawToolCall;
+        const rawToolResult = command.metadata.rawToolResult;
+
+        // 创建完整的工具调用信息文档
+        const sections = [
+          `=== COMMAND OVERVIEW ===`,
+          `Display Text: ${command.text}`,
+          `Status: ${command.status}`,
+          `Duration: ${duration}ms`,
+          `Started: ${new Date(command.startedAt).toLocaleString()}`,
+          command.endedAt ? `Ended: ${new Date(command.endedAt).toLocaleString()}` : '',
+          ``
+        ];
+
+        if (rawToolCall) {
+          sections.push(
+            `=== TOOL CALL DETAILS ===`,
+            `Tool Name: ${rawToolCall.toolName}`,
+            `Call ID: ${rawToolCall.callId}`,
+            `Parameters:`,
+            JSON.stringify(rawToolCall.parameters, null, 2),
+            ``
+          );
+        }
+
+        if (rawToolResult) {
+          sections.push(
+            `=== TOOL RESULT ===`,
+            `Status: ${rawToolResult.status}`,
+            rawToolResult.error ? `Error: ${rawToolResult.error}` : '',
+            `Result:`,
+            JSON.stringify(rawToolResult.result, null, 2),
+            ``
+          );
+        }
+
+        const outputContent = sections.filter(s => s !== '').join('\n');
+
+        // 创建虚拟文档并显示
+        const doc = await vscode.workspace.openTextDocument({
+          content: outputContent,
+          language: 'json'
+        });
+        
+        await vscode.window.showTextDocument(doc, {
+          preview: true,
+          viewColumn: vscode.ViewColumn.Beside
+        });
+
+        log(`✅ Showed command output for: ${commandId}`);
+      } catch (error) {
+        const errorMsg = error instanceof Error ? error.message : String(error);
+        log(`❌ Failed to show command output: ${errorMsg}`);
+        vscode.window.showErrorMessage(`Failed to show command output: ${errorMsg}`);
+      }
+    }),
     
     // 注册原有命令（保持向后兼容）
     vscode.commands.registerCommand('sii-cli.runSIICli', () => {

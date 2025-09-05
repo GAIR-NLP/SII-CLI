@@ -9,7 +9,6 @@ import { describe, expect, it } from 'vitest';
 import {
   AgentConfigurationError,
   AgentToolParams,
-  AgentToolSchema,
   ResourceLimitExceededError,
   SubAgentConfig,
   SubAgentExecutionError,
@@ -222,75 +221,5 @@ describe('AgentTool Types', () => {
     });
   });
 
-  describe('AgentToolSchema', () => {
-    it('should have correct structure and properties', () => {
-      expect(AgentToolSchema.type).toBe(Type.OBJECT);
-      expect(AgentToolSchema.properties).toBeDefined();
-      expect(AgentToolSchema.required).toEqual(['agentType', 'task']);
-    });
-
-    it('should define agentType property correctly', () => {
-      const agentTypeProp = AgentToolSchema.properties?.agentType;
-      expect(agentTypeProp).toBeDefined();
-      expect(agentTypeProp?.type).toBe(Type.STRING);
-      expect(agentTypeProp?.enum).toEqual(['file-analyst', 'research-agent', 'code-writer', 'shell-executor']);
-      expect(agentTypeProp?.description).toContain('Type of sub-agent to create');
-    });
-
-    it('should define task property correctly', () => {
-      const taskProp = AgentToolSchema.properties?.task;
-      expect(taskProp).toBeDefined();
-      expect(taskProp?.type).toBe(Type.STRING);
-      expect(taskProp?.description).toContain('Specific task for the sub-agent');
-    });
-
-    it('should define context property with correct enum and default', () => {
-      const contextProp = AgentToolSchema.properties?.context;
-      expect(contextProp).toBeDefined();
-      expect(contextProp?.type).toBe(Type.STRING);
-      expect(contextProp?.enum).toEqual(['full', 'partial', 'minimal']);
-      expect(contextProp?.default).toBe('partial');
-    });
-
-    it('should define maxTurns property with correct constraints', () => {
-      const maxTurnsProp = AgentToolSchema.properties?.maxTurns;
-      expect(maxTurnsProp).toBeDefined();
-      expect(maxTurnsProp?.type).toBe(Type.INTEGER);
-      expect(maxTurnsProp?.minimum).toBe(1);
-      expect(maxTurnsProp?.maximum).toBe(50);
-      expect(maxTurnsProp?.default).toBe(15);
-    });
-
-    it('should define timeoutMs property with correct constraints', () => {
-      const timeoutProp = AgentToolSchema.properties?.timeoutMs;
-      expect(timeoutProp).toBeDefined();
-      expect(timeoutProp?.type).toBe(Type.INTEGER);
-      expect(timeoutProp?.minimum).toBe(30000);  // 30 seconds
-      expect(timeoutProp?.maximum).toBe(1800000); // 30 minutes
-      expect(timeoutProp?.default).toBe(300000);  // 5 minutes
-    });
-
-    it('should define priority property with correct enum and default', () => {
-      const priorityProp = AgentToolSchema.properties?.priority;
-      expect(priorityProp).toBeDefined();
-      expect(priorityProp?.type).toBe(Type.STRING);
-      expect(priorityProp?.enum).toEqual(['high', 'normal', 'low']);
-      expect(priorityProp?.default).toBe('normal');
-    });
-
-    it('should have all optional properties except required ones', () => {
-      const properties = AgentToolSchema.properties;
-      expect(properties).toBeDefined();
-
-      // Required properties
-      expect(AgentToolSchema.required).toContain('agentType');
-      expect(AgentToolSchema.required).toContain('task');
-
-      // Optional properties should have defaults or be truly optional
-      expect(properties?.context?.default).toBeDefined();
-      expect(properties?.maxTurns?.default).toBeDefined();
-      expect(properties?.timeoutMs?.default).toBeDefined();
-      expect(properties?.priority?.default).toBeDefined();
-    });
-  });
+  // NOTE: AgentToolSchema tests removed - schema is now dynamically generated in AgentTool class
 });

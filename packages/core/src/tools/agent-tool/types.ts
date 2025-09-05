@@ -318,47 +318,5 @@ export class ResourceLimitExceededError extends Error {
   }
 }
 
-/**
- * Schema for AgentTool parameters following Google Gemini schema format
- */
-export const AgentToolSchema: Schema = {
-  type: Type.OBJECT,
-  properties: {
-    agentType: {
-      type: Type.STRING,
-      description: 'Type of sub-agent to create (e.g., "file-analyst", "research-agent", "code-writer", "shell-executor")',
-      enum: ['file-analyst', 'research-agent', 'code-writer', 'shell-executor']
-    },
-    task: {
-      type: Type.STRING,
-      description: 'Specific task for the sub-agent to complete. Be clear and detailed about what you want the sub-agent to accomplish.'
-    },
-    context: {
-      type: Type.STRING,
-      description: 'Level of context sharing with sub-agent. "partial" shares relevant context, "full" shares complete conversation, "minimal" shares only the task.',
-      enum: ['full', 'partial', 'minimal'],
-      default: 'partial'
-    },
-    maxTurns: {
-      type: Type.INTEGER,
-      description: 'Maximum conversation turns for the sub-agent. Higher values allow more complex tasks but use more resources.',
-      minimum: 1,
-      maximum: 50,
-      default: 15
-    },
-    timeoutMs: {
-      type: Type.INTEGER,
-      description: 'Timeout in milliseconds for sub-agent execution. Longer timeouts allow more complex tasks.',
-      minimum: 30000,  // 30 seconds
-      maximum: 1800000, // 30 minutes
-      default: 300000   // 5 minutes
-    },
-    priority: {
-      type: Type.STRING,
-      description: 'Priority level for resource allocation. Higher priority agents get more resources.',
-      enum: ['high', 'normal', 'low'],
-      default: 'normal'
-    }
-  },
-  required: ['agentType', 'task']
-};
+// NOTE: AgentToolSchema is now dynamically generated in AgentTool class
+// This removes the hardcoded schema that prevented discovery of new agent types

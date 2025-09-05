@@ -1,41 +1,68 @@
-# SII Cli Companion
+# SII CLI VSCode Companion
 
-The SII Cli Companion extension seamlessly integrates [SII Cli](https://github.com/GAIR-NLP/sii-cli) into your VS Code environment. This integration enables SII Cli to access active information like your open files.
+A VSCode extension that provides comprehensive IDE environment awareness for CLI tools, featuring complete command execution tracking and file change monitoring.
 
-# Features
+## Core Features
 
-## Core Integration
-- **Open Editor File Context**: SII Cli gains awareness of the files you have open in your editor, providing it with a richer understanding of your project's structure and content.
+### 📋 Command History Tracking
+- **Real-time Command Recording**: Captures all CLI tool invocations with execution status
+- **Multi-Session Support**: Handles concurrent CLI sessions with independent operation tracking
+- **Execution Lifecycle Monitoring**: Tracks complete tool call lifecycle (awaiting approval, executing, completed, failed)
+- **Session Management**: Organizes command history by session, with access to closed session history
 
-- **Selection Context**: SII Cli can easily access your cursor's position and selected text within the editor, giving it valuable context directly from your current work.
+### 📄 File Change Monitoring  
+- **Precise Change Tracking**: Records all file system modifications made by CLI tools
+- **Operation Attribution**: Links file changes to specific commands that caused them
+- **Integrated Diff Viewer**: Quick access to VSCode's built-in diff view for before/after comparison
+- **Modification Timeline**: Complete file change history with chronological browsing
 
-## File Change Monitoring (New!)
-- **Real-time File Watching**: Monitor file changes made by SII CLI and other tools
-- **Visual Diff Viewer**: Automatically compare original vs modified files with side-by-side diff view
-- **Change History**: Track and browse file modification history
-- **Smart Filtering**: Configurable patterns to exclude node_modules, logs, and other irrelevant files
-- **Tree View Integration**: Browse file changes directly in VS Code's Explorer panel
-- **Export/Import**: Save and restore change history for analysis
+### 🔗 IDE Environment Integration
+- **Auto-Discovery**: CLI automatically detects and connects to VSCode environment
+- **Port Communication**: Seamless CLI-IDE communication via `.sii/ide-port` discovery
+- **Session Synchronization**: Real-time synchronization of CLI session states with IDE
+- **Workspace Awareness**: Automatic project root and working directory detection
 
-## Tree View Features
-- **File Changes Panel**: Dedicated panel showing all monitored file changes
-- **Grouping Options**: Group changes by file or show chronologically
-- **Quick Actions**: Right-click to open diffs, clear history, export data
-- **Status Indicators**: Visual icons showing file creation, modification, and deletion
+## Interface Components
 
-## Commands
-- `SII CLI: Show File Changes` - Display comprehensive file change summary
-- `SII CLI: Clear Change History` - Reset all change tracking
-- `SII CLI: Toggle File Watcher` - Enable/disable monitoring
-- `SII CLI: Export History` - Save change history to JSON file
+### Session Management Panel
+- **Multi-Session View**: Display all CLI sessions (active/closed) with status indicators
+- **Quick Session Switching**: One-click switching between different session views
+- **Session Statistics**: Clear visibility into session activity and command counts
 
-# Requirements
+### Command History Panel
+- **Operation Timeline**: Chronological display of all command executions
+- **Status Visualization**: Distinct icons for different command execution states
+- **Session Filtering**: Filter command history by specific sessions
 
-To use this extension, you'll need:
+### File Changes Panel
+- **Change Inventory**: Real-time display of all file system modifications
+- **Command Attribution**: Shows which specific command caused each file change
+- **Quick Diff Access**: Right-click to open file comparison views
 
+---
+
+*Powered by advanced tools from [Deep Cognition](https://www.opensii.ai/backend) - your cognitive partner for cutting-edge development workflows.*
+
+# Installation & Usage
+
+## Requirements
 - VS Code version 1.101.0 or newer
-- SII Cli (installed separately) running within the VS Code integrated terminal
+- SII CLI tools (compatible CLI environment)
 
-# Terms of Service and Privacy Notice
+## Quick Start
+1. Install the extension from VS Code Marketplace
+2. Launch your CLI in VS Code's integrated terminal
+3. The extension automatically detects and connects to your CLI environment
+4. Start using CLI tools - all operations are automatically tracked in the side panels
 
-By installing this extension, you agree to the [Terms of Service](https://github.com/GAIR-NLP/sii-cli/blob/main/docs/tos-privacy.md).
+## Key Commands
+- **View Command History**: Browse all CLI tool executions by session
+- **Monitor File Changes**: Track file modifications with diff comparison
+- **Session Management**: Switch between multiple concurrent CLI sessions
+- **Export History**: Save operation logs for analysis and review
+
+---
+
+## About Deep Cognition
+
+This extension leverages advanced tools from [Deep Cognition](https://www.opensii.ai/backend), a cognitive computing platform designed to enhance developer workflows with cutting-edge AI capabilities. Deep Cognition serves as your intelligent development partner, providing sophisticated tools and insights to accelerate your coding journey.
