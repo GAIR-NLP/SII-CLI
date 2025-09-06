@@ -5,12 +5,12 @@
  */
 
 import {
-  AuthType,
-  BugCommandSettings,
-  GEMINI_CONFIG_DIR as GEMINI_DIR,
-  getErrorMessage,
-  MCPServerConfig,
-  TelemetrySettings,
+    AuthType,
+    BugCommandSettings,
+    GEMINI_CONFIG_DIR as GEMINI_DIR,
+    getErrorMessage,
+    MCPServerConfig,
+    TelemetrySettings,
 } from '@gair/sii-cli-core';
 import * as dotenv from 'dotenv';
 import * as fs from 'fs';
@@ -314,29 +314,38 @@ export function loadEnvironment(): void {
 /**
  * 加载所有可能的 SII .env 文件并同步到 process.env
  * 确保新创建的 .env 文件能被立即识别
+ *
+ * 优先级策略：
+ * 1. 全局配置 (~/.sii/.env) - 先加载作为基础配置
+ * 2. 项目配置 (./.sii/.env) - 后加载，覆盖全局配置
+ * 3. 运行时环境变量 - 最高优先级，不被覆盖
  */
 function loadSIIEnvironmentFiles(): void {
   try {
     // 使用静态导入，避免在打包后的可执行文件中运行时通过 require 查找模块失败
-    // （之前使用 createRequire + require 在 Bun 打包时会导致从可执行文件路径解析包失败）
     const pathModule = path;
     const fsModule = fs;
     const dotenvModule = dotenv;
 
-    // 按优先级查找多个 .env 文件
+    // 按优先级查找多个 .env 文件（注意：顺序很重要）
     const envPaths = [
-      // 1. 项目级配置
-      pathModule.join(process.cwd(), '.sii', '.env'),
-      // 2. 全局配置
-      pathModule.join(homedir(), '.sii', '.env')
+      // 1. 全局配置（先加载，优先级低）
+      pathModule.join(homedir(), '.sii', '.env'),
+      // 2. 项目级配置（后加载，优先级高）
+      pathModule.join(process.cwd(), '.sii', '.env')
     ];
 
+    // 记录运行时已存在的 SII 环境变量（这些具有最高优先级）
+    const runtimeSIIVars = new Set(
+      Object.keys(process.env).filter(key => key.startsWith('SII_'))
+    );
+
     let loadedCount = 0;
+    const allLoadedVars = new Set<string>();
 
     for (const siiEnvPath of envPaths) {
       if (fsModule.existsSync(siiEnvPath)) {
         loadedCount++;
-        // console.log(`[DEBUG] Loading SII .env file: ${siiEnvPath}`);
 
         // 在打包版本中禁用 dotenv 的所有输出
         if (process.env.BUNDLED === 'true') {
@@ -347,7 +356,7 @@ function loadSIIEnvironmentFiles(): void {
           const result = dotenvModule.config({
             path: siiEnvPath,
             quiet: true,
-            override: false  // 不覆盖已存在的环境变量
+            override: true  // 允许覆盖，但我们手动控制优先级
           });
 
           // 恢复 console.log
@@ -356,11 +365,12 @@ function loadSIIEnvironmentFiles(): void {
           if (result.error) {
             console.warn(`[WARN] Failed to load SII .env file: ${result.error.message}`);
           } else {
-            // 手动确保变量被设置到 process.env（防止 dotenv 问题）
+            // 手动控制变量设置，保护运行时环境变量
             if (result.parsed) {
               Object.entries(result.parsed).forEach(([key, value]) => {
-                if (key.startsWith('SII_') && !process.env[key]) {
+                if (key.startsWith('SII_') && !runtimeSIIVars.has(key)) {
                   process.env[key] = value;
+                  allLoadedVars.add(key);
                 }
               });
             }
@@ -370,22 +380,26 @@ function loadSIIEnvironmentFiles(): void {
           const result = dotenvModule.config({
             path: siiEnvPath,
             quiet: true,
-            override: false  // 不覆盖已存在的环境变量
+            override: true  // 允许覆盖，但我们手动控制优先级
           });
 
           if (result.error) {
             console.warn(`[WARN] Failed to load SII .env file: ${result.error.message}`);
           } else {
-            const loadedVars = Object.keys(result.parsed || {}).filter(key => key.startsWith('SII_'));
-            console.log(`[INFO] Loaded ${loadedVars.length} SII variables from ${siiEnvPath}`);
-
-            // 手动确保变量被设置到 process.env（防止 dotenv 问题）
+            // 手动控制变量设置，保护运行时环境变量
             if (result.parsed) {
+              const newVars: string[] = [];
               Object.entries(result.parsed).forEach(([key, value]) => {
-                if (key.startsWith('SII_') && !process.env[key]) {
+                if (key.startsWith('SII_') && !runtimeSIIVars.has(key)) {
                   process.env[key] = value;
+                  allLoadedVars.add(key);
+                  newVars.push(key);
                 }
               });
+
+              if (newVars.length > 0) {
+                console.log(`[INFO] Loaded ${newVars.length} SII variables from ${siiEnvPath}: ${newVars.join(', ')}`);
+              }
             }
           }
         }

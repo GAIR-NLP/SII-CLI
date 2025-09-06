@@ -18,6 +18,7 @@ export * from './config/defaults.js';
 export * from './config/envFileManager.js';
 export * from './config/environmentHandler.js';
 export * from './config/firstTimeSetupGuide.js';
+export * from './config/globalConfigManager.js';
 export * from './config/siiEnvironmentManager.js';
 
 // Export Core Logic
@@ -72,6 +73,7 @@ export { checkNextSpeaker } from './utils/nextSpeakerChecker.js';
 export * from './ide/file-change-notifier.js';
 export * from './ide/ide-client.js';
 export * from './ide/ideContext.js';
+export * from './ide/idePortManager.js';
 export * from './ide/tool-call-notifier.js';
 
 // Export Shell Execution Service

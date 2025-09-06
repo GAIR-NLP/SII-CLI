@@ -217,6 +217,7 @@ export class ConversationLogger {
   private logDir: string;
   private currentLogFile: string | null = null;
   private sessionStartTime: number = 0;
+  private processedDuplicatePairs = new Set<string>(); // 跟踪已处理的重复消息对，防止重复处理
 
   constructor(config: Config) {
     this.config = config;
@@ -330,6 +331,11 @@ export class ConversationLogger {
         '📝 ConversationLogger: No active session, cannot log message',
       );
       return;
+    }
+
+    // 如果是带tool_calls的assistant消息，在添加前检查并移除重复的普通assistant消息
+    if (role === 'assistant' && metadata?.tool_calls && metadata.tool_calls.length > 0) {
+      this.removeDuplicateAssistantMessage(content || '');
     }
 
     // 验证内容质量，防止记录原始JSON数组
@@ -460,6 +466,130 @@ export class ConversationLogger {
   }
 
   /**
+   * 检测并移除重复的assistant消息（仅在非交互式场景下）
+   * 针对"普通assistant + assistant(with tool_calls)"的重复问题
+   */
+  private removeDuplicateAssistantMessage(newAssistantContent: string): void {
+    // 只在启用去重且有消息的情况下执行
+    if (!this.isDuplicationRemovalEnabled()) {
+      console.debug('🔍 ConversationLogger: Deduplication disabled, skipping check');
+      return;
+    }
+
+    if (!this.currentDataset?.messages.length) {
+      console.debug('🔍 ConversationLogger: No existing messages, skipping deduplication');
+      return;
+    }
+
+    const messages = this.currentDataset.messages;
+    const lastMessage = messages[messages.length - 1];
+
+    console.debug(`🔍 ConversationLogger: Checking for duplicate assistant message. Last message role: ${lastMessage?.role}, has tool_calls: ${!!(lastMessage as any)?.tool_calls?.length}`);
+
+    // 检查最后一条消息是否是assistant消息
+    if (lastMessage?.role !== 'assistant') {
+      console.debug('🔍 ConversationLogger: Last message is not assistant, skipping deduplication');
+      return;
+    }
+
+    // 比较内容是否重复（忽略空白字符差异）
+    const lastContent = (lastMessage.content || '').trim();
+    const newContent = newAssistantContent.trim();
+
+    console.debug(`🔍 ConversationLogger: Comparing contents - Last: "${lastContent.substring(0, 50)}...", New: "${newContent.substring(0, 50)}..."`);
+
+    if (!lastContent || !newContent || lastContent !== newContent) {
+      console.debug('🔍 ConversationLogger: Contents do not match, skipping deduplication');
+      return;
+    }
+
+    // 检查是否已经处理过这对消息（防止重复处理）
+    const pairKey = `${messages.length - 1}_${lastContent.substring(0, 50)}`;
+    if (this.processedDuplicatePairs.has(pairKey)) {
+      console.debug('🔍 ConversationLogger: Already processed this pair, skipping');
+      return;
+    }
+
+    // 检查前一条消息是否有tool_calls（如果有，说明不是重复问题）
+    if (lastMessage.tool_calls && lastMessage.tool_calls.length > 0) {
+      console.debug('🔍 ConversationLogger: Last message has tool_calls, not a duplicate issue');
+      return;
+    }
+
+    // 移除重复的前一条assistant消息
+    console.log(`🧹 ConversationLogger: REMOVING duplicate assistant message: "${lastContent.substring(0, 100)}..."`);
+    messages.pop();
+    this.processedDuplicatePairs.add(pairKey);
+
+    // 更新统计信息
+    this.currentDataset.statistics.total_messages--;
+    this.currentDataset.statistics.assistant_messages--;
+
+    console.log(
+      `✅ ConversationLogger: Successfully removed duplicate assistant message. Remaining messages: ${messages.length}`
+    );
+  }
+
+  /**
+   * 检查是否启用重复消息移除功能
+   * 自动检测合成场景或通过环境变量手动控制
+   */
+  private isDuplicationRemovalEnabled(): boolean {
+    // 手动环境变量控制（优先级最高）
+    const manualEnabled = process.env.SII_ENABLE_ASSISTANT_DEDUPLICATION === 'true';
+    const manualDisabled = process.env.SII_ENABLE_ASSISTANT_DEDUPLICATION === 'false';
+
+    if (manualEnabled) {
+      console.debug('🔍 ConversationLogger: Deduplication manually enabled via environment variable');
+      return true;
+    }
+
+    if (manualDisabled) {
+      console.debug('🔍 ConversationLogger: Deduplication manually disabled via environment variable');
+      return false;
+    }
+
+    // 自动检测合成场景
+    const autoEnabled = this.isAutoSynthesisMode();
+    if (autoEnabled) {
+      console.debug('🔍 ConversationLogger: Deduplication auto-enabled for synthesis mode');
+    } else {
+      console.debug('🔍 ConversationLogger: Deduplication disabled (not in synthesis mode)');
+    }
+
+    return autoEnabled;
+  }
+
+  /**
+   * 检测是否在自动合成模式下
+   * 通过session_id和system_instruction等标识符判断
+   */
+  private isAutoSynthesisMode(): boolean {
+    if (!this.currentDataset) {
+      return false;
+    }
+
+    // 检查session_id是否包含synthesis标识
+    const sessionId = this.currentDataset.id;
+    if (sessionId && sessionId.includes('synthesis')) {
+      return true;
+    }
+
+    // 检查system_instruction是否包含自动合成相关内容
+    const systemMessages = this.currentDataset.messages.filter(msg => msg.role === 'system');
+    for (const msg of systemMessages) {
+      const content = msg.content || '';
+      if (content.includes('automatic code synthesis') ||
+          content.includes('synthesis_start') ||
+          content.includes('synthesis_end')) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  /**
    * Records a complete tool call sequence in OpenAI training format
    * This ensures proper assistant -> tool message pairing
    */
@@ -514,6 +644,9 @@ export class ConversationLogger {
     for (const toolCall of toolCalls) {
       toolCallCoordinator.markToolCallRecorded(toolCall.id);
     }
+
+    // 在记录带tool_calls的assistant消息前，检查并移除重复的普通assistant消息
+    this.removeDuplicateAssistantMessage(assistantContent);
 
     // Record assistant message with tool_calls
     this.addMessage('assistant', assistantContent, {

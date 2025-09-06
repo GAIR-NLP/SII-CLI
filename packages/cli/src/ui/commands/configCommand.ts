@@ -1842,5 +1842,120 @@ export const configCommand: SlashCommand = {
         }
       },
     },
+    {
+      name: 'ide-port',
+      description: 'Manage IDE port configuration. Usage: /config ide-port [status|set <port>|migrate]',
+      kind: CommandKind.BUILT_IN,
+      action: async (context, args) => {
+        try {
+          const { IdePortManager } = await import('@gair/sii-cli-core');
+
+          if (!args || args.length === 0 || args[0] === 'status') {
+            // 显示 IDE 端口状态
+            const statusReport = await IdePortManager.generateStatusReport();
+            context.ui.addItem(
+              {
+                type: MessageType.INFO,
+                text: statusReport,
+              },
+              Date.now(),
+            );
+          } else if (args[0] === 'set' && args[1]) {
+            // 设置 IDE 端口
+            const port = parseInt(args[1], 10);
+            const validation = IdePortManager.validatePort(port);
+
+            if (!validation.valid) {
+              context.ui.addItem(
+                {
+                  type: MessageType.ERROR,
+                  text: `❌ 端口验证失败: ${validation.message}`,
+                },
+                Date.now(),
+              );
+              return;
+            }
+
+            const isGlobal = args.includes('--global') || args.includes('-g');
+            const level = isGlobal ? 'global' : 'project';
+
+            const filePath = IdePortManager.setIdePort(port, level);
+
+            let message = `✅ IDE 端口已设置为 ${port} (${level})\n`;
+            message += `📂 配置文件: ${filePath}\n`;
+
+            if (validation.message) {
+              message += `💡 ${validation.message}\n`;
+            }
+
+            context.ui.addItem(
+              {
+                type: MessageType.INFO,
+                text: message,
+              },
+              Date.now(),
+            );
+          } else if (args[0] === 'migrate') {
+            // 迁移 IDE 端口配置到全局
+            const migrationResult = IdePortManager.migrateToGlobal();
+
+            if (migrationResult.success) {
+              let message = '✅ IDE 端口配置迁移成功！\n';
+              message += `📂 全局配置文件: ${migrationResult.globalPath}\n`;
+
+              context.ui.addItem(
+                {
+                  type: MessageType.INFO,
+                  text: message,
+                },
+                Date.now(),
+              );
+            } else {
+              context.ui.addItem(
+                {
+                  type: MessageType.ERROR,
+                  text: `❌ 迁移失败: ${migrationResult.error}`,
+                },
+                Date.now(),
+              );
+            }
+          } else {
+            // 显示使用帮助
+            const helpMessage = `
+🔧 IDE 端口配置管理
+
+用法:
+  /config ide-port                    - 显示当前状态
+  /config ide-port status             - 显示详细状态
+  /config ide-port set <port>         - 设置项目级端口
+  /config ide-port set <port> --global - 设置全局端口
+  /config ide-port migrate            - 迁移到全局配置
+
+示例:
+  /config ide-port set 35000          - 设置项目端口为 35000
+  /config ide-port set 35000 -g       - 设置全局端口为 35000
+
+推荐端口范围: 30000-39999
+            `;
+
+            context.ui.addItem(
+              {
+                type: MessageType.INFO,
+                text: helpMessage,
+              },
+              Date.now(),
+            );
+          }
+        } catch (error) {
+          context.ui.addItem(
+            {
+              type: MessageType.ERROR,
+              text: `IDE 端口管理出错: ${error}`,
+            },
+            Date.now(),
+          );
+        }
+      },
+    },
   ],
 };

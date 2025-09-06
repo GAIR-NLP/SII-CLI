@@ -1,6 +1,6 @@
 {
   "name": "@gair/sii-cli",
-  "version": "0.0.18",
+  "version": "0.0.20",
   "description": "SII Cli",
   "repository": {
     "type": "git",
@@ -25,7 +25,7 @@
     "dist"
   ],
   "config": {
-    "sandboxImageUri": "ghcr.io/GAIR-NLP/sii-cli:0.0.18"
+    "sandboxImageUri": "ghcr.io/GAIR-NLP/sii-cli:0.0.20"
   },
   "dependencies": {
     "@gair/sii-cli-core": "file:../core",

@@ -327,6 +327,12 @@ export async function main() {
     return runAcpPeer(config, settings);
   }
 
+  // Auto-synthesis mode - check for --auto-synthesize parameter
+  if (argv.autoSynthesize) {
+    const { runAutoSynthesize } = await import('./autoSynthesizeCli.js');
+    return runAutoSynthesize(config, argv);
+  }
+
   let input = config.getQuestion();
   const startupWarnings = [
     ...(await getStartupWarnings()),
@@ -602,127 +608,6 @@ function setWindowTitle(title: string, settings: LoadedSettings) {
       process.stdout.write(`\x1b]2;\x07`);
     });
   }
-}
-
-// 🔧 修复：使用与nonInteractive模式相同的工具执行逻辑
-async function executeToolCallsNonInteractive(
-  functionCalls: FunctionCall[],
-  config: Config,
-  toolRegistry: any,
-  signal: AbortSignal,
-  ws: any,
-  sessionId: string,
-  prompt_id: string
-): Promise<Part[]> {
-  const toolResponseParts: Part[] = [];
-
-  for (const fc of functionCalls) {
-    if (signal.aborted) {
-      break;
-    }
-
-    const callId = fc.id ?? `${fc.name}-${Date.now()}`;
-    const toolName = fc.name || 'unknown';
-
-    console.log(`\n[DEBUG] Executing tool: ${toolName}(${JSON.stringify(fc.args)})`);
-    
-    // 通知前端工具调用开始
-    ws.send({
-      agent: 'cli_agent',
-      payload: { 
-        type: 'tool_call_start', 
-        tool: toolName,
-        args: fc.args,
-        call_id: callId,
-        from: 'cli' 
-      },
-    }, sessionId);
-
-    try {
-      const requestInfo: ToolCallRequestInfo = {
-        callId,
-        name: toolName,
-        args: (fc.args ?? {}) as Record<string, unknown>,
-        isClientInitiated: false,
-        prompt_id,
-      };
-
-      const toolResponse = await executeToolCall(
-        config,
-        requestInfo,
-        toolRegistry,
-        signal,
-      );
-
-      if (toolResponse.error) {
-        const isToolNotFound = toolResponse.error.message.includes('not found in registry');
-        const errorMsg = `Error executing tool ${toolName}: ${toolResponse.resultDisplay || toolResponse.error.message}`;
-        console.error(`[DEBUG] ${errorMsg}`);
-
-        ws.send({
-          agent: 'cli_agent',
-          payload: {
-            type: 'tool_call_error',
-            tool: toolName,
-            call_id: callId,
-            error: errorMsg,
-            from: 'cli',
-          },
-        }, sessionId);
-
-        if (!isToolNotFound) {
-          throw toolResponse.error; // 严重错误时退出
-        }
-      } else {
-        console.log(`[DEBUG] Tool "${toolName}" completed successfully: ${toolResponse.resultDisplay || 'Success'}`);
-
-        ws.send({
-          agent: 'cli_agent',
-          payload: {
-            type: 'tool_call_complete',
-            tool: toolName,
-            call_id: callId,
-            result: toolResponse.resultDisplay || 'Success',
-            from: 'cli',
-          },
-        }, sessionId);
-      }
-
-      // 🔧 关键修复：使用与nonInteractive相同的响应处理逻辑
-      if (toolResponse.responseParts) {
-        const parts = Array.isArray(toolResponse.responseParts)
-          ? toolResponse.responseParts
-          : [toolResponse.responseParts];
-        
-        for (const part of parts) {
-          if (typeof part === 'string') {
-            toolResponseParts.push({ text: part });
-          } else if (part) {
-            toolResponseParts.push(part);
-          }
-        }
-      }
-
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      console.error(`[DEBUG] Tool execution exception:`, error);
-
-      ws.send({
-        agent: 'cli_agent',
-        payload: {
-          type: 'tool_call_error',
-          tool: toolName,
-          call_id: callId,
-          error: errorMessage,
-          from: 'cli',
-        },
-      }, sessionId);
-
-      throw error; // 重新抛出异常
-    }
-  }
-
-  return toolResponseParts;
 }
 
 // 🔧 完全重构：使用与交互式模式完全一致的架构

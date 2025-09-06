@@ -5,18 +5,18 @@
  */
 
 import {
-    ApprovalMode,
-    Config,
-    DEFAULT_GEMINI_EMBEDDING_MODEL,
-    DEFAULT_MEMORY_FILE_FILTERING_OPTIONS,
-    FileDiscoveryService,
-    FileFilteringOptions,
-    IdeClient,
-    SIIEnvironmentManager,
-    TelemetryTarget,
-    getCurrentGeminiMdFilename,
-    loadServerHierarchicalMemory,
-    setGeminiMdFilename as setServerGeminiMdFilename,
+  ApprovalMode,
+  Config,
+  DEFAULT_GEMINI_EMBEDDING_MODEL,
+  DEFAULT_MEMORY_FILE_FILTERING_OPTIONS,
+  FileDiscoveryService,
+  FileFilteringOptions,
+  IdeClient,
+  SIIEnvironmentManager,
+  TelemetryTarget,
+  getCurrentGeminiMdFilename,
+  loadServerHierarchicalMemory,
+  setGeminiMdFilename as setServerGeminiMdFilename,
 } from '@gair/sii-cli-core';
 import process from 'node:process';
 import { hideBin } from 'yargs/helpers';
@@ -92,6 +92,18 @@ export interface CliArgs {
   openaiApiKey: string | undefined;
   openaiBaseUrl: string | undefined;
   proxy: string | undefined;
+  // Auto-synthesis mode parameters
+  autoSynthesize?: string | undefined;           // JSON file or directory path
+  synthesizeWorkspace?: string | undefined;      // Workspace directory for cloning repos
+  synthesizeMaxTurns?: number | undefined;       // Maximum turns (default 3)
+  synthesizeUsername?: string | undefined;       // SII username override (optional)
+  synthesizePassword?: string | undefined;       // SII password override (optional)
+  synthesizeApiUrl?: string | undefined;         // SII API URL override (optional)
+  synthesizeJudgeModel?: string | undefined;     // Judge model override (optional)
+  synthesizeJudgeTemperature?: number | undefined; // Judge temperature (optional, default: 0.1)
+  synthesizeJudgeSystemPrompt?: string | undefined; // Judge system prompt file path (optional)
+  synthesizeGitTimeoutMinutes?: number | undefined; // Git operations timeout in minutes (optional, default: 30)
+  synthesizeExecutionTimeoutMinutes?: number | undefined; // Model execution timeout in minutes (optional, default: 30)
 }
 
 export async function parseArguments(): Promise<CliArgs> {
@@ -251,6 +263,56 @@ export async function parseArguments(): Promise<CliArgs> {
       description:
         'Proxy for gemini client, like schema://user:password@host:port',
     })
+    // Auto-synthesis mode options
+    .option('auto-synthesize', {
+      type: 'string',
+      description: 'Auto-synthesize mode: JSON file or directory path containing PR data',
+    })
+    .option('synthesize-workspace', {
+      type: 'string',
+      description: 'Workspace directory for cloning repositories (default: ./synthesis-workspace)',
+      default: './synthesis-workspace',
+    })
+    .option('synthesize-max-turns', {
+      type: 'number',
+      description: 'Maximum number of turns for synthesis iteration (default: 3)',
+      default: 3,
+    })
+    .option('synthesize-username', {
+      type: 'string',
+      description: 'SII username override (optional, for authentication)',
+    })
+    .option('synthesize-password', {
+      type: 'string',
+      description: 'SII password override (optional, for authentication)',
+    })
+    .option('synthesize-api-url', {
+      type: 'string',
+      description: 'SII API URL override (optional)',
+    })
+    .option('synthesize-judge-model', {
+      type: 'string',
+      description: 'Judge model override (optional, defaults to same as main model)',
+    })
+    .option('synthesize-judge-temperature', {
+      type: 'number',
+      description: 'Judge evaluation temperature (0-1, default: 0.1 for consistency)',
+      default: 0.1,
+    })
+    .option('synthesize-judge-system-prompt', {
+      type: 'string',
+      description: 'Path to custom Judge system prompt file (optional)',
+    })
+    .option('synthesize-git-timeout-minutes', {
+      type: 'number',
+      description: 'Git operations (clone/checkout) timeout in minutes (default: 30, set -1 to disable)',
+      default: 30,
+    })
+    .option('synthesize-execution-timeout-minutes', {
+      type: 'number',
+      description: 'Model execution timeout in minutes (default: 30, set -1 to disable)',
+      default: 30,
+    })
     .version(await getCliVersion()) // This will enable the --version flag based on package.json
     .alias('v', 'version')
     .help()
@@ -262,6 +324,20 @@ export async function parseArguments(): Promise<CliArgs> {
           'Cannot use both --prompt (-p) and --prompt-interactive (-i) together',
         );
       }
+
+      // Validate timeout minutes: allow -1 (disable) or positive integers
+      const isValidTimeout = (v: unknown) => {
+        if (typeof v === 'undefined') return true;
+        return Number.isInteger(v as number) && ((v as number) === -1 || (v as number) > 0);
+      };
+
+      if (!isValidTimeout(argv.synthesizeGitTimeoutMinutes)) {
+        throw new Error('--synthesize-git-timeout-minutes must be an integer: -1 or > 0');
+      }
+      if (!isValidTimeout(argv.synthesizeExecutionTimeoutMinutes)) {
+        throw new Error('--synthesize-execution-timeout-minutes must be an integer: -1 or > 0');
+      }
+
       return true;
     });
 

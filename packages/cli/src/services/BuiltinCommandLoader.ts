@@ -30,6 +30,7 @@ import { toolsCommand } from '../ui/commands/toolsCommand.js';
 import { SlashCommand } from '../ui/commands/types.js';
 import { vimCommand } from '../ui/commands/vimCommand.js';
 import { connectCommand } from '../ui/commands/connectCommand.js';
+import { modelCommand } from '../ui/commands/modelCommand.js';
 import { sendtestCommand } from '../ui/commands/sendtestCommand.js';
 import { ICommandLoader } from './types.js';
 
@@ -64,6 +65,7 @@ export class BuiltinCommandLoader implements ICommandLoader {
       helpCommand,
       ideCommand(this.config),
       memoryCommand,
+      modelCommand,
       privacyCommand,
       mcpCommand,
       quitCommand,

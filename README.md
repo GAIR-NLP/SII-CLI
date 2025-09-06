@@ -773,7 +773,8 @@ npm run release:version patch  # or minor/major
 npm run release:build
 
 # 3. Publish to npm
-npm run release:publish
+# npm run release:publish
+npm publish --access public
 
 # 4. Commit and tag the release
 npm run release:git
