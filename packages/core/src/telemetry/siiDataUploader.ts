@@ -399,7 +399,7 @@ export class SIIDataUploader {
 
     // 立即上传轨迹数据
     console.log('🔍 About to upload trajectory with metadata:');
-    console.log('📋 METADATA CONTENT:', JSON.stringify(trajectoryUpload.metadata, null, 2));
+    // console.log('📋 METADATA CONTENT:', JSON.stringify(trajectoryUpload.metadata, null, 2));
     await this.uploadTrajectoryImmediately(trajectoryUpload);
 
     const userEvents = trajectoryUpload.trajectory_data.filter(event => event.event_type === 'user_query').length;

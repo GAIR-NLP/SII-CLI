@@ -72,6 +72,9 @@ export class WriteFileTool
   implements ModifiableTool<WriteFileToolParams>
 {
   static readonly Name: string = 'write_file';
+  
+  // 🔧 关键修复：添加operationId实例变量，确保预览和执行使用同一ID
+  private _operationId?: string;
 
   constructor(private readonly config: Config) {
     super(
@@ -176,8 +179,9 @@ export class WriteFileTool
     );
     const fileName = path.basename(params.file_path);
 
-    // 生成唯一的操作ID用于幂等性控制和去重
-    const operationId = randomUUID();
+    // 🔧 关键修复：生成唯一的操作ID用于幂等性控制和去重，存储在实例中
+    this._operationId = randomUUID();
+    const operationId = this._operationId;
 
     // 在IDE模式下显示VSCode diff弹窗（在用户确认之前）
     console.log(`[WriteFile] Checking IDE mode...`);
@@ -186,7 +190,8 @@ export class WriteFileTool
     if (vscodeDiffClient.isIdeMode()) {
       try {
         const isNewFile = !correctedContentResult.fileExists;
-        const diffTitle = `${fileName} (SII CLI ${isNewFile ? 'Created' : 'Modified'})`;
+        // 🔧 关键修复：使用"SII CLI Changes"标题，避免被VSCodeDiffService过滤
+        const diffTitle = `SII CLI Changes · ${fileName} (${isNewFile ? 'Create' : 'Modify'})`;
 
         console.log(`[WriteFile] Showing CLI diff for ${isNewFile ? 'new' : 'existing'} file: ${params.file_path} (operationId: ${operationId})`);
 
@@ -239,8 +244,8 @@ export class WriteFileTool
     params: WriteFileToolParams,
     abortSignal: AbortSignal,
   ): Promise<ToolResult> {
-    // 生成唯一的操作ID用于幂等性控制和去重
-    const operationId = randomUUID();
+    // 🔧 关键修复：使用预览阶段生成的operationId，确保全链路一致
+    const operationId = this._operationId || randomUUID(); // fallback以防预览被跳过
 
     const validationError = this.validateToolParams(params);
     if (validationError) {

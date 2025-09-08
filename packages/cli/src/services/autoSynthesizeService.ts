@@ -38,7 +38,7 @@ class JudgeConfigBuilder {
     systemPromptPath?: string;
   }): Promise<JudgeConfig> {
     const contentGeneratorConfig = mainConfig.getContentGeneratorConfig();
-    
+
     return {
       model: judgeOptions.model || mainConfig.getModel(),
       temperature: judgeOptions.temperature ?? 0.1, // 默认0.1确保一致性
@@ -123,13 +123,13 @@ class IsolatedJudgeClient {
     try {
       // 创建Judge专用的配置副本
       const judgeSpecificConfig = await this.createIsolatedConfig(mainConfig);
-      
+
       // 获取GeminiClient类但创建全新实例
       const geminiClient = judgeSpecificConfig.getGeminiClient();
       if (!geminiClient) {
         throw new Error('Failed to create isolated Judge GeminiClient');
       }
-      
+
       this.geminiClient = geminiClient;
       console.log(`🏛️  Initialized isolated Judge client (model: ${this.judgeConfig.model}, temp: ${this.judgeConfig.temperature})`);
     } catch (error) {
@@ -145,12 +145,12 @@ class IsolatedJudgeClient {
     // 创建配置的深度副本，但修改关键参数
     const isolatedConfig = Object.create(Object.getPrototypeOf(mainConfig));
     Object.assign(isolatedConfig, mainConfig);
-    
+
     // 覆盖关键配置以确保隔离
     isolatedConfig.getModel = () => this.judgeConfig.model;
     isolatedConfig.getSystemInstruction = () => this.judgeConfig.systemInstruction;
     isolatedConfig.getTemperature = () => this.judgeConfig.temperature;
-    
+
     // 确保无工具注册
     isolatedConfig.getToolRegistry = async () => {
       return {
@@ -159,7 +159,7 @@ class IsolatedJudgeClient {
         getFunction: () => null
       };
     };
-    
+
     return isolatedConfig;
   }
 
@@ -176,7 +176,7 @@ class IsolatedJudgeClient {
 
     // 动态导入GeminiChat类
     const { GeminiChat } = await import('@gair/sii-cli-core');
-    
+
     // 创建全新的GeminiChat实例，关键是history=[]！
     const freshChat = new GeminiChat(
       this.geminiClient.config || this.geminiClient, // 配置对象
@@ -197,7 +197,7 @@ class IsolatedJudgeClient {
   /**
    * 执行Judge评估（完全隔离）
    */
-  async evaluate(judgePrompt: string): Promise<JudgeResult> {
+  async evaluate(judgePrompt: string, promptId?: string): Promise<JudgeResult> {
     if (!this.geminiClient) {
       throw new Error('Judge client not initialized. Call initialize() first.');
     }
@@ -205,15 +205,15 @@ class IsolatedJudgeClient {
     try {
       // 关键修复：使用createFreshChat而不是getChat()！
       const judgeChat = await this.createFreshChat();
-      
+
       // 验证隔离状态
       const historyLength = judgeChat.getHistory().length;
       if (historyLength > 0) {
         throw new Error(`Judge isolation failed! Fresh chat has ${historyLength} history items`);
       }
-      
+
       console.log(`🏛️  Judge evaluation starting with clean history (verified: ${historyLength} items)`);
-      
+
       // 发送Judge请求（确保配置隔离）
       const response = await judgeChat.sendMessage({
         message: [{ text: judgePrompt }],
@@ -223,13 +223,13 @@ class IsolatedJudgeClient {
           tools: [], // 明确无工具
           maxOutputTokens: 4000
         }
-      }, `judge-isolated-evaluation-${Date.now()}`);
+      }, promptId || `judge-isolated-evaluation-${Date.now()}`);
 
       console.log(`⚖️  Judge evaluation completed (isolated session, final history: ${judgeChat.getHistory().length} items)`);
-      
+
       // 立即清理Judge会话历史（额外保险）
       judgeChat.clearHistory();
-      
+
       return this.parseJudgeResponse(response);
 
     } catch (error) {
@@ -260,7 +260,7 @@ class IsolatedJudgeClient {
     try {
       // 尝试从响应中提取文本内容
       let responseText = '';
-      
+
       if (typeof response === 'string') {
         responseText = response;
       } else if (response && response.candidates && response.candidates[0]) {
@@ -278,7 +278,7 @@ class IsolatedJudgeClient {
       if (jsonMatch) {
         const jsonStr = jsonMatch[1];
         const parsed = JSON.parse(jsonStr);
-        
+
         // 验证响应格式
         if (parsed.critical_errors && Array.isArray(parsed.critical_errors)) {
           return parsed as JudgeResult;
@@ -296,7 +296,7 @@ class IsolatedJudgeClient {
     } catch (error) {
       console.error('❌ Failed to parse Judge response:', error);
       console.error('Raw response preview:', String(response).substring(0, 300));
-      
+
       // 返回解析错误作为critical error
       return {
         critical_errors: [{
@@ -304,10 +304,10 @@ class IsolatedJudgeClient {
           type: 'Judge Response Parse Error',
           title: 'Failed to parse Judge evaluation response',
           description: `Judge API returned malformed response: ${error instanceof Error ? error.message : String(error)}`,
-          location: { 
-            file: 'judge-api-response', 
-            line: 'parse-error', 
-            code_snippet: String(response).substring(0, 200) + '...' 
+          location: {
+            file: 'judge-api-response',
+            line: 'parse-error',
+            code_snippet: String(response).substring(0, 200) + '...'
           },
           impact: 'Cannot determine code quality, manual review required',
           fix_suggestion: 'Check Judge API response format and system prompt'
@@ -364,7 +364,7 @@ export interface JudgeResult {
 // 合成状态枚举
 export enum SynthesisStatus {
   SUCCESS = 'SUCCESS',
-  FAILED = 'FAILED', 
+  FAILED = 'FAILED',
   TIMEOUT_GIT = 'TIMEOUT_GIT',
   TIMEOUT_EXEC = 'TIMEOUT_EXEC'
 }
@@ -379,13 +379,57 @@ export interface SynthesisResult {
   judgeResults?: JudgeResult[];
   timeout?: boolean; // 是否因超时而终止
   gitTimeout?: boolean; // 是否因Git操作超时而终止
-  
+
   // 新增：详细状态信息用于轨迹文件命名
   status: SynthesisStatus;
   completedTurns: number; // 实际完成的轮次（区别于期望轮次）
   timeoutType?: 'git' | 'execution'; // 超时类型
   failureReason?: string; // 失败原因
 }
+
+// 批量处理项报告
+type BatchItemStatus = 'SUCCESS' | 'FAILED' | 'SKIPPED';
+export interface BatchItemReport {
+  file: string;
+  status: BatchItemStatus;
+  startTime: string;
+  endTime: string;
+  durationMs: number;
+  error?: {
+    type: string;
+    message: string;
+  };
+  synthesis?: {
+    trajectoryId: string;
+    turns: number;
+    status: SynthesisStatus;
+    completedTurns: number;
+    failureReason?: string;
+  };
+}
+
+export interface BatchReport {
+  directory: string;
+  totalFiles: number;
+  startedAt: string;
+  endedAt: string;
+  durationMs: number;
+  summary: {
+    success: number;
+    failed: number;
+    skipped: number;
+    successRate: number; // 0-1
+  };
+  errorBreakdown: Record<string, number>;
+  timeStats: {
+    minMs: number;
+    maxMs: number;
+    avgMs: number;
+  };
+  items: BatchItemReport[];
+  reportFile?: string;
+}
+
 
 /**
  * 自动数据合成服务
@@ -426,7 +470,7 @@ export class AutoSynthesizeService {
       temperature: judgeOptions?.temperature,
       systemInstruction: undefined // 这里会在异步初始化时设置
     });
-    
+
     // 异步初始化Judge配置
     this.initializeJudgeConfig(judgeOptions);
   }
@@ -441,7 +485,7 @@ export class AutoSynthesizeService {
   }): Promise<void> {
     try {
       this.judgeConfig = await JudgeConfigBuilder.createFromMainConfig(this.config, judgeOptions || {});
-      
+
       // 更新JudgeApiClient的配置
       if (this.judgeApiClient) {
         (this.judgeApiClient as any).judgeOptions = {
@@ -450,7 +494,7 @@ export class AutoSynthesizeService {
           systemInstruction: this.judgeConfig.systemInstruction
         };
       }
-      
+
       console.log(`🏛️  Judge configuration initialized: model=${this.judgeConfig.model}, temp=${this.judgeConfig.temperature}`);
     } catch (error) {
       console.error('❌ Failed to initialize Judge configuration:', error);
@@ -467,7 +511,7 @@ export class AutoSynthesizeService {
     try {
       // 1. 加载并验证PR数据
       const prData = await this.loadAndValidatePRData(jsonPath);
-      
+
       // 2. 设置仓库工作空间（带Git超时控制）
       const gitResult = await this.setupRepoWorkspaceWithTimeout(prData);
       if (gitResult.gitTimeout) {
@@ -484,31 +528,31 @@ export class AutoSynthesizeService {
           timeoutType: 'git' as const,
           failureReason: `Git operations timed out after ${this.gitTimeoutMinutes} minutes`,
         };
-        
+
         // Git超时时创建一个简单的日志记录（无轨迹session）
         await this.createGitTimeoutLogFile(gitTimeoutResult);
-        
+
         return gitTimeoutResult;
       }
-      
+
       if (!gitResult.workspacePath || !gitResult.workspaceId) {
         throw new Error('Failed to setup repository workspace');
       }
-      
+
       // 3. 初始化轨迹记录
       const trajectorySession = await this.initializeTrajectorySession(
-        prData, 
-        gitResult.workspacePath, 
+        prData,
+        gitResult.workspacePath,
         gitResult.workspaceId
       );
-      
+
       // 4. 执行合成循环（带执行超时控制）
       const executionResult = await this.executeSynthesisLoopWithTimeout(
         prData,
         gitResult.workspacePath,
         trajectorySession
       );
-      
+
       if (executionResult.timeout) {
         console.error(`⏰ Model execution timed out after ${this.executionTimeoutMinutes} minutes`);
         const timeoutResult = {
@@ -523,40 +567,40 @@ export class AutoSynthesizeService {
           timeoutType: 'execution' as const,
           failureReason: `Execution timed out after ${this.executionTimeoutMinutes} minutes`,
         };
-        
+
         // 结束会话创建轨迹文件
         trajectorySession.conversationLogger.endSession();
-        
+
         // 重命名轨迹文件为超时状态
         await this.renameTrajectoryFileWithFinalState(trajectorySession, timeoutResult);
-        
+
         return timeoutResult;
       }
-      
+
       if (!executionResult.result) {
         throw new Error(executionResult.errorMessage || 'Unknown execution error');
       }
-      
+
       const synthesisResult = executionResult.result;
-      
+
       // 5. 上传轨迹（这会调用endSession创建文件）
       await this.uploadTrajectory(trajectorySession, synthesisResult);
-      
+
       // 6. 重命名轨迹文件为状态化名称（在文件创建后）
       await this.renameTrajectoryFileWithFinalState(trajectorySession, synthesisResult);
-      
+
       // 7. 清理工作空间
       // await this.cleanupWorkspace(gitResult.workspacePath);
       console.log(`🚧 [${gitResult.workspaceId}] Workspace cleanup skipped for debugging: ${gitResult.workspacePath}`);
-      
+
       console.log(`✅ [${gitResult.workspaceId}] Synthesis completed: ${synthesisResult.success ? 'SUCCESS' : 'FAILED'} (${synthesisResult.turns} turns)`);
-      
+
       return synthesisResult;
 
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);
       console.error(`❌ Synthesis failed for ${jsonPath}: ${errorMessage}`);
-      
+
       return {
         success: false,
         turns: 0,
@@ -576,6 +620,9 @@ export class AutoSynthesizeService {
   async processBatch(directoryPath: string): Promise<SynthesisResult[]> {
     console.log(`📁 Starting batch synthesis for directory: ${directoryPath}`);
 
+    const batchStart = Date.now();
+    const items: BatchItemReport[] = [];
+
     try {
       // 获取目录下所有JSON文件
       const jsonFiles = await this.findJsonFiles(directoryPath);
@@ -585,26 +632,74 @@ export class AutoSynthesizeService {
 
       // 逐个处理文件（避免并发Git操作冲突）
       for (const jsonFile of jsonFiles) {
+        const start = Date.now();
         try {
           const result = await this.processPRData(jsonFile);
           results.push(result);
+
+          const end = Date.now();
+          const isSuccess = !!result.success;
+          const isSkipped = !result.prData || !result.prData.repo_id; // 基于早期校验失败的启发式
+          const status: BatchItemStatus = isSuccess ? 'SUCCESS' : (isSkipped ? 'SKIPPED' : 'FAILED');
+
+          let errorType = 'none';
+          let errorMessage = '';
+          if (!isSuccess) {
+            const msg = result.errorMessage || result.failureReason || 'Unknown error';
+            errorType = this.classifyError(msg);
+            errorMessage = msg;
+          }
+
+          items.push({
+            file: jsonFile,
+            status,
+            startTime: new Date(start).toISOString(),
+            endTime: new Date(end).toISOString(),
+            durationMs: end - start,
+            error: !isSuccess ? { type: errorType, message: errorMessage } : undefined,
+            synthesis: {
+              trajectoryId: result.trajectoryId,
+              turns: result.turns,
+              status: result.status,
+              completedTurns: result.completedTurns,
+              failureReason: result.failureReason,
+            },
+          });
         } catch (error) {
           console.error(`❌ Failed to process ${jsonFile}:`, error);
+          const end = Date.now();
+          const message = error instanceof Error ? error.message : String(error);
+
+          items.push({
+            file: jsonFile,
+            status: 'FAILED',
+            startTime: new Date(start).toISOString(),
+            endTime: new Date(end).toISOString(),
+            durationMs: end - start,
+            error: { type: this.classifyError(message), message },
+          });
+
           results.push({
             success: false,
             turns: 0,
             trajectoryId: `batch-error-${Date.now()}`,
             prData: {} as PRData,
-            errorMessage: error instanceof Error ? error.message : String(error),
+            errorMessage: message,
             status: SynthesisStatus.FAILED,
             completedTurns: 0,
-            failureReason: error instanceof Error ? error.message : String(error),
+            failureReason: message,
           });
         }
       }
 
       const successCount = results.filter(r => r.success).length;
       console.log(`📊 Batch synthesis completed: ${successCount}/${results.length} successful`);
+
+      // 生成批量处理报告
+      const batchEnd = Date.now();
+      const report: BatchReport = this.buildBatchReport(directoryPath, batchStart, batchEnd, items);
+      const reportPath = await this.writeBatchReport(report);
+      console.log(`📝 Batch report saved: ${reportPath}`);
 
       return results;
 
@@ -640,10 +735,10 @@ export class AutoSynthesizeService {
     try {
       // 确保工作空间目录存在
       await fs.mkdir(this.workspaceDir, { recursive: true });
-      
+
       const files = await fs.readdir(this.workspaceDir);
       const pattern = new RegExp(`^${this.escapeRegExp(baseId)}-attempt-(\\d+)$`);
-      
+
       let maxAttempt = 0;
       for (const file of files) {
         const match = file.match(pattern);
@@ -654,7 +749,7 @@ export class AutoSynthesizeService {
           }
         }
       }
-      
+
       return maxAttempt + 1;
     } catch (error) {
       console.warn(`⚠️ Failed to scan workspace directory, using attempt 1: ${error instanceof Error ? error.message : String(error)}`);
@@ -777,13 +872,13 @@ export class AutoSynthesizeService {
     if (prMatch) {
       return prMatch[1] + '.git';
     }
-    
+
     // 如果是标准GitHub链接但没有.git后缀，添加它
     const githubMatch = url.match(/^https:\/\/github\.com\/[^\/]+\/[^\/]+$/);
     if (githubMatch) {
       return url + '.git';
     }
-    
+
     // 其他情况直接返回原URL
     return url;
   }
@@ -794,7 +889,8 @@ export class AutoSynthesizeService {
   private async evaluateWithIsolatedJudge(
     originalPatches: Array<{ path: string; patch: string }>,
     aiGeneratedDiff: string,
-    userQuery: string
+    userQuery: string,
+    promptId?: string
   ): Promise<JudgeResult> {
     if (!this.judgeConfig) {
       throw new Error('Judge configuration not initialized');
@@ -802,21 +898,21 @@ export class AutoSynthesizeService {
 
     // 每次评估都创建全新的隔离客户端
     const isolatedJudge = new IsolatedJudgeClient(this.judgeConfig);
-    
+
     try {
       // 初始化隔离客户端
       await isolatedJudge.initialize(this.config);
-      
+
       // 构建Judge提示词（委托给JudgeApiClient）
       const judgePrompt = JudgeApiClient.buildJudgePrompt(originalPatches, aiGeneratedDiff, userQuery);
-      
+
       // 执行完全隔离的评估
       console.log(`⚖️  Starting isolated Judge evaluation...`);
-      const result = await isolatedJudge.evaluate(judgePrompt);
-      
+      const result = await isolatedJudge.evaluate(judgePrompt, promptId);
+
       console.log(`✅ Judge evaluation completed: ${result.critical_errors.length} critical errors found`);
       return result;
-      
+
     } finally {
       // 确保资源清理
       await isolatedJudge.destroy();
@@ -830,16 +926,20 @@ export class AutoSynthesizeService {
    */
   private async initializeTrajectorySession(prData: PRData, workspacePath: string, workspaceId: string) {
     const sessionId = `synthesis-${workspaceId}`;
-    
+
+    // 确保 conversationLogger 正确初始化
+    console.log(`🔧 Initializing conversationLogger with config...`);
+    conversationLogger.setConfig(this.config);
+
     // 临时切换到用户启动目录以确保轨迹记录到正确位置
     const originalCwd = process.cwd();
     try {
       process.chdir(this.trajectoryBaseDir);
-      conversationLogger.setConfig(this.config);
+      console.log(`📁 Switched to trajectory base dir: ${this.trajectoryBaseDir}`);
     } finally {
       process.chdir(originalCwd);
     }
-    
+
     // 获取可用工具列表
     const toolRegistry = await this.config.getToolRegistry();
     const availableTools = toolRegistry ? [
@@ -849,6 +949,7 @@ export class AutoSynthesizeService {
     ] : [];
 
     // 启动轨迹记录会话
+    console.log(`🚀 Starting conversation session: ${sessionId}`);
     conversationLogger.startSession(
       sessionId,
       this.config.getModel(),
@@ -856,9 +957,11 @@ export class AutoSynthesizeService {
       this.buildSystemInstruction(prData),
       availableTools
     );
+    console.log(`✅ Conversation session started successfully`);
 
     // 记录自动合成开始事件
-    conversationLogger.addMessage('system', JSON.stringify({
+    console.log(`📝 Adding synthesis_start message...`);
+    conversationLogger.addMessage('event', JSON.stringify({
       event_type: 'synthesis_start',
       pr_id: prData.pr_id,
       repo_id: prData.repo_id,
@@ -869,6 +972,7 @@ export class AutoSynthesizeService {
       max_turns: this.maxTurns,
       timestamp: new Date().toISOString()
     }), { is_internal: true });
+    console.log(`✅ synthesis_start message added`);
 
     console.log(`📝 Initialized trajectory session: ${sessionId}`);
     return {
@@ -886,7 +990,7 @@ export class AutoSynthesizeService {
    * 构建系统指令
    */
   private buildSystemInstruction(prData: PRData): string {
-    return `You are assisting with automatic code synthesis. 
+    return `You are assisting with automatic code synthesis.
 
 Task: ${prData.test_query}
 
@@ -989,7 +1093,7 @@ Your goal is to implement the requested changes. You are working in YOLO mode wi
 
       try {
         // 记录轮次开始
-        conversationLogger.addMessage('system', JSON.stringify({
+        conversationLogger.addMessage('event', JSON.stringify({
           event_type: 'turn_start',
           turn: currentTurn + 1,
           max_turns: this.maxTurns,
@@ -1022,7 +1126,7 @@ Your goal is to implement the requested changes. You are working in YOLO mode wi
         await this.executeCLIInWorkspace(workspacePath, query, conversationLogger, currentTurn);
 
         // 生成diff - 记录为系统事件而非工具调用
-        conversationLogger.addMessage('system', JSON.stringify({
+        conversationLogger.addMessage('event', JSON.stringify({
           event_type: 'diff_generation_start',
           turn: currentTurn + 1,
           workspace: workspacePath,
@@ -1032,7 +1136,7 @@ Your goal is to implement the requested changes. You are working in YOLO mode wi
         finalDiff = await this.generateDiff(workspacePath);
 
         // 记录diff结果
-        conversationLogger.addMessage('system', JSON.stringify({
+        conversationLogger.addMessage('event', JSON.stringify({
           event_type: 'diff_generation_complete',
           turn: currentTurn + 1,
           diff_length: finalDiff.length,
@@ -1040,41 +1144,99 @@ Your goal is to implement the requested changes. You are working in YOLO mode wi
           timestamp: new Date().toISOString()
         }), { is_internal: true });
 
+
         // Judge API调用 - 完整轨迹记录（模拟工具调用以保持科研级完整性）
         const judgeToolCallId = `judge_api_${currentTurn + 1}_${Date.now()}`;
-        
-        // 记录Judge API作为工具调用请求（模拟assistant消息）
-        conversationLogger.addMessage('assistant', null, {
-          tool_calls: [{
-            id: judgeToolCallId,
-            type: 'function',
-            function: {
-              name: 'judge_api_evaluation',
-              arguments: JSON.stringify({
-                original_patches: prData.patch,
-                generated_diff_preview: finalDiff.substring(0, 500) + (finalDiff.length > 500 ? '...' : ''),
-                user_query: prData.test_query,
-                turn: currentTurn + 1
-              })
-            }
-          }],
-          is_internal: false,
-          metadata: {
-            turn: currentTurn + 1,
-            type: 'judge_tool_call',
-            source: 'autoSynthesize',
-            timestamp: new Date().toISOString()
+        const judgePromptId = `judge-evaluation-${currentTurn + 1}-${Date.now()}`;
+
+        // 构建Judge提示词（用于记录）
+        const judgePrompt = JudgeApiClient.buildJudgePrompt(prData.patch, finalDiff, prData.test_query);
+
+        // 记录完整的Judge API请求事件
+        conversationLogger.addApiRequest(
+          this.judgeConfig?.model || this.config.getModel(),
+          judgePromptId,
+          {
+            messages: [{ role: 'user', parts: [{ text: judgePrompt }] }],
+            system_instruction: this.judgeConfig?.systemInstruction || 'You are an expert code reviewer.',
+            tools: [], // Judge API 不使用工具
+            config: {
+              temperature: this.judgeConfig?.temperature || 0.1,
+              maxOutputTokens: 4000
+            },
+            request_text: judgePrompt
+          },
+          {
+            trigger_source: 'auto_synthesis_judge',
+            trigger_context: {
+              turn: currentTurn + 1,
+              pr_id: prData.pr_id,
+              repo_id: prData.repo_id,
+              diff_length: finalDiff.length
+            },
+            is_internal: true, // 作为内部评估调用，避免被当作用户面向assistant消息
+            is_streaming: false,
+            auth_type: this.config.getContentGeneratorConfig()?.authType || 'unknown',
+            call_stack: 'autoSynthesizeService.executeSynthesisLoop',
+            parent_request_id: judgePromptId
           }
+        );
+
+        // 标准工具调用格式：先记录带 tool_calls 的 assistant 消息
+        conversationLogger.addMessage('assistant', '', {
+          tool_calls: [
+            {
+              id: judgeToolCallId,
+              type: 'function',
+              function: {
+                name: 'judge_api',
+                arguments: JSON.stringify({
+                  prompt_id: judgePromptId,
+                  turn: currentTurn + 1,
+                  pr_id: prData.pr_id,
+                  repo_id: prData.repo_id,
+                  diff_length: finalDiff.length
+                })
+              }
+            }
+          ],
+          is_internal: false,
+          model_used: this.config.getModel(),
         });
 
         // 执行Judge API（使用完全隔离的客户端）
+        const judgeStartTime = Date.now();
         const judgeResult = await this.evaluateWithIsolatedJudge(
           prData.patch,
           finalDiff,
-          prData.test_query
+          prData.test_query,
+          judgePromptId
         );
+        const judgeDuration = Date.now() - judgeStartTime;
 
         judgeResults.push(judgeResult);
+
+        // 记录完整的Judge API响应事件
+        conversationLogger.addApiCall(
+          'response',
+          this.config.getModel(),
+          true, // 作为内部评估调用，防止UiTelemetry生成重复assistant消息
+          {
+            prompt_id: judgePromptId,
+            status_code: 200,
+            response_text: JSON.stringify(judgeResult, null, 2),
+            auth_type: this.config.getContentGeneratorConfig()?.authType || 'unknown'
+          },
+          {
+            duration_ms: judgeDuration,
+            tokens: {
+              input: 0, // Judge API 不返回token信息，设为0
+              output: 0,
+              total: 0,
+              cached: 0
+            }
+          }
+        );
 
         // 记录Judge API响应（作为工具响应）
         conversationLogger.addMessage('tool', JSON.stringify(judgeResult, null, 2), {
@@ -1095,21 +1257,21 @@ Your goal is to implement the requested changes. You are working in YOLO mode wi
         if (judgeResult.critical_errors.length === 0) {
           success = true;
           console.log(`✅ Turn ${currentTurn + 1}: No critical errors found - SUCCESS!`);
-          
+
           // 记录成功事件
-          conversationLogger.addMessage('system', JSON.stringify({
+          conversationLogger.addMessage('event', JSON.stringify({
             event_type: 'synthesis_success',
             turn: currentTurn + 1,
             final_diff_length: finalDiff.length,
             timestamp: new Date().toISOString()
           }), { is_internal: true });
-          
+
         } else {
           console.log(`⚠️ Turn ${currentTurn + 1}: Found ${judgeResult.critical_errors.length} critical errors`);
           currentTurn++;
 
           // 记录错误发现事件
-          conversationLogger.addMessage('system', JSON.stringify({
+          conversationLogger.addMessage('event', JSON.stringify({
             event_type: 'errors_found',
             turn: currentTurn,
             error_count: judgeResult.critical_errors.length,
@@ -1129,7 +1291,7 @@ Your goal is to implement the requested changes. You are working in YOLO mode wi
         console.error(`❌ Turn ${currentTurn + 1} failed:`, errorMessage);
 
         // 记录错误事件
-        conversationLogger.addMessage('system', JSON.stringify({
+        conversationLogger.addMessage('event', JSON.stringify({
           event_type: 'turn_error',
           turn: currentTurn + 1,
           error: errorMessage,
@@ -1145,16 +1307,19 @@ Your goal is to implement the requested changes. You are working in YOLO mode wi
         const errorType = this.classifyError(error);
 
         if (errorType === 'authentication' || errorType === 'configuration') {
-          // 认证或配置错误通常是致命的，应该立即终止
+          // 认证或严重配置错误通常是致命的，应该立即终止
           console.error(`💥 Fatal error detected (${errorType}), terminating synthesis`);
           break;
         } else if (errorType === 'judge_api_failure') {
           // Judge API失败意味着无法获得有效评估，必须终止
           console.error(`💥 Judge API failure detected, cannot proceed without valid evaluation`);
           break;
+        } else if (errorType === 'tool_not_found') {
+          // 工具未找到错误，记录但继续执行
+          console.warn(`⚠️ Tool/file not found error in turn ${currentTurn + 1}, continuing to next turn`);
         } else {
           // 其他错误（如临时网络问题）可以继续下一轮
-          console.warn(`⚠️ Non-fatal error in turn ${currentTurn + 1}, continuing to next turn`);
+          console.warn(`⚠️ Non-fatal error in turn ${currentTurn + 1} (${errorType}), continuing to next turn`);
         }
 
         currentTurn++;
@@ -1162,7 +1327,7 @@ Your goal is to implement the requested changes. You are working in YOLO mode wi
     }
 
     // 记录合成结束事件
-    conversationLogger.addMessage('system', JSON.stringify({
+    conversationLogger.addMessage('event', JSON.stringify({
       event_type: 'synthesis_end',
       success,
       total_turns: currentTurn + (success ? 1 : 0),
@@ -1220,7 +1385,7 @@ Your goal is to implement the requested changes. You are working in YOLO mode wi
         await this.executeCLIInWorkspaceAttempt(workspacePath, query, conversationLogger, turnNumber, attempt);
 
         // 成功执行，记录成功事件
-        conversationLogger.addMessage('system', JSON.stringify({
+        conversationLogger.addMessage('event', JSON.stringify({
           event_type: 'cli_execution_success',
           turn: turnNumber + 1,
           attempt: attempt,
@@ -1234,7 +1399,7 @@ Your goal is to implement the requested changes. You are working in YOLO mode wi
         lastError = error instanceof Error ? error : new Error(String(error));
 
         // 记录重试事件
-        conversationLogger.addMessage('system', JSON.stringify({
+        conversationLogger.addMessage('event', JSON.stringify({
           event_type: 'cli_execution_retry',
           turn: turnNumber + 1,
           attempt: attempt,
@@ -1358,7 +1523,7 @@ Your goal is to implement the requested changes. You are working in YOLO mode wi
     const { exec } = await import('child_process');
     const { promisify } = await import('util');
     const execAsync = promisify(exec);
-    
+
     try {
       const { stdout } = await execAsync('git diff', { cwd: workspacePath });
       return stdout;
@@ -1377,7 +1542,7 @@ Your goal is to implement the requested changes. You are working in YOLO mode wi
     currentTurn: number
   ): Promise<void> {
     // 构建错误反馈消息
-    const errorSummary = judgeResult.critical_errors.map((error, index) => 
+    const errorSummary = judgeResult.critical_errors.map((error, index) =>
       `${index + 1}. ${error.type}: ${error.title}
    Description: ${error.description}
    Location: ${error.location.file}:${error.location.line}
@@ -1390,26 +1555,29 @@ Your goal is to implement the requested changes. You are working in YOLO mode wi
 ${errorSummary}
 
 Please address these issues and provide a corrected implementation.`;
-    
+
     console.log(`💬 Providing feedback for next iteration`);
     console.log(`Found ${judgeResult.critical_errors.length} critical errors to address`);
-    
+
     // 记录反馈消息
     conversationLogger.addMessage('user', feedbackQuery, {
       is_internal: false,
       metadata: {
+        turn: currentTurn,
         type: 'judge_feedback',
         error_count: judgeResult.critical_errors.length,
-        feedback_length: feedbackQuery.length
+        feedback_length: feedbackQuery.length,
+        timestamp: new Date().toISOString()
       }
     });
   }
+
 
   /**
    * 获取迭代查询
    */
   private async getIterationQuery(judgeResult: JudgeResult): Promise<string> {
-    const errorSummary = judgeResult.critical_errors.map((error, index) => 
+    const errorSummary = judgeResult.critical_errors.map((error, index) =>
       `${index + 1}. ${error.type}: ${error.title} - ${error.description}`
     ).join('\n');
 
@@ -1426,27 +1594,27 @@ Please address these issues and provide a corrected implementation.`;
         console.warn(`⚠️ Missing required data for git timeout log, skipping`);
         return;
       }
-      
+
       // 包含毫秒的高精度时间戳
       const timestamp = new Date().toISOString().replace(/[:.]/g, '-').substring(0, 23);
       // 基础字符清理
       const cleanRepoId = `${result.prData.repo_id}-${result.prData.pr_id}`.replace(/[^A-Za-z0-9.-]/g, '-');
-      
+
       // 生成attempt编号（从trajectoryId获取）
       const trajectoryIdStr = String(result.trajectoryId);
       const attemptMatch = trajectoryIdStr.match(/(\d+)$/);
       const cleanAttemptNum = (attemptMatch?.[1] || '1').replace(/[^0-9]/g, '');
-      
+
       const fileName = `TIMEOUT_GIT_T0_${cleanRepoId}-attempt-${cleanAttemptNum}_${timestamp}.json`;
-      
+
       const logDir = path.join(this.trajectoryBaseDir, '.sii', 'conversation_logs');
       await fs.mkdir(logDir, { recursive: true });
-      
+
       // 防止文件覆盖 - 确保文件名唯一
       let finalFilePath = path.join(logDir, fileName);
       let finalFileName = fileName;
       let counter = 1;
-      
+
       while (existsSync(finalFilePath) && counter < 100) {
         const ext = path.extname(fileName);
         const base = path.basename(fileName, ext);
@@ -1454,7 +1622,7 @@ Please address these issues and provide a corrected implementation.`;
         finalFilePath = path.join(logDir, finalFileName);
         counter++;
       }
-      
+
       // 创建简单的日志记录
       const logData = {
         id: result.trajectoryId,
@@ -1477,13 +1645,13 @@ Please address these issues and provide a corrected implementation.`;
           timestamp: new Date().toISOString(),
         }
       };
-      
+
       await fs.writeFile(finalFilePath, JSON.stringify(logData, null, 2));
       console.log(`📝 Git timeout log created: ${finalFileName}`);
       if (counter > 1) {
         console.log(`🔄 Added suffix to avoid overwrite: -${counter - 1}`);
       }
-      
+
     } catch (error) {
       console.warn(`⚠️ Failed to create git timeout log:`, error instanceof Error ? error.message : String(error));
     }
@@ -1493,7 +1661,7 @@ Please address these issues and provide a corrected implementation.`;
    * 基于最终状态重命名轨迹文件
    */
   private async renameTrajectoryFileWithFinalState(
-    trajectorySession: any, 
+    trajectorySession: any,
     result: SynthesisResult
   ): Promise<void> {
     try {
@@ -1502,20 +1670,20 @@ Please address these issues and provide a corrected implementation.`;
         console.warn(`⚠️ Missing required data for trajectory rename, skipping`);
         return;
       }
-      
-      const { conversationLogger, id: sessionId } = trajectorySession;
+
+      const { id: sessionId } = trajectorySession;
       const sessionIdStr = String(sessionId);
       const completedTurns = result.completedTurns ?? 0;
-      
+
       // 构造状态化文件名（包含毫秒提升精度）
       const timestamp = new Date().toISOString().replace(/[:.]/g, '-').substring(0, 23);
       // 基础字符清理，防止文件系统问题
       const cleanRepoId = `${result.prData.repo_id}-${result.prData.pr_id}`.replace(/[^A-Za-z0-9.-]/g, '-');
-      
+
       // 从sessionId中提取attempt信息 (synthesis-{repo_id}-{pr_id}-attempt-{N})
       const attemptMatch = sessionIdStr.match(/attempt-(\d+)$/);
       const cleanAttemptNum = (attemptMatch?.[1] || '1').replace(/[^0-9]/g, '');
-      
+
       // 构造新文件名
       let newFileName: string;
       switch (result.status) {
@@ -1534,18 +1702,18 @@ Please address these issues and provide a corrected implementation.`;
         default:
           newFileName = `UNKNOWN_T${completedTurns}_${cleanRepoId}-attempt-${cleanAttemptNum}_${timestamp}.json`;
       }
-      
+
       // 获取原始轨迹文件路径
       const trajectoryBaseDir = this.trajectoryBaseDir;
       const logDir = path.join(trajectoryBaseDir, '.sii', 'conversation_logs');
       const originalFileName = `readable_${sessionIdStr}_training.json`;
       const originalFilePath = path.join(logDir, originalFileName);
-      
+
       // 防止文件覆盖 - 确保目标文件名唯一
       let finalNewFilePath = path.join(logDir, newFileName);
       let finalNewFileName = newFileName;
       let counter = 1;
-      
+
       while (existsSync(finalNewFilePath) && counter < 100) {
         const ext = path.extname(newFileName);
         const base = path.basename(newFileName, ext);
@@ -1553,7 +1721,7 @@ Please address these issues and provide a corrected implementation.`;
         finalNewFilePath = path.join(logDir, finalNewFileName);
         counter++;
       }
-      
+
       // 检查原始文件是否存在
       if (existsSync(originalFilePath)) {
         // 重命名文件
@@ -1565,7 +1733,7 @@ Please address these issues and provide a corrected implementation.`;
       } else {
         console.warn(`⚠️ Original trajectory file not found: ${originalFilePath}`);
       }
-      
+
     } catch (error) {
       // 重命名失败不应影响主流程
       console.warn(`⚠️ Failed to rename trajectory file:`, error instanceof Error ? error.message : String(error));
@@ -1577,17 +1745,15 @@ Please address these issues and provide a corrected implementation.`;
    */
   private async uploadTrajectory(trajectorySession: any, result: SynthesisResult): Promise<void> {
     const { conversationLogger, id: sessionId } = trajectorySession;
-    
+
     try {
       console.log(`📤 Starting trajectory upload for session: ${sessionId}`);
-      
-      // 结束会话以完成数据收集
+
+      // 结束会话以完成数据收集，并获取最终数据集快照
       conversationLogger.endSession();
-      
-      // 获取会话数据
-      const sessionData = conversationLogger.getCurrentSession();
+      const sessionData = conversationLogger.getLastEndedSession();
       if (!sessionData) {
-        console.warn(`⚠️ No session data found for ${sessionId}`);
+        console.warn(`⚠️ No session data found after endSession for ${sessionId}`);
         return;
       }
 
@@ -1615,13 +1781,13 @@ Please address these issues and provide a corrected implementation.`;
       // 上传轨迹数据
       console.log(`📤 Uploading trajectory with ${sessionData.messages.length} messages`);
       await siiDataUploader.uploadTrajectory(sessionData.messages, sessionMetadata);
-      
+
       console.log(`✅ Successfully uploaded trajectory for ${sessionId}`);
       console.log(`📊 Session stats: ${sessionData.messages.length} messages, ${sessionData.events.length} events`);
 
     } catch (error) {
       console.error(`❌ Failed to upload trajectory for ${sessionId}:`, error);
-      
+
       // 轨迹上传失败不应该影响主流程，只记录错误
       if (this.config.getDebugMode()) {
         console.error('Trajectory upload error details:', error);
@@ -1629,17 +1795,7 @@ Please address these issues and provide a corrected implementation.`;
     }
   }
 
-  /**
-   * 清理工作空间
-   */
-  private async cleanupWorkspace(workspacePath: string): Promise<void> {
-    try {
-      await fs.rm(workspacePath, { recursive: true, force: true });
-      console.log(`🧹 Cleaned up workspace: ${workspacePath}`);
-    } catch (error) {
-      console.warn(`⚠️ Failed to cleanup workspace ${workspacePath}:`, error);
-    }
-  }
+
 
   /**
    * 查找目录下所有JSON文件
@@ -1649,9 +1805,78 @@ Please address these issues and provide a corrected implementation.`;
     const jsonFiles = files
       .filter(file => file.endsWith('.json'))
       .map(file => path.join(directoryPath, file));
-    
+
     return jsonFiles;
   }
+
+  /**
+   * 构建批量处理报告（内存结构）
+   */
+  private buildBatchReport(
+    directoryPath: string,
+    batchStart: number,
+    batchEnd: number,
+    items: BatchItemReport[],
+  ): BatchReport {
+    const total = items.length;
+    const success = items.filter(i => i.status === 'SUCCESS').length;
+    const failed = items.filter(i => i.status === 'FAILED').length;
+    const skipped = items.filter(i => i.status === 'SKIPPED').length;
+
+    // 统计错误类型
+    const errorBreakdown: Record<string, number> = {};
+    for (const it of items) {
+      if (it.status !== 'SUCCESS' && it.error?.type) {
+        errorBreakdown[it.error.type] = (errorBreakdown[it.error.type] || 0) + 1;
+      }
+    }
+
+    // 时间统计
+    const durations = items.map(i => i.durationMs);
+    const minMs = durations.length ? Math.min(...durations) : 0;
+    const maxMs = durations.length ? Math.max(...durations) : 0;
+    const avgMs = durations.length ? Math.round(durations.reduce((a, b) => a + b, 0) / durations.length) : 0;
+
+    return {
+      directory: directoryPath,
+      totalFiles: total,
+      startedAt: new Date(batchStart).toISOString(),
+      endedAt: new Date(batchEnd).toISOString(),
+      durationMs: batchEnd - batchStart,
+      summary: {
+        success,
+        failed,
+        skipped,
+        successRate: total ? success / total : 0,
+      },
+      errorBreakdown,
+      timeStats: { minMs, maxMs, avgMs },
+      items,
+    };
+  }
+
+  /**
+   * 写入批量处理报告到 .sii/batch_reports 下
+   */
+  private async writeBatchReport(report: BatchReport): Promise<string> {
+    try {
+      const baseDir = this.trajectoryBaseDir || process.cwd();
+      const reportDir = path.join(baseDir, '.sii', 'batch_reports');
+      await fs.mkdir(reportDir, { recursive: true });
+
+      const ts = new Date(report.endedAt).toISOString().replace(/[:.]/g, '-').substring(0, 23);
+      const fileName = `batch_${ts}_succ-${report.summary.success}_fail-${report.summary.failed}_skip-${report.summary.skipped}.json`;
+      const filePath = path.join(reportDir, fileName);
+
+      const fullReport: BatchReport = { ...report, reportFile: filePath };
+      await fs.writeFile(filePath, JSON.stringify(fullReport, null, 2), 'utf-8');
+      return filePath;
+    } catch (e) {
+      console.warn('⚠️ Failed to write batch report:', e instanceof Error ? e.message : String(e));
+      return '';
+    }
+  }
+
 
   /**
    * 延迟执行工具函数
@@ -1675,11 +1900,18 @@ Please address these issues and provide a corrected implementation.`;
       return 'authentication';
     }
 
-    // 配置相关错误
-    if (lowerMessage.includes('configuration') ||
-        lowerMessage.includes('not found') ||
-        lowerMessage.includes('invalid config')) {
+    // 配置相关错误（仅限严重的配置问题）
+    if (lowerMessage.includes('invalid config') ||
+        lowerMessage.includes('config file not found') ||
+        lowerMessage.includes('malformed configuration')) {
       return 'configuration';
+    }
+
+    // 工具或文件未找到错误（非致命，可继续）
+    if (lowerMessage.includes('not found') ||
+        lowerMessage.includes('no such file') ||
+        lowerMessage.includes('command not found')) {
+      return 'tool_not_found';
     }
 
     // Judge API特定错误
@@ -1723,7 +1955,7 @@ export class JudgeApiClient {
 
   constructor(config: Config, judgeOptions?: {
     model?: string;
-    temperature?: number;  
+    temperature?: number;
     systemInstruction?: string;
   }) {
     this.config = config;
@@ -1791,14 +2023,14 @@ export class JudgeApiClient {
     }
 
     // 关键修复：创建全新的独立chat会话，确保Judge评估的客观性
-    const judgeChat = await geminiClient.getChat();
-    
+    const judgeChat = geminiClient.getChat();
+
     // 使用用户配置的Judge参数（如果提供），否则使用默认值
-    const judgeSystemInstruction = this.judgeOptions?.systemInstruction || 
+    const judgeSystemInstruction = this.judgeOptions?.systemInstruction ||
       "You are an expert code reviewer focused solely on technical accuracy and requirement compliance. Evaluate the provided code changes objectively without any conversational context.";
     const judgeTemperature = this.judgeOptions?.temperature ?? 0.1;
-    
-    const response = await judgeChat.sendMessage({ 
+
+    const response = await judgeChat.sendMessage({
       message: [{ text: judgePrompt }],
       config: {
         systemInstruction: judgeSystemInstruction,
@@ -1979,7 +2211,7 @@ Your goal is to determine if the AI-generated code would work correctly and meet
     try {
       // 尝试从响应中提取文本内容
       let responseText = '';
-      
+
       if (typeof response === 'string') {
         responseText = response;
       } else if (response && response.candidates && response.candidates[0]) {
@@ -1997,7 +2229,7 @@ Your goal is to determine if the AI-generated code would work correctly and meet
       if (jsonMatch) {
         const jsonStr = jsonMatch[1];
         const parsed = JSON.parse(jsonStr);
-        
+
         // 验证响应格式
         if (parsed.critical_errors && Array.isArray(parsed.critical_errors)) {
           return parsed as JudgeResult;
@@ -2015,7 +2247,7 @@ Your goal is to determine if the AI-generated code would work correctly and meet
     } catch (error) {
       console.error('Failed to parse Judge response:', error);
       console.error('Raw response:', response);
-      
+
       // 返回解析错误
       return {
         critical_errors: [{

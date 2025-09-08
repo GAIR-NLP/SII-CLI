@@ -30,6 +30,7 @@ import {
 } from '../tools/modifiable-tool.js';
 import { getResponseTextFromParts } from '../utils/generateContentResponseUtilities.js';
 import { toolCallNotifier } from '../ide/tool-call-notifier.js';
+import { vscodeDiffClient } from '../ide/vscode-diff-client.js';
 
 export type ValidatingToolCall = {
   status: 'validating';
@@ -522,10 +523,16 @@ export class CoreToolScheduler {
         if (this.approvalMode === ApprovalMode.YOLO) {
           this.setStatusInternal(reqInfo.callId, 'scheduled');
         } else {
+          // 🔧 关键修复：设置默认callId用于透传到diff请求
+          vscodeDiffClient.setDefaultCallId(reqInfo.callId);
+          
           const confirmationDetails = await toolInstance.shouldConfirmExecute(
             reqInfo.args,
             signal,
           );
+          
+          // 🔧 清理默认callId
+          vscodeDiffClient.clearDefaultCallId();
 
           if (confirmationDetails) {
             const originalOnConfirm = confirmationDetails.onConfirm;
@@ -746,6 +753,9 @@ export class CoreToolScheduler {
               }
             : undefined;
 
+        // 🔧 关键修复：在执行阶段也设置defaultCallId
+        vscodeDiffClient.setDefaultCallId(callId);
+        
         scheduledCall.tool
           .executeWithDefaultTimeout(scheduledCall.request.args, signal, liveOutputCallback)
           .then(async (toolResult: ToolResult) => {
@@ -762,6 +772,9 @@ export class CoreToolScheduler {
                 'cancelled',
                 'User cancelled tool execution.',
               );
+              
+              // 🔧 清理defaultCallId
+              vscodeDiffClient.clearDefaultCallId();
               return;
             }
 
@@ -781,6 +794,9 @@ export class CoreToolScheduler {
             toolCallNotifier.notifyToolCallCompleted(callId, toolName, toolResult);
 
             this.setStatusInternal(callId, 'success', successResponse);
+            
+            // 🔧 清理defaultCallId
+            vscodeDiffClient.clearDefaultCallId();
           })
           .catch((executionError: Error) => {
             // 🔧 发送执行失败通知
@@ -800,6 +816,9 @@ export class CoreToolScheduler {
                   : new Error(String(executionError)),
               ),
             );
+            
+            // 🔧 清理defaultCallId
+            vscodeDiffClient.clearDefaultCallId();
           });
       });
     }

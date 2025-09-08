@@ -349,7 +349,7 @@ export class IdeClient {
         method: 'ide/fileChanged',
         params: event
       });
-      console.log('[IdeClient] Successfully sent file change notification:', event);
+      // console.log('[IdeClient] Successfully sent file change notification:', event);
       logger.debug('Sent file change notification:', event);
     } catch (error) {
       console.error('[IdeClient] Failed to send file change notification:', error);
@@ -376,7 +376,7 @@ export class IdeClient {
         method: 'ide/toolCalled',
         params: event
       });
-      console.log('[IdeClient] Successfully sent tool call notification:', event);
+      // console.log('[IdeClient] Successfully sent tool call notification:', event);
       logger.debug('Sent tool call notification:', event);
     } catch (error) {
       console.error('[IdeClient] Failed to send tool call notification:', error);

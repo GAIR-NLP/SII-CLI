@@ -14,6 +14,8 @@ interface DiffRequest {
   operation: 'create' | 'modify' | 'delete';
   title?: string;
   operationId?: string;
+  // 🔧 新增：支持callId传递，用于服务端建立operationId→callId映射
+  callId?: string;
 }
 
 interface DiffResponse {
@@ -23,38 +25,59 @@ interface DiffResponse {
 
 export class VSCodeDiffClient {
   private ideServerPort: string | undefined;
+  // 🔧 新增：默认callId机制，用于透传callId而不修改工具接口
+  private defaultCallId: string | undefined;
 
   constructor() {
-    let portFromFile: string | undefined;
-    let portFromEnv: string | undefined;
+    // 统一端口发现：优先 IdePortManager（项目/全局/环境），再回退到项目文件、临时文件、环境变量
+    let resolvedPort: string | undefined;
 
-    // 首先尝试从临时文件读取（最新的端口信息）
+    // 1) 优先使用 IdePortManager（与 IdeClient 一致）
     try {
-      const portFile = path.join(os.tmpdir(), 'sii-cli-ide-port');
-      if (fs.existsSync(portFile)) {
-        portFromFile = fs.readFileSync(portFile, 'utf8').trim();
-        // console.log(`[VSCodeDiffClient] Port read from file: ${portFromFile}`);
+      // 与 IdeClient 保持一致，使用 require("./idePortManager.js") 以避免构建期路径问题
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const { IdePortManager } = require('./idePortManager.js');
+      const result = IdePortManager.getIdePort(process.cwd());
+      if (result && result.source !== 'none' && result.port > 0) {
+        resolvedPort = String(result.port);
       }
     } catch (error) {
-      console.log(`[VSCodeDiffClient] Failed to read port file: ${error}`);
+      console.warn(`[VSCodeDiffClient] Failed to get IDE port from IdePortManager: ${error}`);
     }
 
-    // 然后尝试从环境变量读取（可能过期）
-    portFromEnv = process.env['GEMINI_CLI_IDE_SERVER_PORT'];
-    if (portFromEnv) {
-      // console.log(`[VSCodeDiffClient] Port read from env: ${portFromEnv}`);
+    // 2) 回退：项目根目录 .sii/ide-port（旧路径兼容）
+    if (!resolvedPort) {
+      try {
+        const projectPortFile = path.join(process.cwd(), '.sii', 'ide-port');
+        if (fs.existsSync(projectPortFile)) {
+          const portStr = fs.readFileSync(projectPortFile, 'utf8').trim();
+          if (portStr) resolvedPort = portStr;
+        }
+      } catch (e) {
+        // ignore
+      }
     }
 
-    // 优先使用文件中的端口（最新），如果不存在则使用环境变量
-    this.ideServerPort = portFromFile || portFromEnv;
-
-    // 调试信息
-    if (this.ideServerPort) {
-      const source = portFromFile ? 'file' : 'environment variable';
-      // console.log(`[VSCodeDiffClient] IDE mode detected, using port ${this.ideServerPort} from ${source}`);
-    } else {
-      // console.log(`[VSCodeDiffClient] IDE mode not detected, no port information available`);
+    // 3) 回退：临时目录文件（历史兼容）
+    if (!resolvedPort) {
+      try {
+        const tmpPortFile = path.join(os.tmpdir(), 'sii-cli-ide-port');
+        if (fs.existsSync(tmpPortFile)) {
+          const portStr = fs.readFileSync(tmpPortFile, 'utf8').trim();
+          if (portStr) resolvedPort = portStr;
+        }
+      } catch (e) {
+        // ignore
+      }
     }
+
+    // 4) 回退：环境变量（最后兜底）
+    if (!resolvedPort) {
+      const envPort = process.env['GEMINI_CLI_IDE_SERVER_PORT'];
+      if (envPort) resolvedPort = envPort;
+    }
+
+    this.ideServerPort = resolvedPort;
   }
 
   /**
@@ -74,27 +97,83 @@ export class VSCodeDiffClient {
     portFromEnv?: string;
     envVars: Record<string, string | undefined>
   } {
-    let portFromFile: string | undefined;
+    // 收集端口相关的调试信息：
+    // - 优先读取项目目录下的 .sii/ide-port
+    // - 回退读取临时目录下的 sii-cli-ide-port（历史兼容）
+    // - 同时尝试从 IdePortManager 获取端口来源与文件信息（若可用）
+    let filePortValue: string | undefined;
+    let filePortPath: string | undefined;
+
     try {
-      const portFile = path.join(os.tmpdir(), 'sii-cli-ide-port');
-      if (fs.existsSync(portFile)) {
-        portFromFile = fs.readFileSync(portFile, 'utf8').trim();
+      const projectPortFile = path.join(process.cwd(), '.sii', 'ide-port');
+      if (fs.existsSync(projectPortFile)) {
+        filePortValue = fs.readFileSync(projectPortFile, 'utf8').trim();
+        filePortPath = projectPortFile;
       }
-    } catch (error) {
-      // Ignore error for debug info
+    } catch {
+      // ignore
+    }
+
+    if (!filePortValue) {
+      try {
+        const tmpPortFile = path.join(os.tmpdir(), 'sii-cli-ide-port');
+        if (fs.existsSync(tmpPortFile)) {
+          filePortValue = fs.readFileSync(tmpPortFile, 'utf8').trim();
+          filePortPath = tmpPortFile;
+        }
+      } catch {
+        // ignore
+      }
+    }
+
+    // 尝试从 IdePortManager 获取端口信息
+    let managerSource: string | undefined;
+    let managerFilePath: string | undefined;
+    let managerPort: string | undefined;
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const { IdePortManager } = require('./idePortManager.js');
+      const result = IdePortManager.getIdePort(process.cwd());
+      if (result && result.source !== 'none' && result.port > 0) {
+        managerSource = result.source;
+        managerFilePath = result.filePath;
+        managerPort = String(result.port);
+      }
+    } catch {
+      // ignore
     }
 
     return {
       ideMode: this.isIdeMode(),
       port: this.ideServerPort,
-      portFromFile,
+      // Port from file
+      portFromFile: filePortValue,
       portFromEnv: process.env['GEMINI_CLI_IDE_SERVER_PORT'],
       envVars: {
         GEMINI_CLI_IDE_SERVER_PORT: process.env['GEMINI_CLI_IDE_SERVER_PORT'],
         NODE_ENV: process.env['NODE_ENV'],
-        PWD: process.env['PWD']
+        PWD: process.env['PWD'],
+        // IdePortManager related fields
+        IDE_PORT_SOURCE: managerSource,
+        IDE_PORT_MANAGER_PORT: managerPort,
+        IDE_PORT_MANAGER_FILE: managerFilePath,
+        IDE_PORT_FILE_USED: filePortPath,
       }
     };
+  }
+
+  /**
+   * 🔧 新增：设置默认callId，用于自动透传
+   */
+  setDefaultCallId(callId?: string): void {
+    this.defaultCallId = callId;
+  }
+
+  /**
+   * 🔧 新增：清理默认callId
+   */
+  clearDefaultCallId(): void {
+    this.defaultCallId = undefined;
   }
 
   /**
@@ -105,7 +184,9 @@ export class VSCodeDiffClient {
     originalContent: string,
     newContent?: string,
     title?: string,
-    operationId?: string
+    operationId?: string,
+    // 🔧 新增：支持callId传递
+    callId?: string
   ): Promise<boolean> {
     if (!this.isIdeMode()) {
       return false;
@@ -118,7 +199,8 @@ export class VSCodeDiffClient {
         newContent,
         operation: 'modify',
         title,
-        operationId
+        operationId,
+        callId: callId || this.defaultCallId  // 🔧 自动补齐默认callId
       };
 
       const response = await this.sendDiffRequest(request);
@@ -136,7 +218,9 @@ export class VSCodeDiffClient {
     filePath: string,
     newContent: string,
     title?: string,
-    operationId?: string
+    operationId?: string,
+    // 🔧 新增：支持callId传递
+    callId?: string
   ): Promise<boolean> {
     if (!this.isIdeMode()) {
       return false;
@@ -149,7 +233,8 @@ export class VSCodeDiffClient {
         newContent,
         operation: 'create',
         title,
-        operationId
+        operationId,
+        callId: callId || this.defaultCallId  // 🔧 自动补齐默认callId
       };
 
       const response = await this.sendDiffRequest(request);
@@ -177,7 +262,9 @@ export class VSCodeDiffClient {
         filePath,
         originalContent,
         operation: 'delete',
-        title
+        title,
+        // 🔧 自动补齐默认callId，保证删除操作也能建立映射
+        callId: this.defaultCallId
       };
 
       const response = await this.sendDiffRequest(request);

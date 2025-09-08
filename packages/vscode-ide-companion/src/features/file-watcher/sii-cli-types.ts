@@ -117,6 +117,10 @@ export interface SIIEnhancedFileChange {
     diff?: SIIFileDiff;
     /** 变化原因 */
     reason?: string;
+    /** 🔧 新增：操作ID，用于全链路追踪 */
+    operationId?: string;
+    /** 🔧 新增：工具调用ID，用于与命令关联 */
+    callId?: string;
   };
 }
 

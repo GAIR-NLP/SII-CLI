@@ -56,9 +56,11 @@ export class GlobalSessionFilter {
 
     this.setupEventListeners();
     this.updateStatusBar();
-    this.show();
+    // 🔧 简化UI：隐藏状态栏筛选器，实现统一时间序列显示
+    // this.show(); // 注释掉，隐藏会话筛选UI
+    this.hide();
 
-    this.logger('Global Session Filter initialized with enhanced UI');
+    this.logger('Global Session Filter initialized - UI simplified (hidden)');
   }
 
   private setupEventListeners(): void {
@@ -331,8 +333,14 @@ export class GlobalSessionFilter {
 
   /**
    * 根据当前筛选获取文件变更
+   * SIMPLIFIED: 统一显示所有文件变更，按时间排序
    */
   getFilteredFileChanges() {
+    // 🔧 简化逻辑：直接返回所有文件变更，实现时间序列显示
+    return this.activityStore.getFileChanges();
+    
+    // 注释掉的原有复杂筛选逻辑（保留用于回滚）
+    /*
     const sessionIds = this.getFilteredSessionIds();
     
     if (sessionIds === 'ALL') {
@@ -348,12 +356,19 @@ export class GlobalSessionFilter {
     }
     
     return [];
+    */
   }
 
   /**
    * 根据当前筛选获取命令
+   * SIMPLIFIED: 统一显示所有命令历史，按时间排序
    */
   getFilteredCommands() {
+    // 🔧 简化逻辑：直接返回所有命令历史，实现时间序列显示
+    return this.activityStore.getCommands();
+    
+    // 注释掉的原有复杂筛选逻辑（保留用于回滚）
+    /*
     const sessionIds = this.getFilteredSessionIds();
     
     if (sessionIds === 'ALL') {
@@ -369,6 +384,7 @@ export class GlobalSessionFilter {
     }
     
     return [];
+    */
   }
 
   /**

@@ -318,16 +318,8 @@ Expectation for required parameters:
     console.log(`[EditTool] Checking IDE mode...`);
     console.log(`[EditTool] Debug info:`, vscodeDiffClient.getDebugInfo());
 
-    // 🔧 精确禁用：只禁用空白的"SII CLI Edited"弹窗，保留"SII CLI Changes"机制
-    const DISABLE_LEGACY_DIFF = true;
-
+    // 🔧 修复：启用预览弹窗，与write-file.ts行为一致
     if (vscodeDiffClient.isIdeMode()) {
-      if (DISABLE_LEGACY_DIFF) {
-        console.log(`[LEGACY-DIFF] Disabled edit diff: ${params.file_path} - using enhanced diff system instead`);
-      }
-    }
-
-    if (vscodeDiffClient.isIdeMode() && !DISABLE_LEGACY_DIFF) {
       try {
         const diffTitle = `${fileName} (SII CLI Edited)`;
 

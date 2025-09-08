@@ -61,7 +61,7 @@ export async function runNonInteractive(
   const geminiClient = config.getGeminiClient();
   const toolRegistry: ToolRegistry = await config.getToolRegistry();
 
-  const chat = await geminiClient.getChat();
+  const chat = geminiClient.getChat();
   const abortController = new AbortController();
   let currentMessages: Content[] = [{ role: 'user', parts: [{ text: input }] }];
   let turnCount = 0;
@@ -84,6 +84,8 @@ export async function runNonInteractive(
         return;
       }
       const functionCalls: FunctionCall[] = [];
+
+
 
       const responseStream = await chat.sendMessageStream(
         {
@@ -160,6 +162,8 @@ export async function runNonInteractive(
 
         // 更新最后记录的内容hash
         lastLoggedAssistantContent = contentHash;
+
+
       }
 
       if (functionCalls.length > 0) {
@@ -211,8 +215,24 @@ export async function runNonInteractive(
             console.error(
               `Error executing tool ${fc.name}: ${toolResponse.resultDisplay || toolResponse.error.message}`,
             );
+
+            // 先记录错误事件，再抛出异常让上层捕获并记录turn_error
             if (!isToolNotFound) {
-              process.exit(1);
+              if (externalLogger) {
+                try {
+                  externalLogger.logError(
+                    'tool_error',
+                    toolResponse.resultDisplay || toolResponse.error.message,
+                    {
+                      tool_name: fc.name,
+                      prompt_id,
+                      turn: turnCount,
+                      source: 'runNonInteractive'
+                    }
+                  );
+                } catch {}
+              }
+              throw new Error(`Tool ${fc.name} failed: ${toolResponse.error.message}`);
             }
           }
 

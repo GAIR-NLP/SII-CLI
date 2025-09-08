@@ -51,6 +51,9 @@ export class EnhancedFileWatcherManager implements IFeature {
   // 定期清理任务
   private cleanupInterval?: NodeJS.Timeout;
   
+  // 🔧 新增：pending操作映射，用于operationId→callId关联
+  private pendingOperations = new Map<string, { filePath: string; afterHash: string }>();
+  
   private disposables: vscode.Disposable[] = [];
   private _isActive = false;
 
@@ -501,12 +504,67 @@ export class EnhancedFileWatcherManager implements IFeature {
       this.logger(`⚠️ No sessionId in CLI event, setting to undefined`);
     }
 
-    // ✅ 修复：只有明确的sessionId才创建命令记录
+    // 🔧 关键重构：按照GPT-5设计，优先使用operationId→callId映射
+    let callId: string | undefined;
+    
+    // 第一优先级：直接从siiContext获取callId
+    if (enhancedChange.siiContext?.callId) {
+      callId = enhancedChange.siiContext.callId;
+      this.logger(`🔧 [OPERATION-MAPPING] Found direct callId: ${callId}`);
+    }
+    // 第二优先级：通过operationId在IDE server的registry中查找
+    else if (enhancedChange.siiContext?.operationId && this.ideServer) {
+      // IDE server会维护operationId→callId映射，这里暂时先记录
+      this.logger(`🔧 [OPERATION-MAPPING] Found operationId: ${enhancedChange.siiContext.operationId}, callId lookup needed`);
+    }
+    // 第三优先级：基于文件路径+内容哈希的兜底匹配
+    else {
+      const filePath = enhancedChange.filePath || enhancedChange.base?.filePath;
+      const newContent = enhancedChange.newContent || enhancedChange.siiContext?.diff?.after || '';
+      if (filePath && newContent) {
+        const afterHash = require('crypto').createHash('sha256').update(newContent).digest('hex');
+        
+        // 在pendingOperations中查找匹配的callId
+        for (const [pendingCallId, pendingInfo] of this.pendingOperations.entries()) {
+          if (pendingInfo.filePath === filePath && pendingInfo.afterHash === afterHash) {
+            callId = pendingCallId;
+            this.logger(`🔧 [HASH-MAPPING] Found callId via hash: ${callId} (${afterHash.substring(0, 8)}...)`);
+            // 清理已匹配的pending项
+            this.pendingOperations.delete(pendingCallId);
+            break;
+          }
+        }
+      }
+    }
+    
+    // 如果找到了callId，更新现有命令而不是创建新命令
     let commandId: string | undefined;
-    if (actualSessionId) {
-      // 🔧 修复命令文本提取：从多个来源尝试获取真实命令文本
+    if (callId) {
+      const existingCommand = this.activityStore.getCommand(callId);
+      if (existingCommand) {
+        // 🔧 关键：更新现有命令的operationDiff，不创建新命令
+        existingCommand.metadata.operationDiff = this.extractOperationDiff(enhancedChange);
+        commandId = callId;
+        this.logger(`🔧 [COMMAND-UPDATE] Updated existing command ${callId} with operationDiff`);
+      } else {
+        this.logger(`⚠️ [COMMAND-UPDATE] Command ${callId} not found, falling back to old logic`);
+      }
+    }
+    
+    // 只有在没有找到callId时才使用旧的命令创建逻辑（降级兜底）
+    if (!commandId && actualSessionId) {
       const commandText = this.extractRealCommandText(enhancedChange);
       commandId = this.getOrCreateCommandForChange(actualSessionId, commandText, enhancedChange);
+      this.logger(`🔧 [FALLBACK] Used time-window matching as fallback: ${commandId}`);
+      
+      // 🔧 关键修复：确保降级路径创建的命令也有operationDiff兜底
+      if (commandId) {
+        const fallbackCommand = this.activityStore.getCommand(commandId);
+        if (fallbackCommand) {
+          fallbackCommand.metadata.operationDiff = this.extractOperationDiff(enhancedChange);
+          this.logger(`🔧 [FALLBACK-DIFF] Added operationDiff to fallback command: ${commandId}`);
+        }
+      }
     }
 
     // 🔧 调试：检查增强变更数据
@@ -539,7 +597,7 @@ export class EnhancedFileWatcherManager implements IFeature {
       trustLevel: 'CLI_CONFIRMED', // 增强变更都来自 CLI，设为已确认
       size: enhancedChange.size || this.calculateContentSize(enhancedChange.newContent),
       sessionId: actualSessionId,  // ✅ 使用明确的sessionId或undefined
-      commandId: commandId,
+      commandId: callId,  // 🔧 关键：使用找到的callId作为commandId
       originalContent: originalContent,
       newContent: newContent
     };
@@ -2410,6 +2468,20 @@ export class EnhancedFileWatcherManager implements IFeature {
     if (sessionId) {
       this.ensureSessionExists(sessionId);
     }
+    
+    // 🔧 关键新增：记录pending操作，用于operationId→callId映射
+    // 按照GPT-5的设计，从parameters中提取文件信息建立哈希映射
+    if (toolCallEvent.parameters && toolCallEvent.parameters.file_path) {
+      const filePath = toolCallEvent.parameters.file_path;
+      const content = toolCallEvent.parameters.content || '';
+      const afterHash = require('crypto').createHash('sha256').update(content).digest('hex');
+      
+      // 建立callId→{filePath, afterHash}的pending映射
+      const pendingKey = toolCallEvent.callId;
+      this.pendingOperations.set(pendingKey, { filePath, afterHash });
+      
+      this.logger(`🔧 [PENDING-REGISTRY] Recorded pending operation: ${pendingKey} → filePath: ${filePath}, afterHash: ${afterHash.substring(0, 8)}...`);
+    }
 
     // 🔧 创建等待确认的命令记录 - 保存完整原始数据
     const displayText = this.getDisplayText(toolCallEvent.toolName, toolCallEvent.parameters);
@@ -2493,8 +2565,12 @@ export class EnhancedFileWatcherManager implements IFeature {
     const existingCommand = this.activityStore.getCommand(toolCallEvent.callId);
     const displayText = this.getDisplayText(toolCallEvent.toolName, toolCallEvent.parameters);
     
+    // 🔧 关键修复：保留现有的operationDiff，按照GPT-5的设计
+    const preservedMetadata = existingCommand?.metadata || {};
+    
     // 🔧 结束命令并标记为成功，保存完整的原始数据
     this.activityStore.endCommand(toolCallEvent.callId, 'success', {
+      ...preservedMetadata,  // 保留现有metadata，包括operationDiff
       result: toolCallEvent.result,
       durationMs: toolCallEvent.durationMs,
       completedAt: toolCallEvent.timestamp,

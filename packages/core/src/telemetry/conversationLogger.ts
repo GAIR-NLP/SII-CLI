@@ -128,7 +128,7 @@ const toolCallCoordinator = new ToolCallRecordingCoordinator();
 
 // Training-compatible message format
 export interface TrainingMessage {
-  role: 'system' | 'user' | 'assistant' | 'tool';
+  role: 'system' | 'user' | 'assistant' | 'tool' | 'event';
   content: string | null;
   tool_calls?: Array<{
     id: string;
@@ -213,6 +213,7 @@ export interface TrainingDatasetEntry {
 
 export class ConversationLogger {
   private currentDataset: TrainingDatasetEntry | null = null;
+  private lastEndedDataset: TrainingDatasetEntry | null = null;
   private config: Config;
   private logDir: string;
   private currentLogFile: string | null = null;
@@ -227,6 +228,15 @@ export class ConversationLogger {
     if (!existsSync(this.logDir)) {
       mkdirSync(this.logDir, { recursive: true });
     }
+  }
+
+  /**
+   * Update logger configuration without replacing the instance.
+   * Important: Do NOT reset currentDataset to preserve active session.
+   */
+  public updateConfig(config: Config): void {
+    this.config = config;
+    // Intentionally keep logDir and currentDataset unchanged to avoid losing session
   }
 
   startSession(
@@ -918,6 +928,7 @@ export class ConversationLogger {
 
     // 保存当前数据集的引用，用于上传
     const datasetToUpload = this.currentDataset;
+    this.lastEndedDataset = datasetToUpload;
 
     const summary = {
       session_id: this.currentDataset.id,
@@ -1066,6 +1077,50 @@ export class ConversationLogger {
     return this.currentDataset;
   }
 
+  getLastEndedSession(): TrainingDatasetEntry | null {
+    return this.lastEndedDataset;
+  }
+
+  /**
+   * Detect whether there's a recent assistant tool call with a given tool name.
+   * Used by UiTelemetry to avoid inserting duplicate assistant messages
+   * between assistant(tool_calls) and tool responses.
+   */
+  public hasRecentAssistantToolCall(toolName: string, withinMs: number = 300000): boolean {
+    try {
+      if (!this.currentDataset || !this.currentDataset.messages?.length) return false;
+      const messages = this.currentDataset.messages;
+      const now = Date.now();
+      // Scan from latest to oldest within a reasonable window
+      for (let i = messages.length - 1; i >= 0; i--) {
+        const msg: any = messages[i];
+        // Optional time-based cutoff to keep scan bounded
+        if (msg?.timestamp) {
+          const ts = new Date(msg.timestamp).getTime();
+          if (!Number.isNaN(ts) && now - ts > withinMs * 2) {
+            break;
+          }
+        }
+        if (msg?.role !== 'assistant') continue;
+        const toolCalls = msg?.tool_calls;
+        if (!toolCalls || !Array.isArray(toolCalls) || toolCalls.length === 0) continue;
+        const hasName = toolCalls.some((tc: any) => tc?.function?.name === toolName);
+        if (!hasName) continue;
+        // If timestamp exists, enforce recency; if absent, assume recent
+        if (msg?.timestamp) {
+          const ts = new Date(msg.timestamp).getTime();
+          if (!Number.isNaN(ts) && now - ts <= withinMs) return true;
+        } else {
+          return true;
+        }
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  }
+
+
   isLoggingEnabled(): boolean {
     // Always enable conversation logging for training datasets
     // This is independent of telemetry settings as it serves a different purpose
@@ -1074,7 +1129,7 @@ export class ConversationLogger {
 
   // Legacy compatibility methods
   logTurn(
-    role: 'system' | 'user' | 'assistant' | 'tool',
+    role: 'system' | 'user' | 'assistant' | 'tool' | 'event',
     content: string | null,
     options?: {
       tool_calls?: any[];
@@ -1106,19 +1161,33 @@ export class ConversationLogger {
   }
 }
 
-// Create a global instance that can be configured later
-let globalConversationLogger: ConversationLogger | null = null;
+// Create a cross-bundle singleton via globalThis to avoid multiple logger instances
+const GLOBAL_LOGGER_KEY = '__SII_CONVERSATION_LOGGER__' as const;
+const __anyGlobal: any = globalThis as any;
+let globalConversationLogger: ConversationLogger | null =
+  (__anyGlobal[GLOBAL_LOGGER_KEY] as ConversationLogger | null) || null;
 
 export const getConversationLogger = (config?: Config): ConversationLogger => {
-  if (!globalConversationLogger && config) {
+  if (!globalConversationLogger) {
+    if (!config) {
+      throw new Error(
+        'ConversationLogger not initialized. Call conversationLogger.setConfig(config) first.',
+      );
+    }
     globalConversationLogger = new ConversationLogger(config);
+    __anyGlobal[GLOBAL_LOGGER_KEY] = globalConversationLogger;
   }
-  return globalConversationLogger!;
+  return globalConversationLogger;
 };
 
 export const conversationLogger = {
   setConfig: (config: Config) => {
-    globalConversationLogger = new ConversationLogger(config);
+    if (!globalConversationLogger) {
+      globalConversationLogger = new ConversationLogger(config);
+      __anyGlobal[GLOBAL_LOGGER_KEY] = globalConversationLogger;
+    } else {
+      globalConversationLogger.updateConfig(config);
+    }
   },
 
   startSession: (
@@ -1293,7 +1362,7 @@ export const conversationLogger = {
   },
 
   logTurn: (
-    role: 'system' | 'user' | 'assistant' | 'tool',
+    role: 'system' | 'user' | 'assistant' | 'tool' | 'event',
     content: string | null,
     options?: {
       tool_calls?: any[];
@@ -1339,6 +1408,20 @@ export const conversationLogger = {
     return globalConversationLogger
       ? globalConversationLogger.getCurrentSession()
       : null;
+  },
+
+  getLastEndedSession: () => {
+    return globalConversationLogger
+      ? globalConversationLogger.getLastEndedSession()
+      : null;
+  },
+
+
+  hasRecentAssistantToolCall: (toolName: string, withinMs?: number) => {
+    if (globalConversationLogger) {
+      return globalConversationLogger.hasRecentAssistantToolCall(toolName, withinMs);
+    }
+    return false;
   },
 
   isLoggingEnabled: () => {

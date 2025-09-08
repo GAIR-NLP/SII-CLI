@@ -11,7 +11,7 @@ import {
   type JSONRPCNotification,
 } from '@modelcontextprotocol/sdk/types.js';
 import express, { Request, Response } from 'express';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
 import { Server as HTTPServer } from 'node:http';
 import * as net from 'node:net';
@@ -64,6 +64,24 @@ const MAX_SELECTED_TEXT_LENGTH = 16384; // 16 KiB limit
 // 安全端口范围：30000-39999
 const PORT_RANGE_START = 30000;
 const PORT_RANGE_END = 39999;
+
+// 🔧 新增：Operation实体定义，按照GPT-5的设计
+interface OperationRecord {
+  operationId: string;
+  callId?: string;
+  sessionId?: string;
+  filePath: string;
+  beforeHash: string;
+  afterHash: string;
+  beforeContent?: string;
+  afterContent?: string;
+  status: 'previewed' | 'approved' | 'applied' | 'cancelled';
+  timestamps: {
+    proposedAt: number;
+    approvedAt?: number;
+    appliedAt?: number;
+  };
+}
 
 /**
  * 检测指定端口是否可用
@@ -154,6 +172,12 @@ export class IDEServer {
 
   // 旧的操作ID机制（保留用于兼容性）
   private processedOperations = new Set<string>();
+  
+  // 🔧 新增：OperationRegistry，按照GPT-5设计的核心存储
+  private operationRegistry = new Map<string, OperationRecord>();
+  
+  // 🔧 新增：pending操作映射，用于哈希匹配兜底
+  private pendingOperations = new Map<string, { filePath: string; afterHash: string }>();
 
   // 移除复杂的去重机制，通过统一事件源解决重复问题
 
@@ -510,7 +534,7 @@ export class IDEServer {
     // Diff显示端点
     app.post('/api/show-diff', async (req: Request, res: Response) => {
       try {
-        const { filePath, originalContent, newContent, operation, title, operationId } = req.body;
+        const { filePath, originalContent, newContent, operation, title, operationId, callId } = req.body;
 
         if (!this.diffService) {
           res.status(500).json({
@@ -520,7 +544,37 @@ export class IDEServer {
           return;
         }
 
-        this.log(`[DIFF] Showing diff for ${operation} operation on: ${filePath} (operationId: ${operationId || 'none'})`);
+        this.log(`[DIFF] Showing diff for ${operation} operation on: ${filePath} (operationId: ${operationId || 'none'}, callId: ${callId || 'none'})`);
+
+        // 🔧 关键修复：建立operationId映射，按照GPT-5的设计
+        if (operationId) {
+          const afterHash = createHash('sha256').update(newContent || '').digest('hex');
+          const beforeHash = createHash('sha256').update(originalContent || '').digest('hex');
+          
+          const operationRecord: OperationRecord = {
+            operationId,
+            callId,
+            sessionId: undefined, // 将在后续通过callId查找
+            filePath,
+            beforeHash,
+            afterHash,
+            beforeContent: originalContent,
+            afterContent: newContent,
+            status: 'previewed',
+            timestamps: {
+              proposedAt: Date.now()
+            }
+          };
+          
+          this.operationRegistry.set(operationId, operationRecord);
+          this.log(`[OPERATION-REGISTRY] Registered operation: ${operationId} → callId: ${callId || 'none'}, filePath: ${filePath}`);
+          
+          // 如果没有callId，建立基于哈希的兜底映射
+          if (!callId) {
+            this.pendingOperations.set(`${filePath}:${afterHash}`, { filePath, afterHash });
+            this.log(`[OPERATION-REGISTRY] Added pending hash mapping: ${filePath}:${afterHash}`);
+          }
+        }
 
         // 使用新的去重机制检查重复操作
         const operationContext = {
@@ -584,7 +638,10 @@ export class IDEServer {
                 before: originalContent,
                 after: newContent
               } : undefined,
-              reason: `SII CLI ${operation} operation via diff API`
+              reason: `SII CLI ${operation} operation via diff API`,
+              // 🔧 关键添加：传递operationId和callId到siiContext
+              operationId,
+              callId
             }
           };
 

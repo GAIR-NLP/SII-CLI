@@ -783,10 +783,12 @@ export class GeminiClient {
 
     this.getChat().setHistory(historyToCompress);
 
-    const { text: summary } = await this.getChat().sendMessage(
+    // Ask the model to produce a strict <state_snapshot> summary
+    const { text: firstAttempt } = await this.getChat().sendMessage(
       {
         message: {
-          text: 'First, reason in your scratchpad. Then, generate the <state_snapshot>.',
+          text:
+            'Think privately in your scratchpad. Then OUTPUT ONLY the final <state_snapshot> XML. No explanations, no markdown fences, no extra text.',
         },
         config: {
           systemInstruction: { text: getCompressionPrompt() },
@@ -794,10 +796,35 @@ export class GeminiClient {
       },
       prompt_id,
     );
+
+    let summaryText = (firstAttempt ?? '').trim();
+    const hasSnapshot =
+      summaryText.includes('<state_snapshot') &&
+      summaryText.includes('</state_snapshot>');
+
+    // If the first attempt failed to include the required XML, retry once with a stricter directive
+    if (!hasSnapshot) {
+      const { text: secondAttempt } = await this.getChat().sendMessage(
+        {
+          message: {
+            text:
+              'Your previous output did not include the required <state_snapshot>. Now output ONLY the <state_snapshot> XML exactly matching the schema. No preface, no markdown, no extra text.',
+          },
+          config: {
+            systemInstruction: { text: getCompressionPrompt() },
+          },
+        },
+        prompt_id,
+      );
+      if (secondAttempt && secondAttempt.trim().length > 0) {
+        summaryText = secondAttempt.trim();
+      }
+    }
+
     this.chat = await this.startChat([
       {
         role: 'user',
-        parts: [{ text: summary }],
+        parts: [{ text: summaryText }],
       },
       {
         role: 'model',

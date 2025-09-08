@@ -461,6 +461,14 @@ export class UiTelemetryService extends EventEmitter {
    * Robust internal call detection using multiple strategies
    */
   private detectInternalCall(event: ApiResponseEvent): boolean {
+    // Strategy 0: Recent judge tool call detection to prevent duplicate assistant(JSON)
+    try {
+      if (conversationLogger.hasRecentAssistantToolCall('judge_api', 5 * 60 * 1000)) {
+        console.log(`🎯 Internal call detected via recent judge_api tool call (suppress UI assistant message). prompt_id: ${event.prompt_id}`);
+        return true;
+      }
+    } catch {}
+
     // Strategy 1: Explicit marking via is_internal_call flag
     if (event.is_internal_call === true) {
       console.log(
@@ -469,17 +477,6 @@ export class UiTelemetryService extends EventEmitter {
       return true;
     }
 
-    // Strategy 2: Model name pattern matching for Flash models
-    const isFlashModel =
-      event.model?.includes('flash') ||
-      event.model?.includes('gemini-1.5-flash') ||
-      event.model?.includes('gemini-2.5-flash');
-    if (isFlashModel) {
-      console.log(
-        `🎯 Internal call detected via Flash model: ${event.model} (${event.prompt_id})`,
-      );
-      return true;
-    }
 
     // Strategy 3: Prompt ID pattern matching
     const internalPromptPatterns = [
@@ -491,6 +488,11 @@ export class UiTelemetryService extends EventEmitter {
       'loop-detection',
       'summarizer',
       'edit-corrector',
+      // Treat Judge evaluations as internal to avoid generating user-facing assistant messages
+      'judge-evaluation',
+      'judge-isolated',
+      'judge_api',
+      'auto_synthesis_judge',
     ];
 
     for (const pattern of internalPromptPatterns) {
@@ -502,16 +504,7 @@ export class UiTelemetryService extends EventEmitter {
       }
     }
 
-    // Strategy 4: Auth type + model combination heuristics
-    // If using SII auth but calling a Gemini Flash model, it's likely internal
-    if (event.auth_type === 'sii' && isFlashModel) {
-      console.log(
-        `🎯 Internal call detected via auth/model mismatch: SII auth with Flash model ${event.model}`,
-      );
-      return true;
-    }
-
-    // Strategy 5: Response content analysis for next-speaker-check
+    // Strategy 4: Response content analysis for next-speaker-check
     const hasNextSpeakerResponse =
       event.response_text?.includes('"next_speaker"') &&
       event.response_text?.includes('"reasoning"') &&
