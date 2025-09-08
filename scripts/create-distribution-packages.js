@@ -215,8 +215,8 @@ A: 请改用命令提示符（cmd.exe），本程序不支持 PowerShell。
 // Create macOS distribution packages
 async function createMacOSPackages() {
   const macosExecutables = [
-    { execPath: path.join(distDir, 'sii-macos'), arch: 'x64', appName: 'sii-macos.app' },
-    { execPath: path.join(distDir, 'sii-macos-arm64'), arch: 'arm64', appName: 'sii-macos-arm64.app' }
+    { execPath: path.join(distDir, 'sii-cli-macos'), arch: 'x64', appName: 'sii-cli-macos.app' },
+    { execPath: path.join(distDir, 'sii-cli-macos-arm64'), arch: 'arm64', appName: 'sii-cli-macos-arm64.app' }
   ];
   
   for (const { execPath, arch, appName } of macosExecutables) {
@@ -446,7 +446,7 @@ echo "✅ SII CLI uninstalled successfully!"
 
 // Create Linux distribution package
 async function createLinuxPackage() {
-  const exePath = path.join(distDir, 'sii-linux');
+  const exePath = path.join(distDir, 'sii-cli-linux');
   const desktopPath = path.join(distDir, 'sii-cli.desktop');
   
   if (!fs.existsSync(exePath)) {

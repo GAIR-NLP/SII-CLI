@@ -123,8 +123,8 @@ jobs:
           rm temp.js
           
           # 构建 macOS 可执行文件
-          bun build dist/sii-fixed.js --compile --target=bun-darwin-x64 --outfile=dist/sii-macos-intel
-          bun build dist/sii-fixed.js --compile --target=bun-darwin-arm64 --outfile=dist/sii-macos-apple-silicon
+          bun build dist/sii-fixed.js --compile --target=bun-darwin-x64 --outfile=dist/sii-cli-macos-intel
+          bun build dist/sii-fixed.js --compile --target=bun-darwin-arm64 --outfile=dist/sii-cli-macos-apple-silicon
           
       - name: Create macOS app bundles
         run: |
@@ -173,8 +173,8 @@ jobs:
           EOF
           }
           
-          create_app_bundle "dist/sii-macos-intel" "SII-CLI-Intel"
-          create_app_bundle "dist/sii-macos-apple-silicon" "SII-CLI-AppleSilicon"
+          create_app_bundle "dist/sii-cli-macos-intel" "SII-CLI-Intel"
+          create_app_bundle "dist/sii-cli-macos-apple-silicon" "SII-CLI-AppleSilicon"
           
       - name: Create macOS installer
         run: |
@@ -234,7 +234,7 @@ jobs:
       - name: Upload macOS artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: sii-macos
+          name: sii-cli-macos
           path: |
             dist/*.app
             dist/install-macos.sh
@@ -277,7 +277,7 @@ jobs:
           rm temp.js
           
           # 构建 Linux 可执行文件
-          bun build dist/sii-fixed.js --compile --target=bun-linux-x64 --outfile=dist/sii-linux
+          bun build dist/sii-fixed.js --compile --target=bun-linux-x64 --outfile=dist/sii-cli-linux
           
       - name: Create Linux package
         run: |
@@ -287,7 +287,7 @@ jobs:
           mkdir -p dist/linux-package/usr/share/icons/hicolor/256x256/apps
           
           # 复制文件
-          cp dist/sii-linux dist/linux-package/usr/local/bin/sii
+          cp dist/sii-cli-linux dist/linux-package/usr/local/bin/sii
           cp packages/vscode-ide-companion/assets/icon.png dist/linux-package/usr/share/icons/hicolor/256x256/apps/sii-cli.png
           
           # 创建 .desktop 文件
@@ -345,9 +345,9 @@ jobs:
       - name: Upload Linux artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: sii-linux
+          name: sii-cli-linux
           path: |
-            dist/sii-linux
+            dist/sii-cli-linux
             dist/install-linux.sh
             dist/linux-package/
 
@@ -363,8 +363,8 @@ jobs:
         run: |
           # 创建发布包
           zip -r sii-cli-windows.zip sii-windows/
-          tar -czf sii-cli-macos.tar.gz sii-macos/
-          tar -czf sii-cli-linux.tar.gz sii-linux/
+          tar -czf sii-cli-macos.tar.gz sii-cli-macos/
+          tar -czf sii-cli-linux.tar.gz sii-cli-linux/
           
       - name: Create Release
         uses: softprops/action-gh-release@v1

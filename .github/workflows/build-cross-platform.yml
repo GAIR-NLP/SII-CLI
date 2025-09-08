@@ -29,12 +29,12 @@ jobs:
       run: bun run build
     
     - name: Build Linux executable
-      run: bun build bundle/sii.js --compile --target=bun-linux-x64 --outfile=dist/sii-linux
+      run: bun build bundle/sii.js --compile --target=bun-linux-x64 --outfile=dist/sii-cli-linux
     
     - name: Create Linux distribution package
       run: |
         mkdir -p dist/sii-cli-linux
-        cp dist/sii-linux dist/sii-cli-linux/sii-cli
+        cp dist/sii-cli-linux dist/sii-cli-linux/sii-cli
         chmod +x dist/sii-cli-linux/sii-cli
         
         # Copy icon
@@ -137,17 +137,17 @@ jobs:
     - name: Build macOS executable
       run: |
         if [ "${{ matrix.arch }}" = "x64" ]; then
-          bun build bundle/sii.js --compile --target=bun-darwin-x64 --outfile=dist/sii-macos
+          bun build bundle/sii.js --compile --target=bun-darwin-x64 --outfile=dist/sii-cli-macos
         else
-          bun build bundle/sii.js --compile --target=bun-darwin-arm64 --outfile=dist/sii-macos-arm64
+          bun build bundle/sii.js --compile --target=bun-darwin-arm64 --outfile=dist/sii-cli-macos-arm64
         fi
     
     - name: Create macOS app bundle
       run: |
         if [ "${{ matrix.arch }}" = "x64" ]; then
-          EXEC_NAME="sii-macos"
+          EXEC_NAME="sii-cli-macos"
         else
-          EXEC_NAME="sii-macos-arm64"
+          EXEC_NAME="sii-cli-macos-arm64"
         fi
         
         APP_NAME="SII-CLI.app"
@@ -190,9 +190,9 @@ jobs:
     - name: Create DMG
       run: |
         if [ "${{ matrix.arch }}" = "x64" ]; then
-          EXEC_NAME="sii-macos"
+          EXEC_NAME="sii-cli-macos"
         else
-          EXEC_NAME="sii-macos-arm64"
+          EXEC_NAME="sii-cli-macos-arm64"
         fi
         
         APP_PATH="dist/$EXEC_NAME.app"

@@ -53,9 +53,9 @@ console.log(`✅ Fixed bundle created: ${fixedBundle}`);
 
 // Step 2: Compile for all platforms using Bun
 const platforms = [
-  { target: 'bun-linux-x64', output: 'sii-linux', name: 'Linux (x64)' },
-  { target: 'bun-darwin-x64', output: 'sii-macos', name: 'macOS (x64)' },
-  { target: 'bun-darwin-arm64', output: 'sii-macos-arm64', name: 'macOS (ARM64)' },
+  { target: 'bun-linux-x64', output: 'sii-cli-linux', name: 'Linux (x64)' },
+  { target: 'bun-darwin-x64', output: 'sii-cli-macos', name: 'macOS (x64)' },
+  { target: 'bun-darwin-arm64', output: 'sii-cli-macos-arm64', name: 'macOS (ARM64)' },
   { target: 'bun-windows-x64', output: 'sii-windows.exe', name: 'Windows (x64)' }
 ];
 
@@ -106,8 +106,8 @@ if (fs.existsSync(manifestPath) && fs.existsSync(windowsExePath)) {
 // Step 5: Post-process macOS executables for code signing compatibility
 console.log('\nPost-processing macOS executables...');
 const macOSExecutables = [
-  { path: path.join(distDir, 'sii-macos'), name: 'macOS (x64)' },
-  { path: path.join(distDir, 'sii-macos-arm64'), name: 'macOS (ARM64)' }
+  { path: path.join(distDir, 'sii-cli-macos'), name: 'macOS (x64)' },
+  { path: path.join(distDir, 'sii-cli-macos-arm64'), name: 'macOS (ARM64)' }
 ];
 
 for (const executable of macOSExecutables) {
@@ -225,8 +225,8 @@ console.log('\n📦 Generated files:');
 execSync('ls -lh dist/', { stdio: 'inherit' });
 
 console.log('\n✨ Usage:');
-console.log('  Linux:   ./dist/sii-linux');
-console.log('  macOS:   ./dist/sii-macos (may need signing on macOS)');
+console.log('  Linux:   ./dist/sii-cli-linux');
+console.log('  macOS:   ./dist/sii-cli-macos (may need signing on macOS)');
 console.log('  Windows: ./dist/sii-windows.exe');
 
 console.log('\n⚠️  macOS Executable Notes:');
@@ -237,7 +237,7 @@ console.log('  • Or use the manual workaround below for testing');
 
 console.log('\n🔧 macOS Manual Workaround (for testing only):');
 console.log('  1. Right-click the executable → "Open With" → "Terminal"');
-console.log('  2. Or run: xattr -d com.apple.quarantine ./dist/sii-macos*');
+console.log('  2. Or run: xattr -d com.apple.quarantine ./dist/sii-cli-macos*');
 console.log('  3. Or go to System Preferences → Security → Allow anyway');
 
 console.log('\n💡 These executables include the Bun runtime and work without Node.js!');

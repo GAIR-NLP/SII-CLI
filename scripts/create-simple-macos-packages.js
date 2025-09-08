@@ -104,8 +104,8 @@ Double-click the app in Applications folder to run, or use from Terminal.
 
 // Process both architectures
 const appPaths = [
-  { path: path.join(distDir, 'sii-macos.app'), arch: 'x64' },
-  { path: path.join(distDir, 'sii-macos-arm64.app'), arch: 'arm64' }
+  { path: path.join(distDir, 'sii-cli-macos.app'), arch: 'x64' },
+  { path: path.join(distDir, 'sii-cli-macos-arm64.app'), arch: 'arm64' }
 ];
 
 for (const { path: appPath, arch } of appPaths) {

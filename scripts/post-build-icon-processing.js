@@ -126,8 +126,8 @@ async function processWindowsIcon(availableIcons) {
 // For macOS: Create app bundle or use other tools
 async function processMacIcon(availableIcons) {
   const executablePaths = [
-    path.join(distDir, 'sii-macos'),
-    path.join(distDir, 'sii-macos-arm64')
+    path.join(distDir, 'sii-cli-macos'),
+    path.join(distDir, 'sii-cli-macos-arm64')
   ];
   
   for (const exePath of executablePaths) {
@@ -210,7 +210,7 @@ async function processMacIcon(availableIcons) {
 
 // For Linux: Limited options, but we can provide some guidance
 async function processLinuxIcon(availableIcons) {
-  const exePath = path.join(distDir, 'sii-linux');
+  const exePath = path.join(distDir, 'sii-cli-linux');
   
   if (!fs.existsSync(exePath)) {
     console.log('   Linux executable not found, skipping...');

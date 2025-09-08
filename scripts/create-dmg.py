@@ -112,8 +112,8 @@ def main():
     
     # Process macOS apps
     app_paths = [
-        (dist_dir / "sii-macos.app", "x64"),
-        (dist_dir / "sii-macos-arm64.app", "arm64")
+        (dist_dir / "sii-cli-macos.app", "x64"),
+        (dist_dir / "sii-cli-macos-arm64.app", "arm64")
     ]
     
     success_count = 0

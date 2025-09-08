@@ -60,7 +60,10 @@
     "build:executables": "npm run bundle && node scripts/build-executables.js",
     "build:macos": "node scripts/create-simple-macos-packages.js",
     "sign:macos": "node scripts/sign-macos-executables.js",
-    "build:release": "npm run build:executables && node scripts/post-build-icon-processing.js && node scripts/create-distribution-packages.js"
+    "build:release": "npm run build:executables && node scripts/post-build-icon-processing.js && node scripts/create-distribution-packages.js",
+    "dmg:deps": "python3 -m pip install --user dmgbuild",
+    "dmg": "python3 scripts/create-dmg.py dist",
+    "build:macos:dmg": "npm run build:release && npm run dmg"
   },
   "bin": {
     "sii": "bundle/sii.js"

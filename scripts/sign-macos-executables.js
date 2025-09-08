@@ -23,8 +23,8 @@ if (process.platform !== 'darwin') {
 
 // Find macOS executables
 const macOSExecutables = [
-  { path: path.join(distDir, 'sii-macos'), name: 'macOS (x64)' },
-  { path: path.join(distDir, 'sii-macos-arm64'), name: 'macOS (ARM64)' }
+  { path: path.join(distDir, 'sii-cli-macos'), name: 'macOS (x64)' },
+  { path: path.join(distDir, 'sii-cli-macos-arm64'), name: 'macOS (ARM64)' }
 ];
 
 const existingExecutables = macOSExecutables.filter(exec => fs.existsSync(exec.path));
