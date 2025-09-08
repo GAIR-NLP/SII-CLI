@@ -1,8 +1,20 @@
-s# SII CLI
+# SII CLI
 
 [中文版](./README_zh.md)
 
-SII CLI is an interactive command-line tool developed by GAIR-NLP, specifically designed for software engineering tasks. It is an AI-powered intelligent assistant that helps developers complete various programming tasks efficiently and securely.
+SII CLI is an AI cognitive partner deeply optimized for two core scenarios: vibe coding and research. Beyond a software-engineering CLI assistant, it supports end-to-end workflows for both development and research—from requirement understanding and implementation/debugging to retrieval, experimentation, and analysis.
+
+## 🎯 Positioning & Highlights (vibe coding × research)
+
+- Scenario specialization: Focused on vibe coding and research with end-to-end workflow support (requirements/retrieval → implementation/experiments → debugging/analysis → traceability/collaboration).
+- Specialized model: Scene-oriented SFT fine-tuning based on GLM 4.5, continuously optimized with real data and feedback for quality and cost.
+- Modular synergy:
+   - Research: Deep Research, Web Search & Fetch, Cognition (extract & upload / search & fetch)
+   - Vibe Coding: VSCode extension multi-tracking (command history, file changes, session management) plus cloud WebSocket sessions
+- Data flywheel with Agents: Built-in agent auto-run and trajectory collection, enabling a virtuous loop of data synthesis → agent interaction → training iteration.
+- Measurable evaluation: In-house Agency Bench tracking FTFC (First-Turn Functional Completeness), AIR (Average Iteration Rounds), FR (Failure Rate), and TC (Token Consumption).
+
+For a deeper dive into the technical design and evaluation system, see the full report: [SII CLI Technical Report](./sii_cli_report.md).
 
 ## 📦 Standalone Executables (No Node.js Required!)
 
@@ -36,12 +48,19 @@ The development of `sii-cli` follows a unique technological evolution:
 
 ## Features
 
-- 🤖 **AI-Driven Code Assistant**: Provides intelligent code analysis, generation, and modification suggestions based on advanced AI models.
-- 🔧 **Multi-Language Support**: Supports multiple programming languages, including TypeScript, JavaScript, Python, Go, and more.
-- 🛡️ **Secure Sandbox Environment**: Offers various sandbox options to ensure the security of code execution.
-- 📦 **Project-Aware**: Automatically recognizes project structures and conventions to provide suggestions that align with project norms.
-- 🎨 **Modern UI**: A beautiful command-line interface built with React and Ink.
-- 🔍 **Intelligent Search**: Powerful code search and analysis capabilities.
+- 🎛️ Scenario-based workflows:
+   - Vibe Coding: From requirement understanding → code implementation → debugging/optimization → change traceability
+   - Research: Retrieval & fetching → extraction & linking → experiment scripting/reproducibility → result analysis & writing
+- 🧠 Cognition: Cognition (extract & upload / search & fetch) for structured information extraction, knowledge retrieval, and reuse
+- 🔎 Deep Research & Web Search & Fetch: Enhanced research search, web fetching, and key-point summarization
+- 🧩 VSCode extension triple tracking: Record command history, file changes, and file snapshots for reproducible collaboration and replay
+- 🌐 WebSocket cloud CLI: Lift local terminal limits with browser-based remote sessions and long-running task mounting
+- 🤖 AI-driven code assistant: Code analysis, generation, and modification suggestions
+- 🌍 Multi-language support: TypeScript, JavaScript, Python, Go, and more
+- 🛡️ Secure sandbox: Multiple sandbox options to reduce execution risk
+- 📦 Project-aware: Auto-detect project structures and conventions
+- 🎨 Modern CLI UI: Built with React + Ink
+- 🔍 Intelligent search: Smart code search and querying capabilities
 
 ## System Requirements
 

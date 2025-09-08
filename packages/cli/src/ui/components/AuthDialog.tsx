@@ -553,12 +553,13 @@ export function AuthDialog({
         <Text color={Colors.AccentPurple}>(Use Enter to Set Auth)</Text>
       </Box>
       <Box marginTop={1}>
-        <Text>Terms of Services and Privacy Notice for SII Cli</Text>
+        <Text>Terms of Services and Privacy Notice for SII Cli / SII Cli 服务条款与隐私声明</Text>
       </Box>
       <Box marginTop={1}>
-        <Text color={Colors.AccentBlue}>
-          {'https://www.opensii.ai'}
-        </Text>
+        <Text>如果您还没有 SII Account（SII 账户），可以在下面的网址注册：/ If you don't have an SII Account, you can register at:</Text>
+      </Box>
+      <Box marginTop={1}>
+        <Text color={Colors.AccentBlue}>{'https://opensii.ai'}</Text>
       </Box>
     </Box>
   );

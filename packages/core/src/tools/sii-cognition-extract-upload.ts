@@ -12,12 +12,12 @@ import { getErrorMessage } from '../utils/errors.js';
 import { SchemaValidator } from '../utils/schemaValidator.js';
 import { SIIClient } from './sii-client.js';
 import {
-    BaseTool,
-    Icon,
-    ToolCallConfirmationDetails,
-    ToolConfirmationOutcome,
-    ToolInfoConfirmationDetails,
-    ToolResult
+  BaseTool,
+  Icon,
+  ToolCallConfirmationDetails,
+  ToolConfirmationOutcome,
+  ToolInfoConfirmationDetails,
+  ToolResult
 } from './tools.js';
 
 /**
@@ -633,9 +633,12 @@ ${rawContent}
         responseText += `原始内容已保存到本地文件。`;
       }
 
+      // Add a link so the user knows where to find the uploaded cognitions
+      responseText += `\n\nYou can view the extracted cognitions at: https://www.opensii.ai/cognition/private\n`;
+
       return {
         llmContent: responseText,
-        returnDisplay: `Successfully extracted ${result.cognitions_created} cognition(s) from ${params.url}`,
+        returnDisplay: `Successfully extracted ${result.cognitions_created} cognition(s) from ${params.url}.\nYou can view the extracted cognitions at: https://www.opensii.ai/cognition/private`,
       };
 
     } catch (error: unknown) {
