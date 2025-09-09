@@ -12,11 +12,11 @@ When you cross-compile macOS executables using Bun on non-macOS systems (Linux/W
 
 ```bash
 # Remove quarantine attribute
-xattr -d com.apple.quarantine ./dist/sii-macos-arm64
-chmod +x ./dist/sii-macos-arm64
+xattr -d com.apple.quarantine ./dist/sii-cli-macos-arm64
+chmod +x ./dist/sii-cli-macos-arm64
 
 # Now it should run
-./dist/sii-macos-arm64 --version
+./dist/sii-cli-macos-arm64 --version
 ```
 
 ### 🛡️ Proper Fix (Distribution)
@@ -54,8 +54,8 @@ npm run build:release
 
 The build process now creates helpful files:
 
-- `dist/sign-sii-macos.sh` - Manual signing script for x64
-- `dist/sign-sii-macos-arm64.sh` - Manual signing script for ARM64
+- `dist/sign-sii-cli-macos.sh` - Manual signing script for x64
+- `dist/sign-sii-cli-macos-arm64.sh` - Manual signing script for ARM64
 - `scripts/fix-macos-executables.sh` - Interactive fix tool
 - `docs/macos-code-signing-guide.md` - Detailed guide
 

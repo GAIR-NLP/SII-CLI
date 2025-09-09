@@ -272,11 +272,14 @@ open -a Terminal "$DIR/run.command"
   fs.chmodSync(launcherPath, '755');
       
       // Create Info.plist
-      // If an ICNS icon exists in Resources, reference it in Info.plist
-      const icnsName = 'app.icns';
-      const icnsPath = path.join(resourcesDir, icnsName);
+  // Prepare icon paths
+  const icnsName = 'app.icns';
+  const icnsPath = path.join(resourcesDir, icnsName);
+  const iconPngPath = 'packages/vscode-ide-companion/assets/icon.png';
+  const iconIcnsPath = 'assets/icons/icon.icns';
+  const hasIcnsSource = fs.existsSync(iconIcnsPath);
 
-      const infoPlistContent = `<?xml version="1.0" encoding="UTF-8"?>
+  const infoPlistContent = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
@@ -300,18 +303,33 @@ open -a Terminal "$DIR/run.command"
     <string>public.app-category.developer-tools</string>
     <key>NSHighResolutionCapable</key>
     <true/>
-    ${fs.existsSync(icnsPath) ? `<key>CFBundleIconFile</key>\n    <string>${path.parse(icnsName).name}</string>` : ''}
+  ${hasIcnsSource ? `<key>CFBundleIconFile</key>
+    <string>${path.parse(icnsName).name}</string>
+    <key>CFBundleIconFiles</key>
+    <array>
+      <string>${path.parse(icnsName).name}</string>
+    </array>` : ''}
 </dict>
 </plist>`;
       
       fs.writeFileSync(path.join(contentsDir, 'Info.plist'), infoPlistContent);
       
-      // Copy icon assets if exist
-      // Preferred for macOS app bundle is ICNS; if only PNG exists, post-build step may attempt conversion
-      const iconPngPath = 'packages/vscode-ide-companion/assets/icon.png';
-      const iconIcnsPath = 'assets/icons/icon.icns';
-      if (fs.existsSync(iconIcnsPath)) {
+  // Copy icon assets if exist
+  // Preferred for macOS app bundle is ICNS; if only PNG exists, include as resource
+  if (hasIcnsSource) {
         fs.copyFileSync(iconIcnsPath, path.join(resourcesDir, icnsName));
+        // Try to refresh LaunchServices icon cache so Finder picks up the new icon (macOS only)
+        if (process.platform === 'darwin') {
+          try {
+            // touch the app and register it with LaunchServices
+            execSync(`touch "${appPath}"`);
+            const lsregister = '/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister';
+            execSync(`${lsregister} -f "${appPath}"`, { stdio: 'ignore' });
+            console.log(`   ✅ Refreshed LaunchServices cache for ${appName}`);
+          } catch (e) {
+            console.log(`   ⚠️ Could not refresh LaunchServices cache: ${e.message}`);
+          }
+        }
       } else if (fs.existsSync(iconPngPath)) {
         // Fallback: include PNG so at least resources have an icon asset; Info.plist will not reference PNG
         fs.copyFileSync(iconPngPath, path.join(resourcesDir, 'icon.png'));
@@ -488,8 +506,9 @@ async function createLinuxPackage() {
   console.log('   Creating Linux distribution package...');
   
   try {
-    const packageDir = path.join(distDir, 'sii-cli-linux');
-    const tarName = `sii-cli-linux-v${version}.tar.gz`;
+  // Use a temporary package directory name to avoid colliding with existing exePath
+  const packageDir = path.join(distDir, 'sii-cli-linux-package');
+  const tarName = `sii-cli-linux-v${version}.tar.gz`;
     
     // Create package directory
     if (fs.existsSync(packageDir)) {
@@ -497,9 +516,54 @@ async function createLinuxPackage() {
     }
     fs.mkdirSync(packageDir);
     
-    // Copy executable
-    fs.copyFileSync(exePath, path.join(packageDir, 'sii-cli'));
-    fs.chmodSync(path.join(packageDir, 'sii-cli'), '755');
+    // Resolve source executable: exePath may be a file or a directory (when build output used a directory)
+    let sourceExecutable = exePath;
+    try {
+      const st = fs.statSync(exePath);
+      if (st.isDirectory()) {
+        // Look for common executable names first
+        const candidates = ['sii-cli', 'sii-cli-linux', 'sii-linux', 'sii'];
+        const files = fs.readdirSync(exePath);
+        let found = null;
+        for (const c of candidates) {
+          if (files.includes(c)) {
+            const candidatePath = path.join(exePath, c);
+            if (fs.statSync(candidatePath).isFile()) {
+              found = candidatePath;
+              break;
+            }
+          }
+        }
+        if (!found) {
+          // Fallback: pick first regular file with any execute bit set
+          for (const f of files) {
+            const p = path.join(exePath, f);
+            try {
+              const s = fs.statSync(p);
+              if (s.isFile() && (s.mode & 0o111)) {
+                found = p;
+                break;
+              }
+            } catch (e) {
+              // ignore
+            }
+          }
+        }
+
+        if (!found) {
+          throw new Error(`No executable file found inside directory: ${exePath}`);
+        }
+
+        sourceExecutable = found;
+      }
+    } catch (e) {
+      // leave sourceExecutable as exePath; fs.statSync may throw if path missing
+    }
+
+    // Copy resolved executable into package dir as 'sii-cli'
+    const targetExe = path.join(packageDir, 'sii-cli');
+    fs.copyFileSync(sourceExecutable, targetExe);
+    fs.chmodSync(targetExe, '755');
     
     // Copy desktop file if exists
     if (fs.existsSync(desktopPath)) {

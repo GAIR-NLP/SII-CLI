@@ -148,11 +148,14 @@ dist/
 ├── sii-cli-windows-v0.0.18.zip     # Windows 完整包
 ├── sii-cli-linux-v0.0.18.tar.gz    # Linux 完整包  
 ├── sii-cli-macos-v0.0.18.dmg       # macOS 完整包
-├── sii-linux                       # 原始可执行文件
+├── sii-cli-linux                   # 原始可执行文件
 ├── sii-macos                       # 原始可执行文件
 ├── sii-macos-arm64                 # 原始可执行文件
 ├── sii-windows.exe                 # 原始可执行文件 (带图标)
 ├── sii-macos.app/                  # macOS 应用程序包
+├── sii-cli-macos                   # 原始可执行文件（Intel）
+├── sii-cli-macos-arm64             # 原始可执行文件（Apple Silicon）
+├── sii-cli-macos.app/              # macOS 应用程序包（Intel）
 └── release-info.json               # 构建信息
 
 assets/icons/
@@ -180,7 +183,7 @@ assets/icons/
 ### Linux 用户  
 1. 下载 `sii-cli-linux-v0.0.18.tar.gz`
 2. 解压：`tar -xzf sii-cli-linux-v0.0.18.tar.gz`
-3. 运行：`./sii-linux --help`
+3. 运行：`./sii-cli-linux --help`
 4. 可选：安装桌面快捷方式
 
 ## 🚀 自动化构建 (GitHub Actions)

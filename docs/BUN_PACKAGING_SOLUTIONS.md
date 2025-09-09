@@ -70,10 +70,10 @@ dist/
 ├── sii-ps.ps1               # PowerShell 包装器
 ├── sii-windows.exe.manifest  # Windows 应用程序清单
 ├── WINDOWS_USAGE.md          # 使用说明
-├── sii-linux                # Linux 可执行文件
+├── sii-cli-linux            # Linux 可执行文件
 ├── sii-cli.desktop          # Linux 桌面集成
-├── sii-macos                # macOS 可执行文件
-├── sii-macos.app/           # macOS 应用程序包
+├── sii-cli-macos            # macOS 可执行文件（Intel）
+├── sii-cli-macos.app/       # macOS 应用程序包（Intel）
 └── release-info.json        # 构建信息
 ```
 
@@ -94,16 +94,16 @@ dist/
 ### macOS
 ```bash
 # 直接运行
-./sii-macos --help
+./sii-cli-macos --help
 
 # 或使用应用程序包
-open sii-macos.app
+open sii-cli-macos.app
 ```
 
 ### Linux
 ```bash
 # 直接运行
-./sii-linux --help
+./sii-cli-linux --help
 
 # 或安装到系统（通过 .desktop 文件）
 cp sii-cli.desktop ~/.local/share/applications/
