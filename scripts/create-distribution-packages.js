@@ -243,18 +243,45 @@ async function createMacOSPackages() {
       fs.mkdirSync(macosDir, { recursive: true });
       fs.mkdirSync(resourcesDir, { recursive: true });
       
-      // Copy executable
-      const executableName = 'sii-cli';
-      fs.copyFileSync(execPath, path.join(macosDir, executableName));
-      fs.chmodSync(path.join(macosDir, executableName), '755');
+  // Copy executable (actual CLI binary)
+  const executableName = 'sii-cli';
+  const executablePath = path.join(macosDir, executableName);
+  fs.copyFileSync(execPath, executablePath);
+  fs.chmodSync(executablePath, '755');
+
+  // Create a Terminal launcher so double-clicking the .app opens Terminal and runs the CLI
+  // 1) MacOS/run.command — invoked inside Terminal
+  const runCommandPath = path.join(macosDir, 'run.command');
+  const runCommand = `#!/bin/bash
+set -e
+DIR="$(cd "$(dirname "$0")" && pwd)"
+"$DIR/${executableName}" "$@"
+`;
+  fs.writeFileSync(runCommandPath, runCommand);
+  fs.chmodSync(runCommandPath, '755');
+
+  // 2) MacOS/launcher — CFBundleExecutable, opens Terminal to execute run.command
+  const launcherPath = path.join(macosDir, 'launcher');
+  const launcherScript = `#!/bin/bash
+set -e
+DIR="$(cd "$(dirname "$0")" && pwd)"
+# Open a new Terminal window and run the command script
+open -a Terminal "$DIR/run.command"
+`;
+  fs.writeFileSync(launcherPath, launcherScript);
+  fs.chmodSync(launcherPath, '755');
       
       // Create Info.plist
+      // If an ICNS icon exists in Resources, reference it in Info.plist
+      const icnsName = 'app.icns';
+      const icnsPath = path.join(resourcesDir, icnsName);
+
       const infoPlistContent = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
     <key>CFBundleExecutable</key>
-    <string>${executableName}</string>
+    <string>launcher</string>
     <key>CFBundleIdentifier</key>
     <string>ai.gair.sii-cli</string>
     <key>CFBundleName</key>
@@ -273,17 +300,21 @@ async function createMacOSPackages() {
     <string>public.app-category.developer-tools</string>
     <key>NSHighResolutionCapable</key>
     <true/>
-    <key>LSBackgroundOnly</key>
-    <true/>
+    ${fs.existsSync(icnsPath) ? `<key>CFBundleIconFile</key>\n    <string>${path.parse(icnsName).name}</string>` : ''}
 </dict>
 </plist>`;
       
       fs.writeFileSync(path.join(contentsDir, 'Info.plist'), infoPlistContent);
       
-      // Copy icon if exists
-      const iconPath = 'packages/vscode-ide-companion/assets/icon.png';
-      if (fs.existsSync(iconPath)) {
-        fs.copyFileSync(iconPath, path.join(resourcesDir, 'icon.png'));
+      // Copy icon assets if exist
+      // Preferred for macOS app bundle is ICNS; if only PNG exists, post-build step may attempt conversion
+      const iconPngPath = 'packages/vscode-ide-companion/assets/icon.png';
+      const iconIcnsPath = 'assets/icons/icon.icns';
+      if (fs.existsSync(iconIcnsPath)) {
+        fs.copyFileSync(iconIcnsPath, path.join(resourcesDir, icnsName));
+      } else if (fs.existsSync(iconPngPath)) {
+        // Fallback: include PNG so at least resources have an icon asset; Info.plist will not reference PNG
+        fs.copyFileSync(iconPngPath, path.join(resourcesDir, 'icon.png'));
       }
       
       // Create README

@@ -225,7 +225,7 @@ console.log('\n📦 Generated files:');
 execSync('ls -lh dist/', { stdio: 'inherit' });
 
 console.log('\n✨ Usage:');
-console.log('  Linux:   ./dist/sii-cli-linux');
+console.log('  Linux:   ./dist/sii-linux');
 console.log('  macOS:   ./dist/sii-cli-macos (may need signing on macOS)');
 console.log('  Windows: ./dist/sii-windows.exe');
 
