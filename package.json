@@ -64,8 +64,10 @@
     "dmg:deps": "python3 -m pip install --user dmgbuild",
     "dmg": "python3 scripts/create-dmg.py dist",
     "build:macos:dmg": "npm run build:release && npm run dmg",
-    "icons:prepare": "node scripts/resize-icons.js",
-    "icons:prepare:icns": "node scripts/resize-icons.js --icns"
+  "icons:prepare": "node scripts/resize-icons.js",
+  "icons:iconset": "node scripts/resize-icons.js",
+  "icons:icns": "node scripts/resize-icons.js --to-icns",
+  "icons:ico": "node scripts/resize-icons.js --ico"
   },
   "bin": {
     "sii": "bundle/sii.js"

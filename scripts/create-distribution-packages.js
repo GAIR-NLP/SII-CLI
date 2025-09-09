@@ -307,7 +307,7 @@ open -a Terminal "$DIR/run.command"
     <string>${path.parse(icnsName).name}</string>
     <key>CFBundleIconFiles</key>
     <array>
-      <string>${path.parse(icnsName).name}</string>
+      <string>icon</string>
     </array>` : ''}
 </dict>
 </plist>`;
