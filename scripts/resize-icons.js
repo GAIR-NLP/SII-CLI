@@ -1,0 +1,106 @@
+#!/usr/bin/env node
+import { execSync } from 'child_process'
+import fs from 'fs'
+import path from 'path'
+import sharp from 'sharp'
+import { fileURLToPath } from 'url'
+import yargs from 'yargs'
+import { hideBin } from 'yargs/helpers'
+
+const argv = yargs(hideBin(process.argv))
+  .option('icns', { type: 'boolean', default: false, describe: 'Also generate .icns (macOS only if iconutil available)' })
+  .argv
+
+const __filename = fileURLToPath(import.meta.url)
+const __dirname = path.dirname(__filename)
+
+const ASSETS_DIR = path.resolve(__dirname, '..', 'assets', 'icons')
+const OUT_DIR = path.resolve(__dirname, '..', 'dist', 'icons')
+
+function ensureDir(d) {
+  if (!fs.existsSync(d)) fs.mkdirSync(d, { recursive: true })
+}
+
+ensureDir(OUT_DIR)
+
+// pick a source image: prefer app.png or icon.png else first png/jpg/svg
+function pickSource() {
+  const candidates = ['app.png', 'icon.png', 'icon.svg', 'logo.png']
+  for (const c of candidates) {
+    const p = path.join(ASSETS_DIR, c)
+    if (fs.existsSync(p)) return p
+  }
+  const files = fs.readdirSync(ASSETS_DIR).filter(f => /\.(png|jpg|jpeg|svg)$/i.test(f))
+  if (files.length) return path.join(ASSETS_DIR, files[0])
+  throw new Error('no source icon found in ' + ASSETS_DIR)
+}
+
+async function main() {
+  const src = pickSource()
+  console.log('Using source icon:', src)
+
+  const out512 = path.join(OUT_DIR, 'icon-512.png')
+  await sharp(src).resize(512, 512, { fit: 'cover' }).png().toFile(out512)
+  console.log('Wrote', out512)
+
+  // also write some common sizes used by iconutil
+  const sizes = [16, 32, 64, 128, 256, 512, 1024]
+  const iconsetDir = path.join(OUT_DIR, 'icon.iconset')
+  if (argv.icns) {
+    if (fs.existsSync(iconsetDir)) fs.rmSync(iconsetDir, { recursive: true, force: true })
+    fs.mkdirSync(iconsetDir)
+    for (const s of sizes) {
+      const out = path.join(iconsetDir, `icon_${s}x${s}.png`)
+      await sharp(src).resize(s, s, { fit: 'cover' }).png().toFile(out)
+      // 2x variants
+      const out2 = path.join(iconsetDir, `icon_${s}x${s}@2x.png`)
+      await sharp(src).resize(s * 2, s * 2, { fit: 'cover' }).png().toFile(out2)
+    }
+
+    // try to run iconutil (macOS) to produce .icns
+    const icnsOut = path.join(OUT_DIR, 'app.icns')
+    try {
+      execSync(`iconutil -c icns "${iconsetDir}" -o "${icnsOut}"`, { stdio: 'inherit' })
+      console.log('Generated', icnsOut)
+      // cleanup iconset
+      fs.rmSync(iconsetDir, { recursive: true, force: true })
+    } catch (e) {
+      console.warn('iconutil failed or not available; leaving iconset in', iconsetDir)
+    }
+  }
+
+  // generate windows .ico optionally using png-to-ico
+  try {
+    const pngToIco = (await import('png-to-ico')).default
+    const icoOut = path.join(OUT_DIR, 'app.ico')
+    const sizesForIco = [16, 32, 48, 64, 128, 256]
+    const pngs = []
+    // ensure pngs exist, generate if necessary
+    for (const s of sizesForIco) {
+      const p = path.join(OUT_DIR, `icon_${s}x${s}.png`)
+      if (!fs.existsSync(p)) {
+        await sharp(src).resize(s, s, { fit: 'cover' }).png().toFile(p)
+      }
+      if (fs.existsSync(p)) pngs.push(p)
+    }
+    if (pngs.length) {
+      console.log('Generating ICO from PNGs:', pngs)
+      try {
+        const buf = await pngToIco(pngs)
+        fs.writeFileSync(icoOut, buf)
+        console.log('Generated', icoOut)
+      } catch (err) {
+        console.error('png-to-ico failed:', err && err.stack ? err.stack : err)
+      }
+    } else {
+      console.warn('No PNGs available to generate .ico')
+    }
+  } catch (e) {
+    console.warn('png-to-ico import or generation not available:', e && e.stack ? e.stack : e)
+  }
+}
+
+main().catch(err => {
+  console.error(err)
+  process.exit(1)
+})
