@@ -104,13 +104,10 @@ If you use SII CLI in your research or reference our work, please cite:
 ```bibtex
 @misc{sii-cli-2025,
   title={SII CLI: Building Next-Generation Cognitive Agentic Intelligence Ecosystem},
-  author={Jifan Lin, Xiaojie Cai, Yang Xiao, Yumin Zhuang, Qishuo Hua, Junfei Wang, Pengfei Liu},
+  author={Jifan Lin and Xiaojie Cai and Yang Xiao and Yumin Zhuang and Qishuo Hua and Junfei Wang and Pengfei Liu},
   year={2025},
-  organization={GAIR-NLP, Shanghai Jiao Tong University},
-  url={https://github.com/GAIR-NLP/SII-CLI},
-  note={Technical Report on Cognitive Agentic Intelligence Framework},
-  howpublished = {\url{https://github.com/GAIR-NLP/SII-CLI}},
-  
+  howpublished={\url{https://github.com/GAIR-NLP/SII-CLI}},
+  note={Technical Report on Cognitive Agentic Intelligence Framework}
 }
 ```
 
