@@ -1,3 +1,7 @@
+<div align="center">
+  <img src="assets/logo.png" alt="SII CLI Logo" width="200">
+</div>
+
 # SII CLI: Building Next-Generation Cognitive Agentic Intelligence Ecosystem
 
 ## Overview
