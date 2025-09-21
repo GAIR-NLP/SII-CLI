@@ -1,5 +1,7 @@
 <div align="center">
-  <img src="assets/logo.png" alt="SII CLI Logo" width="200">
+  <img src="assets/SII.png" alt="SII Logo" width="100" style="margin:0 12px; ">
+  <img src="assets/ASI.png" alt="ASI Logo" width="100" style="margin:0 12px; ">
+  <img src="assets/logo.png" alt="SII CLI Logo" width="100" style="margin:0 12px; ">
 </div>
 
 # SII CLI: Building Next-Generation Cognitive Agentic Intelligence Ecosystem
