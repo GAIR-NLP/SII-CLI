@@ -142,9 +142,11 @@ export class OpenAIContentGenerator
     let defaultQuery: Record<string, string> | undefined;
 
     if (isOpenRouter) {
+      const siteUrl = 'https://www.opensii.ai';
+      const appName = 'SII CLI';
       defaultHeaders = {
-        'HTTP-Referer': 'https://github.com/GAIR-NLP/sii-cli.git',
-        'X-Title': 'SII Cli',
+        'HTTP-Referer': siteUrl,
+        'X-Title': appName,
       };
     } else if (isAzureOpenAI) {
       // Azure OpenAI uses api-key header instead of Authorization Bearer

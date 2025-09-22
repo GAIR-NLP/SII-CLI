@@ -9,6 +9,7 @@ import { AuthType } from '../core/contentGenerator.js';
 import { SIICognitionExtractUploadTool } from './sii-cognition-extract-upload.js';
 import { SIICognitionsTool } from './sii-cognitions.js';
 import { SIIDeepResearchTool } from './sii-deep-research.js';
+import { SIIEmailNotificationTool } from './sii-email-notification.js';
 import { SIIHybridSearchTool } from './sii-hybrid-search.js';
 import { SIIWebFetchTool } from './sii-web-fetch.js';
 import { SIIWebSearchTool } from './sii-web-search.js';
@@ -180,6 +181,23 @@ export class AuthToolManager {
       getToolInfo: () => ({
         name: 'SII Cognition Extract & Upload',
         description: 'Extract cognition information from web URLs and upload to SII backend. Automatically analyzes content, generates structured cognition data with bilingual support, and saves to the cognition database.',
+      }),
+    });
+
+    // Email Notification tool definition (SII-only)
+    this.registerToolDefinition({
+      id: 'email_notification',
+      toolNames: ['sii_email_notification'],
+      createTool: (authType: AuthType | undefined, config: Config) => {
+        if (authType === AuthType.USE_SII) {
+          return new SIIEmailNotificationTool(config);
+        }
+        return null;
+      },
+      getToolInfo: () => ({
+        name: 'SII Email Notification',
+        description:
+          'Send important email notifications to the authenticated user. Only under explicit request or remote monitoring + important events (critical failure, long job done, or action required).',
       }),
     });
   }
