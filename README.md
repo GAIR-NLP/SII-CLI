@@ -8,7 +8,7 @@
 
 <div align="center">
   
-[![Website](https://img.shields.io/badge/🌐-WEBSITE-blue?style=for-the-badge&logo=web&logoColor=white)](https://cli.opensii.ai) [![Paper](https://img.shields.io/badge/📄-PAPER-red?style=for-the-badge&logo=arxiv&logoColor=white)](https://arxiv.org/abs/2501.XXXXX) [![GitHub](https://img.shields.io/badge/⭐-GITHUB-black?style=for-the-badge&logo=github&logoColor=white)](https://github.com/GAIR-NLP/SII-CLI) [![License](https://img.shields.io/badge/📋-LICENSE-green?style=for-the-badge&logo=open-source-initiative&logoColor=white)](./LICENSE)
+[![Website](https://img.shields.io/badge/🌐-WEBSITE-blue?style=for-the-badge&logo=web&logoColor=white)](https://cli.opensii.ai) ![Paper](https://img.shields.io/badge/📄-PAPER-red?style=for-the-badge&logo=arxiv&logoColor=white) [![GitHub](https://img.shields.io/badge/⭐-GITHUB-black?style=for-the-badge&logo=github&logoColor=white)](https://github.com/GAIR-NLP/SII-CLI) ![License](https://img.shields.io/badge/📋-LICENSE-green?style=for-the-badge&logo=open-source-initiative&logoColor=white)
 
 [![Stars](https://img.shields.io/github/stars/GAIR-NLP/SII-CLI?style=social)](https://github.com/GAIR-NLP/SII-CLI/stargazers) [![Forks](https://img.shields.io/github/forks/GAIR-NLP/SII-CLI?style=social)](https://github.com/GAIR-NLP/SII-CLI/network/members)
 
